@@ -92,17 +92,18 @@ val LocalAcc = staticCompositionLocalOf { col("#FFB347") to col("#FF8A5C") }
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(C.surf2).border(1.dp, C.line2, RoundedCornerShape(9.dp)).clickable(onClick = onPlus), contentAlignment = Alignment.Center) { Text("+", color = C.ink, fontWeight = FontWeight.Bold) }
     }
 }
-@Composable fun Ring(pct: Int, size: Int = 74) {
+/** [pct] null = nothing planned: an empty ring with "—". */
+@Composable fun Ring(pct: Int?, size: Int = 74) {
     val a = LocalAcc.current
     Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size.dp)) {
             val sw = 7.dp.toPx(); val d = size.dp.toPx() - sw
             drawArc(Color.White.copy(alpha = .2f), 0f, 360f, false, Offset(sw/2, sw/2), Size(d, d), style = Stroke(sw))
-            drawArc(Brush.sweepGradient(listOf(a.first, a.second, a.first)), -90f, 360f * pct / 100f, false,
+            drawArc(Brush.sweepGradient(listOf(a.first, a.second, a.first)), -90f, 360f * (pct ?: 0) / 100f, false,
                 Offset(sw/2, sw/2), Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$pct%", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text(pct?.let { "$it%" } ?: "—", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             Text("TODAY", color = Color.White.copy(alpha = .8f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -191,4 +192,26 @@ object Writes {
 @Composable fun rememberSynced(key: Any?, stored: String, save: suspend (String) -> Unit): Pair<String, (String) -> Unit> {
     var text by remember(key) { mutableStateOf(stored) }
     return text to { v: String -> text = v; Writes.submit { save(v) } }
+}
+
+/** Calendar dialog for a yyyy-MM-dd date ([initial] may be null → opens on today). [onPick] gets yyyy-MM-dd. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun DateDialog(initial: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    // DatePicker works in UTC midnight millis; convert at the edges so the picked day never shifts by time zone
+    val start = java.time.LocalDate.parse(com.dayflow.app.normDate(initial) ?: com.dayflow.app.today())
+        .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+    val state = rememberDatePickerState(initialSelectedDateMillis = start)
+    val acc = LocalAcc.current.first
+    val colors = DatePickerDefaults.colors(containerColor = C.surf2, titleContentColor = C.mut, headlineContentColor = C.ink,
+        weekdayContentColor = C.mut, subheadContentColor = C.mut, navigationContentColor = C.ink, yearContentColor = C.ink,
+        currentYearContentColor = acc, selectedYearContentColor = col("#1A1206"), selectedYearContainerColor = acc,
+        dayContentColor = C.ink, selectedDayContentColor = col("#1A1206"), selectedDayContainerColor = acc,
+        todayContentColor = acc, todayDateBorderColor = acc, dividerColor = C.line)
+    DatePickerDialog(onDismissRequest = onDismiss, colors = colors,
+        confirmButton = { TextButton(onClick = {
+            state.selectedDateMillis?.let { onPick(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()) }
+                ?: onDismiss() }) { Text("OK", color = acc, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = C.mut) } }) {
+        DatePicker(state, colors = colors)
+    }
 }

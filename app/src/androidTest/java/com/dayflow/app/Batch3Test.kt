@@ -1,0 +1,79 @@
+package com.dayflow.app
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
+import com.dayflow.app.data.*
+import com.dayflow.app.notify.Notifier
+import com.dayflow.app.notify.WATER_NOTIF_ID
+import com.dayflow.app.notify.runReminders
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.RunWith
+
+/** #11: reminders disappear once the item is done anywhere; water reminders replace each other. Widget background setting. */
+@RunWith(AndroidJUnit4::class)
+class Batch3Test {
+    @get:Rule val perm: TestRule = if (android.os.Build.VERSION.SDK_INT >= 33)
+        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS) else TestRule { base, _ -> base }
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+    private val dao get() = Repo.dao
+    private val nm get() = ctx.getSystemService(NotificationManager::class.java)
+    private fun shown() = nm.activeNotifications.map { it.id }.toSet()
+
+    @Before fun reset() = runBlocking {
+        Repo.init(ctx); Repo.resetAll(); dao.wipeNotified(); nm.cancelAll()
+        Repo.prefs.waterStart("00:00"); Repo.prefs.waterEnd("23:59")   // water reminders due at any test time
+    }
+
+    @Test fun waterReminderClearsWhenAGlassIsAdded() = runBlocking {
+        runReminders(ctx)
+        assertTrue("water reminder posted", WATER_NOTIF_ID in shown())
+        Repo.addWater(1)                                    // e.g. "+1 glass" on the widget or in the app
+        assertFalse("water reminder gone", WATER_NOTIF_ID in shown())
+    }
+
+    @Test fun waterRemindersReplaceInsteadOfStacking() = runBlocking {
+        runReminders(ctx)
+        dao.wipeNotified(); Repo.prefs.waterInterval(60)     // a different slot key → a second reminder
+        runReminders(ctx)
+        assertEquals("one water notification", 1, nm.activeNotifications.count { it.id == WATER_NOTIF_ID })
+    }
+
+    @Test fun habitReminderClearsWhenTicked() = runBlocking {
+        dao.putHabit(Habit("h1", "Stretch", "✨", "#FFB347", "tick", 1, "", "0|1|2|3|4|5|6", "00:00", true, 1))
+        runReminders(ctx)
+        val id = Notifier.nid("h:h1:${today()}:00:00"); assertTrue(id in shown())
+        Repo.tickHabit("h1")
+        assertFalse(id in shown())
+    }
+
+    @Test fun taskReminderClearsWhenCompleted() = runBlocking {
+        dao.putTask(Task("t1", "Call bank", "note", null, "00:00", null, "none", true, false, null, nowMs(), 0))
+        runReminders(ctx)
+        val id = Notifier.nid("t:t1:${today()}:00:00"); assertTrue(id in shown())
+        Repo.toggleTask("t1")                               // app checkbox / Today widget tap
+        assertFalse(id in shown())
+    }
+
+    @Test fun medicineReminderClearsWhenTaken() = runBlocking {
+        dao.putMed(Medicine("m1", "Vit D", "1", "00:00", 10, false, true, nowMs()))
+        runReminders(ctx)
+        val id = Notifier.nid(Repo.medNotifKey("m1", today(), "00:00")); assertTrue(id in shown())
+        Repo.markTaken("m1", "00:00")                       // "Taken" on the Medicine card
+        assertFalse(id in shown())
+    }
+
+    @Test fun widgetBackgroundSettingIsStored() = runBlocking {
+        assertEquals("solid by default", 100, Repo.p().widgetAlpha)
+        Repo.prefs.widgetAlpha(25); assertEquals(25, Repo.p().widgetAlpha)
+        Repo.prefs.widgetAlpha(250); assertEquals("clamped", 100, Repo.p().widgetAlpha)
+    }
+}

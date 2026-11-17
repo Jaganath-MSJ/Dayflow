@@ -16,7 +16,9 @@ data class Prefs(
     val quietEnabled: Boolean = false, val quietStart: String = "22:30", val quietEnd: String = "07:00",
     val notifications: Boolean = true, val sound: Boolean = true, val accent: String = "dawn",
     val focusMode: Boolean = false, val reviewEnabled: Boolean = true, val reviewTime: String = "20:00",
-    val sleeping: Boolean = false, val sleepStart: Long = 0L)
+    val sleeping: Boolean = false, val sleepStart: Long = 0L,
+    /** home-screen widget background opacity, percent: 100 solid … 0 clear */
+    val widgetAlpha: Int = 100)
 
 class PrefsStore(private val ctx: Context) {
     private object K {
@@ -28,6 +30,7 @@ class PrefsStore(private val ctx: Context) {
         val accent = stringPreferencesKey("accent"); val focus = booleanPreferencesKey("focus")
         val re = booleanPreferencesKey("re"); val rt = stringPreferencesKey("rt")
         val sleeping = booleanPreferencesKey("sleeping"); val ss = longPreferencesKey("ss")
+        val wbg = intPreferencesKey("wbg")
         /** true once the old built-in sample data has been removed (or never existed: fresh install). */
         val noSample = booleanPreferencesKey("no_sample")
     }
@@ -35,7 +38,7 @@ class PrefsStore(private val ctx: Context) {
         Prefs(p[K.name] ?: "", p[K.wg] ?: 8, p[K.wi] ?: 120, p[K.ws] ?: "08:00", p[K.we] ?: "22:00",
             p[K.wake] ?: "06:30", p[K.slp] ?: "23:00", p[K.qe] ?: false, p[K.qs] ?: "22:30", p[K.qn] ?: "07:00",
             p[K.notif] ?: true, p[K.sound] ?: true, p[K.accent] ?: "dawn", p[K.focus] ?: false,
-            p[K.re] ?: true, p[K.rt] ?: "20:00", p[K.sleeping] ?: false, p[K.ss] ?: 0L)
+            p[K.re] ?: true, p[K.rt] ?: "20:00", p[K.sleeping] ?: false, p[K.ss] ?: 0L, p[K.wbg] ?: 100)
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { ctx.ds.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
@@ -58,4 +61,5 @@ class PrefsStore(private val ctx: Context) {
     suspend fun reviewEnabled(v: Boolean) = set { it[K.re] = v }
     suspend fun reviewTime(v: String) = set { it[K.rt] = v }
     suspend fun sleeping(v: Boolean, start: Long) = set { it[K.sleeping] = v; it[K.ss] = start }
+    suspend fun widgetAlpha(v: Int) = set { it[K.wbg] = v.coerceIn(0, 100) }
 }

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +33,7 @@ import java.util.Calendar
 import java.util.Locale
 
 @Composable fun SkyHero(vm: Vm) {
+    vm.minute   // read so the greeting / sky phase follow the clock while the app stays open
     val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val phase = when { h in 5..7 -> "dawn"; h in 8..16 -> "day"; h in 17..20 -> "dusk"; else -> "night" }
     val colors = when (phase) {
@@ -38,9 +42,9 @@ import java.util.Locale
         "dusk" -> listOf(col("#241B4D"), col("#6B3D8F"), col("#FF5D73"), col("#FFB347"))
         else -> listOf(col("#070A1A"), col("#141A3F"), col("#2B2A6B"))
     }
-    var stats by remember { mutableStateOf(Triple(0, 0, 0)) }
+    var stats by remember { mutableStateOf<Triple<Int?, Int, Int>>(Triple(null, 0, 0)) }
     var next by remember { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(vm.logs.value, vm.tasks.value, vm.habits.value) { stats = Repo.todayStats(); next = Repo.nextReminder() }
+    LaunchedEffect(vm.logs.value, vm.tasks.value, vm.habits.value, vm.taskDone.value, vm.moments.value, vm.runs.value, vm.day, vm.minute) { stats = Repo.todayStats(); next = Repo.nextReminder() }
     val greet = when { h < 5 -> "Night owl mode"; h < 12 -> "Good morning"; h < 17 -> "Good afternoon"; h < 21 -> "Good evening"; else -> "Good night" }
     Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(24.dp))
         .background(Brush.linearGradient(colors)).border(1.dp, C.line2, RoundedCornerShape(24.dp))) {
@@ -62,7 +66,7 @@ import java.util.Locale
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { HeroChip("${stats.second} tasks"); HeroChip("${stats.third} habits left") }
             }
-            Ring(stats.first)
+            Ring(stats.first)   // null = nothing planned today: shows "—"
         }
     }
 }
@@ -74,7 +78,7 @@ import java.util.Locale
 }
 
 @Composable fun TodayScreen(vm: Vm, onMic: () -> Unit) {
-    val p = vm.prefs.value; val t = today(); val scope = rememberCoroutineScope()
+    val p = vm.prefs.value; val t = vm.day; val scope = rememberCoroutineScope()   // vm.day switches at midnight
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SkyHero(vm) }
         item {
@@ -99,11 +103,15 @@ import java.util.Locale
                 }
             }
         }
-        item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(vm.moments.value.filter { it.type == "routine" }) { m ->
+        // quick-start chips: moments switched on for home that aren't completed today (same rule as the widget)
+        val home = vm.homeMoments()
+        if (home.isNotEmpty()) item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(home, key = { it.id }) { m ->
                 Row(Modifier.clip(RoundedCornerShape(14.dp)).background(C.surf).border(1.dp, colA(m.color, .5f), RoundedCornerShape(14.dp))
                     .clickable { vm.startMoment(m.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(m.icon, fontSize = 17.sp); Spacer(Modifier.width(7.dp)); Text(m.name, color = C.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) } } } }
+        else if (vm.anyHomeMoment()) item {
+            Text("✨ All moments done for today", color = C.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         val a = vm.active.value
         val am = vm.moment(a?.momentId)
         if (a != null && am != null) item {
@@ -125,7 +133,9 @@ import java.util.Locale
         if (todayHabits.isEmpty()) item { Empty("🌱", "No habits for today", "Tap “+ New habit” to start one.") }
         items(todayHabits) { h -> HabitRow(vm, h) }
         item { Sec("Today's tasks", null, "View all →") { vm.tab = "tasks" } }
-        val list = vm.tasks.value.filter { !it.done && (it.date == t || it.date == null) }.sortedBy { tmin(it.time) ?: 9999 }
+        val dw = dow(Calendar.getInstance())
+        // due today plus overdue (shown with "⚠ overdue"); overdue first so they aren't buried
+        val list = vm.tasks.value.filter { Repo.onToday(it, t, dw) }.sortedWith(compareBy({ it.date == null || it.date >= t }, { tmin(it.time) ?: 9999 }))
         if (list.isEmpty()) item { Empty("🎉", "Nothing pending today", "Add a note or checklist in Tasks.") }
         items(list.take(6)) { x -> TaskRow(vm, x, false) }
         item { Spacer(Modifier.height(90.dp)) }
@@ -133,9 +143,9 @@ import java.util.Locale
 }
 @Composable fun WaterCard(vm: Vm) {
     val h = vm.habits.value.find { it.id == "water" } ?: return
-    val c = vm.logVal(today(), "water"); val scope = rememberCoroutineScope()
+    val c = vm.logVal(vm.day, "water"); val scope = rememberCoroutineScope()
     var next by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(c, vm.prefs.value) { next = Repo.nextWater() }
+    LaunchedEffect(c, vm.prefs.value, vm.minute) { next = Repo.nextWater() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .background(Brush.linearGradient(listOf(col("#12324A"), col("#1B2C5E"))))
         .border(1.dp, colA("#39D0D8", .35f), RoundedCornerShape(20.dp)).padding(16.dp)) {
@@ -195,7 +205,7 @@ import java.util.Locale
     }
 }
 @Composable fun HabitRow(vm: Vm, h: Habit) {
-    val done = vm.doneHabit(h, today()); val v = vm.logVal(today(), h.id); val s = vm.streak(h); val scope = rememberCoroutineScope()
+    val done = vm.doneHabit(h, vm.day); val v = vm.logVal(vm.day, h.id); val s = vm.streak(h); val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.verticalGradient(listOf(C.surf, C.bg2)))
         .border(1.dp, C.line, RoundedCornerShape(16.dp)).clickable { vm.openSheet("habit", h.id) }.padding(13.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -211,7 +221,7 @@ import java.util.Locale
     }
 }
 @Composable fun TaskRow(vm: Vm, x: Task, full: Boolean) {
-    val t = today(); val over = x.date != null && x.date < t && !x.done; val p = vm.moment(x.placeId)
+    val t = vm.day; val over = x.date != null && x.date < t && !x.done; val p = vm.moment(x.placeId)
     val its = vm.itemsOf(x.id); val sel = vm.selected.contains(x.id); val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
         .background(Brush.verticalGradient(listOf(if (sel) colA("#FFB347", .08f) else C.surf, C.bg2)))
@@ -294,21 +304,41 @@ import java.util.Locale
         OutlinedTextField(vm.mq, { vm.mq = it }, placeholder = { Text("Search moments…", color = C.dim) },
             modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(13.dp), colors = tfColors(),
             leadingIcon = { Icon(Icons.Default.Search, null, tint = C.dim) })
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val f = vm.moments.value.filter { vm.mq.isBlank() || it.name.contains(vm.mq, true) || uncsv(it.aliases).any { a -> a.contains(vm.mq, true) } }
-            item { Sec("Daily routines") }
-            items(f.filter { it.type == "routine" }) { m -> MomentCard(vm, m) }
-            item { Sec("Places") }
+        // Drag the ≡ handle to reorder. Moves stay inside their own section (routines / places); the new order is
+        // saved when the drag ends and is used everywhere (this list, Today chips, Moments widget).
+        val base = vm.moments.value
+        var order by remember(base) { mutableStateOf(base) }
+        val searching = vm.mq.isNotBlank()
+        val listState = rememberLazyListState()
+        val reorder = rememberReorderableLazyListState(listState) { from, to ->
+            val a = order.indexOfFirst { it.id == from.key }; val b = order.indexOfFirst { it.id == to.key }
+            if (a >= 0 && b >= 0 && order[a].type == order[b].type) order = order.toMutableList().apply { add(b, removeAt(a)) }
+        }
+        val save = { vm.saveMomentOrder(order.map { it.id }) }
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val f = order.filter { !searching || it.name.contains(vm.mq, true) || uncsv(it.aliases).any { a -> a.contains(vm.mq, true) } }
+            item(key = "h-routines") { Sec("Daily routines") }
+            items(f.filter { it.type == "routine" }, key = { it.id }) { m ->
+                ReorderableItem(reorder, key = m.id, enabled = !searching) { dragging ->
+                    MomentCard(vm, m, dragging, if (searching) null else Modifier.draggableHandle(onDragStopped = { save() })) } }
+            item(key = "h-places") { Sec("Places") }
             val places = f.filter { it.type == "place" }
-            if (places.isEmpty()) item { Empty("📍", if (vm.mq.isBlank()) "No places yet" else "No matching places",
+            if (places.isEmpty()) item(key = "e-places") { Empty("📍", if (vm.mq.isBlank()) "No places yet" else "No matching places",
                 if (vm.mq.isBlank()) "Tap + to add a place, or type “going to <place>” on Today." else "Try a different search.") }
-            items(places) { m -> MomentCard(vm, m) }
-            item { Spacer(Modifier.height(90.dp)) } }
+            items(places, key = { it.id }) { m ->
+                ReorderableItem(reorder, key = m.id, enabled = !searching) { dragging ->
+                    MomentCard(vm, m, dragging, if (searching) null else Modifier.draggableHandle(onDragStopped = { save() })) } }
+            item(key = "end") { Spacer(Modifier.height(90.dp)) } }
     }
 }
-@Composable fun MomentCard(vm: Vm, m: Moment) {
+/** [handle]: drag-handle modifier from the reorderable list (null = not reorderable, e.g. while searching). */
+@Composable fun MomentCard(vm: Vm, m: Moment, dragging: Boolean = false, handle: Modifier? = null) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(C.surf, C.bg2)))
-        .border(1.dp, C.line, RoundedCornerShape(18.dp)).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        .border(1.dp, if (dragging) LocalAcc.current.first else C.line, RoundedCornerShape(18.dp))
+        .padding(start = if (handle != null) 4.dp else 15.dp, top = 15.dp, bottom = 15.dp, end = 15.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (handle != null) Icon(Icons.Default.DragHandle, "Drag to reorder ${m.name}", tint = C.dim,
+            modifier = handle.size(36.dp).padding(6.dp))
         Box(Modifier.size(50.dp).clip(RoundedCornerShape(15.dp)).background(colA(m.color, .14f))
             .border(1.dp, colA(m.color, .45f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Text(m.icon, fontSize = 25.sp) }
         Spacer(Modifier.width(13.dp))
@@ -320,7 +350,7 @@ import java.util.Locale
     }
 }
 @Composable fun StatsScreen(vm: Vm) {
-    val days = weekDays(vm.weekOffset); val ds = days.map { dstr(it) }
+    val days = remember(vm.weekOffset, vm.day) { weekDays(vm.weekOffset) }; val ds = days.map { dstr(it) }   // new week at midnight
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Sec("Your progress", null, "Weekly review") { vm.run { vm.review = Repo.generateReview(); vm.sheet = "review" } } }
         item { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -339,7 +369,7 @@ import java.util.Locale
             val wavg = ds.sumOf { vm.logVal(it, "water") } / 7.0
             val slp = vm.sleeps.value.filter { ds.contains(it.date) }
             val sa = if (slp.isEmpty()) 0 else slp.sumOf { it.minutes } / slp.size
-            val td = vm.tasks.value.count { it.doneAt != null && ds.contains(dstr(calOfMs(it.doneAt))) }
+            val td = vm.taskDone.value.count { it.date in ds }   // completion history: repeating tasks count every day
             Column { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile("🗒️", "$td", "tasks done", C.grn, Modifier.weight(1f))
                     StatTile("🔥", "${best}d", "best streak", LocalAcc.current.first, Modifier.weight(1f)) }
@@ -350,11 +380,8 @@ import java.util.Locale
         }
         item { DCard { Text("Daily completion", color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(10.dp))
-            // same rule as the Today ring: count habits earn partial credit (3 of 8 glasses = 37.5%)
-            val vals = days.map { c -> val d = dstr(c); val hs = vm.habits.value.filter { Repo.scheduled(it, c) }
-                val goal = hs.sumOf { if (it.type == "count") it.goal else 1 }
-                val done = hs.sumOf { minOf(if (it.type == "count") it.goal else 1, vm.logVal(d, it.id)) }
-                if (goal == 0) 0f else done * 100f / goal }
+            // same rule as the Today ring (dayScore): water, habits, tasks and home routines, 1 item each
+            val vals = days.map { c -> (vm.dayPct(c) ?: 0).toFloat() }
             BarChart(vals, 100f, PALETTE.map { col(it) })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 days.forEach { Text(DOWFULL[dow(it)], color = C.dim, fontSize = 10.sp) } } } }
@@ -439,7 +466,13 @@ import java.util.Locale
                 listOf("dawn" to "#FFB347","aqua" to "#39D0D8","violet" to "#8B7BFF","green" to "#4ADE80").forEach { (k, hex) ->
                     Box(Modifier.size(34.dp).clip(CircleShape).background(col(hex))
                         .border(if (p.accent == k) 2.dp else 0.dp, C.ink, CircleShape)
-                        .clickable { scope.launch { Repo.prefs.accent(k) } }) } } } } }
+                        .clickable { scope.launch { Repo.prefs.accent(k) } }) } } }
+            // how see-through the home-screen widgets are (background only; text and buttons stay solid)
+            Text("Widget background", color = C.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 11.dp))
+            Text("How see-through the home-screen widgets are", color = C.dim, fontSize = 11.sp)
+            Row(Modifier.padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(100 to "Solid", 75 to "75%", 50 to "50%", 25 to "25%", 0 to "Clear").forEach { (v, l) ->
+                    Btn(l, p.widgetAlpha == v, true, Modifier.weight(1f)) { scope.launch { Repo.prefs.widgetAlpha(v); Repo.touch() } } } } } }
         item { Sec("🩺 Health check") }
         item { DCard { Btn("Run checks", true, true) {
                 vm.say("✓ ${vm.habits.value.size} habits · ${vm.tasks.value.size} tasks · ${vm.moments.value.size} moments · 4 widgets") }
@@ -449,7 +482,7 @@ import java.util.Locale
         item { DCard { SetRow("Stored only on this device", "Room + DataStore. No account, no cloud.") { Tag("🔒 private", C.grn) }
             Btn("Reset app", false, true, Modifier.padding(top = 12.dp)) {
                 vm.confirmFn = { vm.run { Repo.resetAll() }; vm.say("App reset") }; vm.sheet = "confirm" } } }
-        item { Text("Dayflow v1.0.3 · native · private · offline", color = C.dim, fontSize = 12.sp,
+        item { Text("Dayflow v1.0.4 · native · private · offline", color = C.dim, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         item { Spacer(Modifier.height(90.dp)) }
     }

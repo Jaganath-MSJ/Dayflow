@@ -54,10 +54,21 @@ object Repo {
     val reviews get() = dao.reviews()
     val views get() = dao.views()
     val active get() = dao.active()
+    val taskDone get() = dao.taskDone()
 
     suspend fun p(): Prefs = prefs.flow.first()
     suspend fun logVal(d: String, h: String) = dao.log(d, h)?.value ?: 0
-    suspend fun setLog(d: String, h: String, v: Int) { dao.putLog(HabitLog(d, h, v)); touch() }
+    suspend fun setLog(d: String, h: String, v: Int) {
+        val old = logVal(d, h)
+        dao.putLog(HabitLog(d, h, v))
+        // done in the app / a widget / a notification → its reminder is no longer needed (#11)
+        if (h == "water") { if (v > old) clearReminders("w:$d:") }
+        else dao.habit(h)?.let { if (doneHabit(it, d)) clearReminders("h:$h:$d") }
+        touch()
+    }
+    /** Removes posted reminders whose key starts with [prefix] (keys of fired reminders are kept in `notified`). */
+    private suspend fun clearReminders(prefix: String) =
+        dao.notified().filter { it.key.startsWith(prefix) }.forEach { com.dayflow.app.notify.Notifier.cancel(app, it.key) }
     suspend fun water() = dao.habit("water")
     suspend fun addWater(delta: Int) {
         val h = water() ?: return
@@ -80,12 +91,32 @@ object Repo {
     }
     suspend fun completeTask(id: String) {
         val t = dao.task(id) ?: return
-        if (!t.done) { dao.putTask(t.copy(done = true, doneAt = nowMs())); touch() }
+        if (!t.done) { markDone(t); touch() }
     }
     suspend fun toggleTask(id: String) {
         val t = dao.task(id) ?: return
-        dao.putTask(t.copy(done = !t.done, doneAt = if (!t.done) nowMs() else null)); touch()
+        if (t.done) markOpen(t) else markDone(t); touch()
     }
+    /** Every task completion goes through here so the day is also recorded in `task_done` (history for Stats). */
+    suspend fun markDone(t: Task, now: Long = nowMs()) {
+        dao.putTask(t.copy(done = true, doneAt = now)); dao.putTaskDone(TaskDone(t.id, dstr(calOfMs(now)), now))
+        clearReminders("t:${t.id}:")
+    }
+    /** Un-completing removes only the completion being undone (its day); earlier days stay in the history. */
+    suspend fun markOpen(t: Task) {
+        t.doneAt?.let { dao.delTaskDone(t.id, dstr(calOfMs(it))) }
+        dao.putTask(t.copy(done = false, doneAt = null))
+    }
+    /**
+     * Is [x] meant for [day] (dow = 0 Sun … 6 Sat)? A dated task belongs to its date. An undated task is "any
+     * day" — except a weekdays task, which isn't due on Saturday/Sunday. Shared by reminders, the Today screen,
+     * the Today widget and the stats so they all agree.
+     */
+    fun dueOn(x: Task, day: String, dow: Int): Boolean =
+        if (x.date != null) x.date == day else !(x.repeat == "weekdays" && dow !in 1..5)
+    fun dueToday(x: Task) = dueOn(x, today(), dow(Calendar.getInstance()))
+    /** Listed on the Today screen / Today widget: open and due today, or overdue (dated before today). */
+    fun onToday(x: Task, day: String, dow: Int) = !x.done && (dueOn(x, day, dow) || (x.date != null && x.date < day))
     suspend fun toggleItem(id: String) {
         val i = dao.itemsOnce().find { it.id == id } ?: return
         dao.putItem(i.copy(done = !i.done)); touch()
@@ -106,14 +137,15 @@ object Repo {
         }
         return s
     }
-    suspend fun todayStats(): Triple<Int, Int, Int> {
-        val t = today(); val c = Calendar.getInstance(); var done = 0; var total = 0
-        val hs = dao.habitsOnce()
-        hs.forEach { h -> if (scheduled(h, c)) { val g = if (h.type == "count") h.goal else 1; total += g; done += minOf(g, logVal(t, h.id)) } }
-        val ts = dao.tasksOnce().filter { (it.date == t || it.date == null) && (!it.done || (it.doneAt != null && dstr(calOfMs(it.doneAt)) == t)) }
-        ts.forEach { total++; if (it.done) done++ }
-        val pct = if (total > 0) done * 100 / total else 0
-        return Triple(pct, ts.count { !it.done }, hs.count { scheduled(it, c) && !doneHabit(it, t) })
+    /** (percent done today — null when nothing is planned, tasks left on Today, habits left). See [dayScore]. */
+    suspend fun todayStats(): Triple<Int?, Int, Int> {
+        val t = today(); val c = Calendar.getInstance(); val dw = dow(c)
+        val hs = dao.habitsOnce(); val ts = dao.tasksOnce()
+        val logs = hs.associate { it.id to logVal(t, it.id) }
+        val score = dayScore(t, dw, true, hs, { logs[it] ?: 0 }, ts,
+            dao.taskDoneOnce().filter { it.date == t }.map { it.taskId }.toSet(),
+            dao.momentsOnce(), dao.completedOn(t).toSet())
+        return Triple(score.pct, ts.count { onToday(it, t, dw) }, hs.count { scheduled(it, c) && !doneHabit(it, t) })
     }
     suspend fun nextWater(): Int? {
         val h = water() ?: return null
@@ -133,7 +165,7 @@ object Repo {
             val m = tmin(h.time) ?: return@forEach; if (m > nm && (best == null || m < best!!.first)) best = m to "${h.icon} ${h.name}"
         }
         dao.tasksOnce().forEach { x ->
-            if (x.done || x.time == null || (x.date != null && x.date != t)) return@forEach
+            if (x.done || x.time == null || !dueToday(x)) return@forEach
             val m = tmin(x.time) ?: return@forEach; if (m > nm && (best == null || m < best!!.first)) best = m to "⏰ ${x.title}"
         }
         return best?.let { it.second to fmtMin(it.first) }
@@ -153,11 +185,35 @@ object Repo {
         if (on) { if (!s.contains(itemId)) s.add(itemId) } else s.remove(itemId)
         dao.putActive(a.copy(checked = csv(s))); touch()
     }
+    /**
+     * Moments shown on "home" (Today-screen chips and the Moments widget): switched on for home, scheduled on
+     * [dow] and not already completed that day. Pass the routine day ([routineDay]/[routineDow]) so a routine
+     * finished after midnight stays hidden until 4 AM. Shared by the app and the widget so both always agree.
+     */
+    fun homeMoments(all: List<Moment>, completed: Set<String>, dow: Int = routineDow()): List<Moment> =
+        all.filter { it.showOnHome && onDays(it.days, dow) && it.id !in completed }.sortedBy { it.sortOrder }
+    /** Anything switched on for home on [dow] (to tell "all done" apart from "nothing on home today"). */
+    fun anyHomeMoment(all: List<Moment>, dow: Int = routineDow()) = all.any { it.showOnHome && onDays(it.days, dow) }
+
+    /** Persist a new moment order (drag & drop): [ids] is the full list, top to bottom. */
+    suspend fun saveMomentOrder(ids: List<String>) {
+        val byId = dao.momentsOnce().associateBy { it.id }
+        ids.forEachIndexed { i, id -> byId[id]?.let { if (it.sortOrder != i) dao.putMoment(it.copy(sortOrder = i)) } }
+        touch()
+    }
+
+    /** Persist a new checklist order for one moment: [ids] is that moment's items, top to bottom. */
+    suspend fun saveItemOrder(ids: List<String>) {
+        val byId = dao.mitemsOnce().associateBy { it.id }
+        ids.forEachIndexed { i, id -> byId[id]?.let { if (it.sortOrder != i) dao.putMItem(it.copy(sortOrder = i)) } }
+        touch()
+    }
+
     suspend fun setNote(n: String) { val a = dao.activeOnce() ?: return; dao.putActive(a.copy(note = n)) }
     suspend fun finishMoment() {
         val a = dao.activeOnce() ?: return; val m = dao.moment(a.momentId) ?: return
         val its = dao.mitemsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked)
-        dao.putRun(MomentRun(uid(), m.id, today(), nowMs(), ck.size, its.size,
+        dao.putRun(MomentRun(uid(), m.id, routineDay(), nowMs(), ck.size, its.size,
             csv(its.filter { !ck.contains(it.id) }.map { it.text }), a.note))
         dao.putMoment(m.copy(runs = m.runs + 1, lastRun = nowMs()))
         dao.clearActive(); touch()
@@ -174,7 +230,8 @@ object Repo {
         dao.medLog(date, doseKey(medId, time))?.takenAt != null
     suspend fun markTaken(medId: String, time: String) {
         val t = today(); val k = doseKey(medId, time)
-        dao.putMedLog(MedLog(t, k, nowMs(), null)); dao.delSnooze(medNotifKey(medId, t, time)); touch()
+        dao.putMedLog(MedLog(t, k, nowMs(), null)); dao.delSnooze(medNotifKey(medId, t, time))
+        com.dayflow.app.notify.Notifier.cancel(app, medNotifKey(medId, t, time)); touch()
     }
     suspend fun snooze(key: String, minutes: Int) {
         dao.delNotified(key); dao.putSnooze(Snooze(key, nowMs() + minutes * 60000L)); touch()
@@ -197,7 +254,7 @@ object Repo {
         hs.forEach { h -> best = maxOf(best, streak(h))
             ds.forEach { d -> if (scheduled(h, calOf(d))) { total++; if (doneHabit(h, d)) done++ } } }
         ds.forEach { d -> wsum += logVal(d, "water"); runs += rs.count { it.date == d } }
-        val td = dao.tasksOnce().count { it.doneAt != null && ds.contains(dstr(calOfMs(it.doneAt))) }
+        val td = dao.taskDoneOnce().count { it.date in ds }   // history, so repeating tasks count every day
         val sl = dao.sleepsOnce().filter { ds.contains(it.date) }
         val sa = if (sl.isEmpty()) 0 else sl.sumOf { it.minutes } / sl.size
         val pct = if (total > 0) done * 100 / total else 0

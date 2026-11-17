@@ -14,12 +14,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayflow.app.*
 import com.dayflow.app.data.*
+import com.dayflow.app.ui.icons.DragHandle
+import sh.calvin.reorderable.ReorderableColumn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -35,7 +38,8 @@ import java.util.Calendar
             item { Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(col(m.color), col("#10132A")))).padding(20.dp)) {
                 Column { Text(m.icon, fontSize = 40.sp)
                     Text(m.name, color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(if (m.type == "place") "place checklist" else "daily routine", color = C.ink.copy(alpha = .85f), fontSize = 12.sp) }
+                    Text((if (m.type == "place") "place checklist" else "daily routine") + (if (m.optionalChecklist) " · checklist optional" else ""),
+                        color = C.ink.copy(alpha = .85f), fontSize = 12.sp) }
                 IconButton(onClick = { vm.runner = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Default.Close, null, tint = C.ink) } } }
             if (forgot.isNotEmpty() && (m.mkey == "office" || m.type == "place")) item {
                 Column(Modifier.padding(16.dp).clip(RoundedCornerShape(15.dp)).background(colA("#FFB347", .07f))
@@ -76,14 +80,16 @@ import java.util.Calendar
             item { Row(Modifier.padding(16.dp)) {
                 Btn("Later", false, false, Modifier.weight(1f)) { vm.runner = false }
                 Spacer(Modifier.width(10.dp))
-                Btn("Complete ✓", true, false, Modifier.weight(1f)) { if (its.any { !ck.contains(it.id) }) vm.runConfirm = true else vm.finish() } }
+                // optional checklist: complete straight away, no "items still unchecked" warning
+                Btn("Complete ✓", true, false, Modifier.weight(1f)) {
+                    if (!m.optionalChecklist && its.any { !ck.contains(it.id) }) vm.runConfirm = true else vm.finish() } }
                 Spacer(Modifier.height(30.dp)) }
         }
     }
 }
 @Composable private fun Agenda(vm: Vm) {
-    val t = today()
-    val timed = vm.tasks.value.filter { !it.done && (it.date == t || it.date == null) && it.time != null }.sortedBy { tmin(it.time) }
+    val t = vm.day; val dw = dow(Calendar.getInstance())
+    val timed = vm.tasks.value.filter { !it.done && Repo.dueOn(it, t, dw) && it.time != null }.sortedBy { tmin(it.time) }
     val hs = vm.habits.value.filter { Repo.scheduled(it, Calendar.getInstance()) && !vm.doneHabit(it, t) }
     Column(Modifier.padding(16.dp).clip(RoundedCornerShape(15.dp)).background(C.surf)
         .border(1.dp, C.line2, RoundedCornerShape(15.dp)).padding(14.dp)) {
@@ -193,12 +199,22 @@ import java.util.Calendar
         Btn("+ Add item", false, true, Modifier.fillMaxWidth().padding(top = 8.dp)) {
             scope.launch { Repo.dao.putItem(TaskItem(uid(), d.id, "", false, vm.itemsOf(d.id).size)); Repo.touch() } } }
     Spacer(Modifier.height(12.dp))
-    Row { Box(Modifier.weight(1f)) { Field("Date (optional)", d.date ?: "", { vm.draft = d.copy(date = it.ifBlank { null }) }, "YYYY-MM-DD") }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) { Text("TIME", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) { TimeBtn(d.time ?: "") { vm.draft = d.copy(time = it) }
-                if (d.time != null) IconButton(onClick = { vm.draft = d.copy(time = null) }) { Icon(Icons.Default.Close, null, tint = C.dim) } } } }
+    // date: quick chips for the common cases + a calendar for anything else (no more typed dates)
+    val todayS = vm.day; val tomorrowS = dstr(addDays(1))
+    val custom = d.date != null && d.date != todayS && d.date != tomorrowS
+    var picking by remember { mutableStateOf(false) }
+    Text("DATE", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Btn("No date", d.date == null, true, Modifier.weight(1f)) { vm.draft = d.copy(date = null) }
+        Btn("Today", d.date == todayS, true, Modifier.weight(1f)) { vm.draft = d.copy(date = todayS) }
+        Btn("Tomorrow", d.date == tomorrowS, true, Modifier.weight(1f)) { vm.draft = d.copy(date = tomorrowS) } }
+    Btn(if (custom) "📅 ${fmtDate(d.date)}" else "📅 Pick date…", custom, true, Modifier.fillMaxWidth().padding(top = 6.dp)) { picking = true }
+    if (picking) DateDialog(d.date, onPick = { vm.draft = d.copy(date = it); picking = false }, onDismiss = { picking = false })
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("TIME", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        TimeBtn(d.time ?: "") { vm.draft = d.copy(time = it) }
+        if (d.time != null) IconButton(onClick = { vm.draft = d.copy(time = null) }) { Icon(Icons.Default.Close, "Clear time", tint = C.dim) } }
     Spacer(Modifier.height(12.dp))
     Text("MOMENT / PLACE", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(6.dp))
     var open by remember { mutableStateOf(false) }
@@ -251,17 +267,42 @@ import java.util.Calendar
     Head(if (vm.editId == null) "New moment" else "Edit moment", vm)
     Field("Name", d.name, { vm.draft = d.copy(name = it) }, "e.g. Temple, Airport")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("routine","place").forEach { k ->
-        Btn(k, d.type == k, true, Modifier.weight(1f)) { vm.draft = d.copy(type = k) } } }
+        // a brand-new routine starts on home, a brand-new place off it (existing moments keep their switch)
+        Btn(k, d.type == k, true, Modifier.weight(1f)) {
+            vm.draft = if (vm.editId == null) d.copy(type = k, showOnHome = k == "routine") else d.copy(type = k) } } }
     Spacer(Modifier.height(12.dp))
     EmojiPick(d.icon) { vm.draft = d.copy(icon = it) }
     ColorPick(d.color) { vm.draft = d.copy(color = it) }
     Field("Trigger phrases (| separated)", d.aliases, { vm.draft = d.copy(aliases = it) }, "market|grocery|shop")
+    SetRow("Show on home", "Today screen chips & Moments widget") { Toggle(d.showOnHome) { vm.draft = d.copy(showOnHome = !d.showOnHome) } }
+    SetRow("Checklist optional", "Complete without ticking every item") {
+        Toggle(d.optionalChecklist) { vm.draft = d.copy(optionalChecklist = !d.optionalChecklist) } }
+    Spacer(Modifier.height(12.dp))
+    // same picker as habits: the home chips, the widget and today's progress only include it on these days
+    Text("DAYS", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+    Text("Shown on home and counted in progress on these days", color = C.dim, fontSize = 11.sp)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { DOW.forEachIndexed { i, w ->
+        val on = uncsv(d.days).contains("$i")
+        Btn(w, on, true, Modifier.weight(1f)) { val l = uncsv(d.days).toMutableList()
+            if (on) l.remove("$i") else l.add("$i"); vm.draft = d.copy(days = csv(l.sortedBy { it.toInt() })) } } }
+    Spacer(Modifier.height(12.dp))
     Text("CHECKLIST", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-    vm.mitemsOf(d.id).forEach { i -> Row(Modifier.fillMaxWidth().padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        val (txt, setTxt) = rememberSynced(i.id, i.text) { v -> Repo.dao.putMItem(i.copy(text = v)) }
-        OutlinedTextField(txt, setTxt,
-            modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(11.dp), colors = tfColors())
-        IconButton(onClick = { scope.launch { Repo.dao.delMItem(i.id); Repo.touch() } }) { Icon(Icons.Default.Close, null, tint = C.red) } } }
+    // drag the ≡ handle to reorder; saved when the drag settles (items are stored immediately, like their text)
+    val dbItems = vm.mitemsOf(d.id)
+    var items by remember(dbItems) { mutableStateOf(dbItems) }
+    ReorderableColumn(items, onSettle = { from, to ->
+        items = items.toMutableList().apply { add(to, removeAt(from)) }; vm.saveItemOrder(items.map { it.id }) },
+        modifier = Modifier.fillMaxWidth()) { _, i, dragging ->
+        ReorderableItem {
+            Row(Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(11.dp))
+                .background(if (dragging) C.surf else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.DragHandle, "Drag to reorder", tint = C.dim, modifier = Modifier.draggableHandle().size(40.dp).padding(8.dp))
+                val (txt, setTxt) = rememberSynced(i.id, i.text) { v -> Repo.dao.putMItem(i.copy(text = v)) }
+                OutlinedTextField(txt, setTxt,
+                    modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(11.dp), colors = tfColors())
+                IconButton(onClick = { scope.launch { Repo.dao.delMItem(i.id); Repo.touch() } }) {
+                    Icon(Icons.Default.Close, "Remove item", tint = C.red) } } } }
     Btn("+ Add item", false, true, Modifier.fillMaxWidth().padding(top = 8.dp)) {
         scope.launch { Repo.dao.putMItem(MomentItem(uid(), d.id, "", vm.mitemsOf(d.id).size)); Repo.touch() } }
     Row(Modifier.padding(top = 16.dp)) {

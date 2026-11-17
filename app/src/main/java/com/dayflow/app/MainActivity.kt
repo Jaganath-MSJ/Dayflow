@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                             .clip(RoundedCornerShape(18.dp))
                             .background(Brush.horizontalGradient(listOf(LocalAcc.current.first, LocalAcc.current.second)))
                             .clickable { vm.openSheet(if (vm.tab == "tasks") "task" else "moment") },
-                            contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = col("#1A1206")) }
+                            contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, if (vm.tab == "tasks") "New task" else "New moment", tint = col("#1A1206")) }
                     if (vm.runner) Runner(vm)
                     Sheets(vm)
                     vm.toast?.let { msg ->

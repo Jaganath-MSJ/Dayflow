@@ -13,10 +13,22 @@ import kotlinx.coroutines.flow.Flow
     @PrimaryKey val id: String, val title: String, val kind: String, val date: String?, val time: String?,
     val placeId: String?, val repeat: String, val notify: Boolean, val done: Boolean,
     val doneAt: Long?, val createdAt: Long, val sortOrder: Int)
+/**
+ * One row per day a task was completed (DB v3). Repeating tasks are re-opened every day, so `Task.doneAt`
+ * alone only remembers the latest completion — Stats and the weekly review count these rows instead.
+ * Rows are kept when a task is deleted, so past weeks still show what was done.
+ */
+@Entity("task_done", primaryKeys = ["taskId", "date"]) data class TaskDone(val taskId: String, val date: String, val ts: Long)
 @Entity("task_items") data class TaskItem(@PrimaryKey val id: String, val taskId: String, val text: String, val done: Boolean, val sortOrder: Int)
 @Entity("moments") data class Moment(
     @PrimaryKey val id: String, val mkey: String?, val type: String, val name: String, val icon: String,
-    val color: String, val aliases: String, val runs: Int, val lastRun: Long?, val sortOrder: Int)
+    val color: String, val aliases: String, val runs: Int, val lastRun: Long?, val sortOrder: Int,
+    /** shown as a quick-start chip on the Today screen and in the Moments widget (DB v2) */
+    @ColumnInfo(defaultValue = "1") val showOnHome: Boolean = true,
+    /** complete without the "items still unchecked" warning (DB v2) */
+    @ColumnInfo(defaultValue = "0") val optionalChecklist: Boolean = false,
+    /** weekdays it belongs to, "0|1|…|6" (0 = Sunday) like Habit.days: home chips, widget and progress (DB v5) */
+    @ColumnInfo(defaultValue = "'0|1|2|3|4|5|6'") val days: String = ALL_DAYS)
 @Entity("moment_items") data class MomentItem(@PrimaryKey val id: String, val momentId: String, val text: String, val sortOrder: Int)
 @Entity("moment_runs") data class MomentRun(
     @PrimaryKey val id: String, val momentId: String, val date: String, val ts: Long,
@@ -64,6 +76,11 @@ import kotlinx.coroutines.flow.Flow
     @Query("DELETE FROM task_items WHERE id=:id") suspend fun delItem(id: String)
     @Query("DELETE FROM task_items WHERE taskId=:id") suspend fun delItemsOf(id: String)
 
+    @Query("SELECT * FROM task_done") fun taskDone(): Flow<List<TaskDone>>
+    @Query("SELECT * FROM task_done") suspend fun taskDoneOnce(): List<TaskDone>
+    @Upsert suspend fun putTaskDone(d: TaskDone)
+    @Query("DELETE FROM task_done WHERE taskId = :id AND date = :d") suspend fun delTaskDone(id: String, d: String)
+
     @Query("SELECT * FROM moments ORDER BY sortOrder") fun moments(): Flow<List<Moment>>
     @Query("SELECT * FROM moments ORDER BY sortOrder") suspend fun momentsOnce(): List<Moment>
     @Query("SELECT * FROM moments WHERE id=:id") suspend fun moment(id: String): Moment?
@@ -78,6 +95,8 @@ import kotlinx.coroutines.flow.Flow
 
     @Query("SELECT * FROM moment_runs ORDER BY ts DESC") fun runs(): Flow<List<MomentRun>>
     @Query("SELECT * FROM moment_runs ORDER BY ts DESC") suspend fun runsOnce(): List<MomentRun>
+    /** ids of moments completed on day [d] — they are hidden from home until the next day */
+    @Query("SELECT DISTINCT momentId FROM moment_runs WHERE date = :d") suspend fun completedOn(d: String): List<String>
     @Upsert suspend fun putRun(r: MomentRun)
 
     @Query("SELECT * FROM sleep ORDER BY end DESC") fun sleeps(): Flow<List<SleepEntry>>
@@ -131,12 +150,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(entities = [Habit::class, HabitLog::class, Task::class, TaskItem::class, Moment::class,
     MomentItem::class, MomentRun::class, SleepEntry::class, Medicine::class, MedLog::class,
-    Review::class, SavedView::class, Active::class, Notified::class, Snooze::class],
-    version = 1, exportSchema = false)
+    Review::class, SavedView::class, Active::class, Notified::class, Snooze::class, TaskDone::class],
+    version = 5, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
     companion object {
         fun build(ctx: Context): Db =
-            Room.databaseBuilder(ctx, Db::class.java, "dayflow.db").fallbackToDestructiveMigration(dropAllTables = true).build()
+            // no destructive fallback: a missing migration must fail loudly in testing, never wipe user data
+            Room.databaseBuilder(ctx, Db::class.java, "dayflow.db").addMigrations(*ALL_MIGRATIONS).build()
     }
 }

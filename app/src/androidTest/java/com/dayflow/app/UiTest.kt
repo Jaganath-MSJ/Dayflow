@@ -8,6 +8,7 @@ import androidx.test.rule.GrantPermissionRule
 import com.dayflow.app.data.Repo
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +73,27 @@ class UiTest {
         assertEquals(5, runBlocking { Repo.dao.habitsOnce().first { it.name == "Pages" }.goal })
     }
 
+    /** Task date: quick chips + calendar instead of typing. */
+    @Test fun taskDateChipsAndCalendar() {
+        compose.onAllNodesWithText("Tasks").onLast().performClick()
+        waitText("Notes & Checklists")
+        compose.onNodeWithContentDescription("New task").performClick()
+        waitText("New task")
+        fun fields() = compose.onAllNodes(hasSetTextAction())
+        fields()[fields().fetchSemanticsNodes().size - 1].performTextInput("Dentist")
+        androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
+        compose.onNodeWithText("Tomorrow").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitUntil(5_000) { runBlocking { Repo.dao.tasksOnce().any { it.title == "Dentist" } } }
+        assertEquals(dstr(addDays(1)), runBlocking { Repo.dao.tasksOnce().first { it.title == "Dentist" }.date })
+        // reopen, pick a date from the calendar (opens on the current date) → OK
+        compose.onNodeWithText("Dentist").performClick(); waitText("Edit task")
+        compose.onNodeWithText("📅 Pick date…").performScrollTo().performClick()
+        waitText("OK"); compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitUntil(5_000) { runBlocking { Repo.dao.tasksOnce().first { it.title == "Dentist" }.date } == dstr(addDays(1)) }
+    }
+
     @Test fun routineChipOpensRunnerAndCompletes() {
         waitText("Back home")
         compose.onAllNodesWithText("Back home").onFirst().performClick()
@@ -80,5 +102,20 @@ class UiTest {
         waitText("Complete anyway")
         compose.onNodeWithText("Complete anyway").performClick()
         compose.waitUntil(5_000) { runBlocking { Repo.dao.activeOnce() } == null }
+        // completed today -> its chip leaves the Today screen until tomorrow
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Back home").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("I woke up").assertExists()
+    }
+
+    /** Optional checklist: "Complete ✓" finishes immediately, no "Complete anyway?" step. */
+    @Test fun optionalChecklistCompletesWithoutWarning() {
+        runBlocking { Repo.dao.putMoment(Repo.dao.moment("m-home")!!.copy(optionalChecklist = true)) }
+        waitText("Back home")
+        compose.onAllNodesWithText("Back home").onFirst().performClick()
+        waitText("checklist optional")
+        compose.onNodeWithText("Complete ✓").performClick()
+        compose.waitUntil(5_000) { runBlocking { Repo.dao.activeOnce() } == null }
+        assertTrue(compose.onAllNodesWithText("Complete anyway").fetchSemanticsNodes().isEmpty())
+        assertEquals(1, runBlocking { Repo.dao.completedOn(com.dayflow.app.data.routineDay()) }.count { it == "m-home" })
     }
 }

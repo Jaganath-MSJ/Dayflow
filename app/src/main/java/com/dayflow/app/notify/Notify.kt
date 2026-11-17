@@ -22,7 +22,12 @@ object A {
     const val MED = "df.MED"; const val MENU = "df.MENU"; const val SNOOZE = "df.SNOOZE"
 }
 
+/** All water reminders share this notification id: a new time slot replaces the previous one instead of stacking. */
+const val WATER_NOTIF_ID = 4242
+
 object Notifier {
+    /** Notification id for a reminder key ("w:<date>:<slot>" water keys share one id). */
+    fun nid(key: String) = if (key.startsWith("w:")) WATER_NOTIF_ID else key.hashCode()
     fun init(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_REM, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
@@ -54,7 +59,7 @@ object Notifier {
             "med" -> { b.addAction(0, "Taken", pi(ctx, A.MED, key, id)); b.addAction(0, "Snooze", pi(ctx, A.MENU, key, title)) }
             "moment" -> { b.addAction(0, "Start", open(ctx, id)); b.addAction(0, "Later", pi(ctx, A.MENU, key, title)) }
         }
-        try { NotificationManagerCompat.from(ctx).notify(key.hashCode(), b.build()) } catch (_: SecurityException) {}
+        try { NotificationManagerCompat.from(ctx).notify(nid(key), b.build()) } catch (_: SecurityException) {}
     }
     fun review(ctx: Context, headline: String) {
         val b = NotificationCompat.Builder(ctx, CH_REV).setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -66,9 +71,9 @@ object Notifier {
         val b = NotificationCompat.Builder(ctx, CH_REM).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Snooze: $title").setContentText("Choose a snooze duration").setAutoCancel(true)
         listOf(5, 10, 15, 30).forEach { m -> b.addAction(0, "${m}m", pi(ctx, A.SNOOZE, key, title, m)) }
-        try { NotificationManagerCompat.from(ctx).notify(key.hashCode(), b.build()) } catch (_: SecurityException) {}
+        try { NotificationManagerCompat.from(ctx).notify(nid(key), b.build()) } catch (_: SecurityException) {}
     }
-    fun cancel(ctx: Context, key: String) = NotificationManagerCompat.from(ctx).cancel(key.hashCode())
+    fun cancel(ctx: Context, key: String) = NotificationManagerCompat.from(ctx).cancel(nid(key))
 }
 
 class ActionReceiver : BroadcastReceiver() {
@@ -109,8 +114,23 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 }
 
 fun schedule(ctx: Context) {
+    val wm = WorkManager.getInstance(ctx)
     val req = PeriodicWorkRequestBuilder<ReminderWorker>(15, TimeUnit.MINUTES).build()
-    WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("dayflow-reminders", ExistingPeriodicWorkPolicy.KEEP, req)
+    wm.enqueueUniquePeriodicWork("dayflow-reminders", ExistingPeriodicWorkPolicy.KEEP, req)
+    // A pass just after midnight rolls the day over (repeating tasks, widgets showing "today") instead of waiting
+    // for the next periodic run. KEEP leaves an already-queued one alone; once it has run, the next schedule()
+    // call (every write and every reminder pass) queues the following night.
+    wm.enqueueUniqueWork("dayflow-midnight", ExistingWorkPolicy.KEEP,
+        OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(msUntilAfterMidnight(), TimeUnit.MILLISECONDS).build())
+}
+
+/** Milliseconds from now until 00:01 tomorrow (local time). */
+fun msUntilAfterMidnight(now: Calendar = Calendar.getInstance()): Long {
+    val next = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 1)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    return next.timeInMillis - now.timeInMillis
 }
 
 /** One-off reminder pass after a snooze, since the periodic worker only runs every 15 minutes. */
@@ -152,12 +172,13 @@ suspend fun runReminders(ctx: Context) {
     Repo.dao.habitsOnce().forEach { h ->
         if (h.id == "water" || h.time == null || !h.remind || !Repo.scheduled(h, Calendar.getInstance()) || Repo.doneHabit(h, t)) return@forEach
         val at = tmin(h.time) ?: return@forEach
-        if (nm >= at) fire("h:${h.id}:$t", "${h.icon} ${h.name}", "Scheduled for ${fmtT(h.time)}", "habit", h.id)
+        // the time is part of the key: moving the habit to a new time gets a fresh reminder at that time
+        if (nm >= at) fire("h:${h.id}:$t:${h.time}", "${h.icon} ${h.name}", "Scheduled for ${fmtT(h.time)}", "habit", h.id)
     }
     Repo.dao.tasksOnce().forEach { x ->
-        if (x.done || x.time == null || !x.notify || (x.date != null && x.date != t)) return@forEach
+        if (x.done || x.time == null || !x.notify || !Repo.dueToday(x)) return@forEach   // weekdays-only tasks skip weekends
         val at = tmin(x.time) ?: return@forEach
-        if (nm >= at) fire("t:${x.id}:$t", "⏰ ${x.title}", "Reminder", "task", x.id)
+        if (nm >= at) fire("t:${x.id}:$t:${x.time}", "⏰ ${x.title}", "Reminder", "task", x.id)
     }
     Repo.dao.medsOnce().filter { it.enabled }.forEach { m ->
         uncsv(m.times).forEach { tm ->

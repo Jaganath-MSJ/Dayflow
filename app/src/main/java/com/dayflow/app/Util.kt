@@ -50,3 +50,23 @@ val PALETTE = listOf("#FFB347","#39D0D8","#8B7BFF","#4ADE80","#5EA8FF","#FF5D73"
 val EMOJIS = listOf("💧","🏋️","🚶","📖","🧘","🌙","🌅","🏢","🏡","🛒","💊","📚","🎒","🍎","🥗","🦷","☀️","🌳","🧺","💻","📞","✍️","🎵","🙏","🧹","🏃","🌿","🔑","💼","🍳","🛏️","✨")
 val DOW = listOf("S","M","T","W","T","F","S")
 val DOWFULL = listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat")
+
+/**
+ * A typed date as yyyy-MM-dd, or null if it can't be read. Year-first (2026-11-5, 2026/11/05) or day-first
+ * (16/11/2026, 16-11-26, 16.11.2026 — day/month order, as written in India). Impossible dates (31/02) → null.
+ */
+fun normDate(s: String?): String? {
+    val p = s?.trim()?.split('-', '/', '.', ' ')?.filter { it.isNotEmpty() } ?: return null
+    if (p.size != 3) return null
+    val n = p.map { it.toIntOrNull() ?: return null }
+    val (y, m, d) = when {
+        p[0].length == 4 -> Triple(n[0], n[1], n[2])
+        p[2].length == 4 -> Triple(n[2], n[1], n[0])
+        p[2].length == 2 -> Triple(2000 + n[2], n[1], n[0])
+        else -> return null
+    }
+    return try { java.time.LocalDate.of(y, m, d).toString() } catch (e: java.time.DateTimeException) { null }
+}
+/** "Thu, Nov 20" for a yyyy-MM-dd date (the raw text if it isn't one). */
+fun fmtDate(s: String?): String =
+    normDate(s)?.let { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)) } ?: (s ?: "")

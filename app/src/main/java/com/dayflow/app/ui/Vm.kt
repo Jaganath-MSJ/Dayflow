@@ -31,6 +31,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val reviews = Repo.reviews.asState(emptyList())
     val views = Repo.views.asState(emptyList())
     val active = Repo.active.asState(null)
+    val taskDone = Repo.taskDone.asState(emptyList())
     /** (date, habitId) -> value; streak() calls logVal hundreds of times per row, so avoid a linear scan each time. */
     private val logIndex by derivedStateOf { logs.value.associate { (it.date to it.habitId) to it.value } }
 
@@ -54,6 +55,23 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var tp by mutableStateOf("all"); var ts by mutableStateOf("manual")
     var selectMode by mutableStateOf(false); var selected by mutableStateOf(setOf<String>())
     var mq by mutableStateOf(""); var weekOffset by mutableStateOf(0)
+    /** today's date, kept current while the app stays open (so "completed today" resets after midnight) */
+    var day by mutableStateOf(today()); private set
+    /** minutes since midnight, refreshed with [day] — time-based UI ("Next:", greeting) recomposes on it */
+    var minute by mutableStateOf(nowMin()); private set
+    init { viewModelScope.launch { while (true) { kotlinx.coroutines.delay(30_000)
+        today().let { if (it != day) day = it }; minute = nowMin() } } }
+    /** Today-screen chips: same rule as the Moments widget (Repo.homeMoments), on the routine day (until 4 AM = yesterday) */
+    fun homeMoments(): List<Moment> { minute.let { }   // re-evaluated as the clock moves (routine day flips at 4 AM)
+        val rd = routineDay(); return Repo.homeMoments(moments.value, runs.value.filter { it.date == rd }.map { it.momentId }.toSet(), routineDow()) }
+    fun anyHomeMoment(): Boolean { minute.let { }; return Repo.anyHomeMoment(moments.value, routineDow()) }
+    /** Completion % for [c]'s day — same rule as the Today ring ([dayScore]); null when nothing was planned. */
+    fun dayPct(c: Calendar): Int? { val d = dstr(c)
+        return dayScore(d, dow(c), d == day, habits.value, { logVal(d, it) }, tasks.value,
+            taskDone.value.filter { it.date == d }.map { it.taskId }.toSet(),
+            moments.value, runs.value.filter { it.date == d }.map { it.momentId }.toSet()).pct }
+    fun saveMomentOrder(ids: List<String>) = run { Repo.saveMomentOrder(ids) }
+    fun saveItemOrder(ids: List<String>) = run { Repo.saveItemOrder(ids) }
 
     fun run(block: suspend () -> Unit) = viewModelScope.launch { block() }
     fun say(m: String) { toast = m }
@@ -70,12 +88,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun mitemsOf(id: String) = mitems.value.filter { it.momentId == id }.sortedBy { it.sortOrder }
     fun moment(id: String?) = moments.value.find { it.id == id }
     fun filteredTasks(): List<Task> {
-        var l = tasks.value; val t = today()
+        var l = tasks.value; val t = day; val dw = dow(Calendar.getInstance())
         if (tq.isNotBlank()) { val q = tq.lowercase()
             l = l.filter { it.title.lowercase().contains(q) || itemsOf(it.id).any { i -> i.text.lowercase().contains(q) } } }
         l = when (tf) {
             "all" -> l.filter { !it.done }
-            "today" -> l.filter { !it.done && (it.date == t || it.date == null) }
+            "today" -> l.filter { Repo.onToday(it, t, dw) }
             "timed" -> l.filter { it.time != null && !it.done }
             "untimed" -> l.filter { it.time == null && !it.done }
             "done" -> l.filter { it.done }; else -> l }
@@ -92,7 +110,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
             "habit" -> id?.let { i -> habits.value.find { it.id == i } }
                 ?: Habit(uid(), "", "✨", PALETTE[habits.value.size % 8], "tick", 1, "", "0|1|2|3|4|5|6", null, true, habits.value.size)
             "moment" -> id?.let { i -> moments.value.find { it.id == i } }
-                ?: Moment(uid(), null, "place", createName, "📍", PALETTE[moments.value.size % 8], "", 0, null, moments.value.size)
+                ?: Moment(uid(), null, "place", createName, "📍", PALETTE[moments.value.size % 8], "", 0, null, moments.value.size,
+                    showOnHome = false)
             "med" -> id?.let { i -> meds.value.find { it.id == i } }
                 ?: Medicine(uid(), "", "", "09:00", 10, true, true, nowMs())
             "view" -> ""
@@ -157,7 +176,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun startMoment(id: String) = run { Repo.startMoment(id); runner = true; runConfirm = false; planner = listOf("", "", "") }
     fun finish() = run { Repo.finishMoment(); runner = false; runConfirm = false; say("Moment complete ✨") }
     fun bulkDone() = run {
-        selected.forEach { id -> tasks.value.find { it.id == id }?.let { Repo.dao.putTask(it.copy(done = true, doneAt = nowMs())) } }
+        selected.forEach { id -> Repo.completeTask(id) }   // records history like any other completion
         selected = emptySet(); selectMode = false; Repo.touch(); say("Tasks completed")
     }
     fun bulkDel() = run {

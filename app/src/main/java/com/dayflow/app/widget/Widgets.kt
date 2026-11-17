@@ -40,13 +40,16 @@ import com.dayflow.app.MainActivity
 import com.dayflow.app.data.Habit
 import com.dayflow.app.data.Repo
 import com.dayflow.app.data.Task
+import com.dayflow.app.data.routineDay
+import com.dayflow.app.data.routineDow
 import com.dayflow.app.fmtT
 import com.dayflow.app.today
 import com.dayflow.app.tmin
+import com.dayflow.app.dow
 import java.util.Calendar
 
 private fun cp(hex: String) = ColorProvider(ComposeColor(android.graphics.Color.parseColor(hex)))
-private val BG = cp("#12152B"); private val INK = cp("#F4EEDF"); private val MUT = cp("#9AA0C7")
+private val INK = cp("#F4EEDF"); private val MUT = cp("#9AA0C7")
 private val ACC = cp("#FFB347"); private val AQUA = cp("#39D0D8"); private val GRN = cp("#4ADE80")
 private val DARK = cp("#101223"); private val SURF = cp("#20254A")
 private val ID = ActionParameters.Key<String>("id")
@@ -96,9 +99,12 @@ class TaskToggle : ActionCallback {
     return v
 }
 
+/** Widget background at the "Widget background" setting's opacity (More → Sound & look). Text and buttons stay solid. */
+private fun bg(alphaPct: Int) = ColorProvider(ComposeColor(android.graphics.Color.parseColor("#12152B")).copy(alpha = alphaPct / 100f))
+
 /** compact = single-line widget (< COMPACT_H tall): same look, slimmer vertical padding so text isn't clipped. */
-@Composable private fun Shell(compact: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(22.dp)
+@Composable private fun Shell(compact: Boolean = false, alpha: Int = 100, content: @Composable ColumnScope.() -> Unit) {
+    Column(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp)
         .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), content = content)
 }
 @Composable private fun Title(t: String, modifier: GlanceModifier = GlanceModifier) {
@@ -124,14 +130,15 @@ class WaterWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
         val load = suspend { (Repo.water()?.goal ?: 8) to Repo.logVal(today(), "water") }
-        val first = load()
+        val first = load(); val firstAlpha = Repo.p().widgetAlpha
         provideContent {
+            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val (goal, c) = live(first, load)
             val size = LocalSize.current
             val add = actionRunCallback<WaterAdd>(actionParametersOf(ID to "1"))
             val sub = actionRunCallback<WaterAdd>(actionParametersOf(ID to "-1"))
             val narrow = size.width < NARROW_W
-            Shell(compact = size.height < COMPACT_H) {
+            Shell(compact = size.height < COMPACT_H, alpha = alpha) {
                 if (size.height < COMPACT_H) {
                     // too small for a button: the whole tile adds a glass
                     Row(GlanceModifier.fillMaxSize().let { if (narrow) it.clickable(add) else it },
@@ -192,10 +199,14 @@ class MomentsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val load = suspend { Repo.dao.momentsOnce().filter { it.type == "routine" }.sortedBy { it.sortOrder } }
-        val first = load()
+        // same rule as the Today-screen chips: switched on for home and not completed today
+        // routine day: until 4 AM a routine finished after midnight still counts for yesterday (stays hidden)
+        val load = suspend { val ms = Repo.dao.momentsOnce()
+            Repo.homeMoments(ms, Repo.dao.completedOn(routineDay()).toSet(), routineDow()) to Repo.anyHomeMoment(ms, routineDow()) }
+        val first = load(); val firstAlpha = Repo.p().widgetAlpha
         provideContent {
-            val all = live(first, load)
+            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
+            val (all, anyHome) = live(first, load)
             val size = LocalSize.current
             val compact = size.height < COMPACT_H
             // Tiles are at least 28dp wide x 32dp tall with 4dp gaps (the 18sp emoji still fits). Use as many rows
@@ -210,8 +221,13 @@ class MomentsWidget : GlanceAppWidget() {
             val rows = minOf(maxRows, (all.size + cols - 1) / cols).coerceAtLeast(1)
             val perRow = minOf(cols, (all.size + rows - 1) / rows).coerceAtLeast(1)
             val grid = all.take(rows * perRow).chunked(perRow)
-            Shell(compact = compact) {
+            Shell(compact = compact, alpha = alpha) {
                 if (showTitle) Title("⚡ MOMENTS", GlanceModifier.padding(bottom = 8.dp))
+                if (all.isEmpty()) {   // everything completed today, or nothing switched on for home today
+                    Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
+                        Text(if (anyHome) "✨ All done for today" else "No moments today", maxLines = 1, style = TextStyle(color = MUT, fontSize = 12.sp, fontWeight = FontWeight.Bold)) }
+                    return@Shell
+                }
                 Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
                     grid.forEachIndexed { r, line ->
                         Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(bottom = if (r < grid.lastIndex) 4.dp else 0.dp),
@@ -244,11 +260,12 @@ class HabitsWidget : GlanceAppWidget() {
             Repo.dao.habitsOnce().filter { it.id != "water" && Repo.scheduled(it, cal) }
                 .map { Triple(it, Repo.logVal(t, it.id), Repo.doneHabit(it, t)) }
         }
-        val first = load()
+        val first = load(); val firstAlpha = Repo.p().widgetAlpha
         provideContent {
+            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val rows = live(first, load)
             val size = LocalSize.current; val narrow = size.width < NARROW_W
-            Shell(compact = size.height < COMPACT_H) {
+            Shell(compact = size.height < COMPACT_H, alpha = alpha) {
                 if (size.height < COMPACT_H) {
                     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Title(if (narrow) "🔥" else "🔥 HABITS", GlanceModifier.defaultWeight())
@@ -276,17 +293,19 @@ class TodayWidget : GlanceAppWidget() {
         val load = suspend {
             val t = today()
             Triple(Repo.nextReminder(), Repo.todayStats(),
-                Repo.dao.tasksOnce().filter { !it.done && (it.date == t || it.date == null) }.sortedBy { tmin(it.time) ?: 9999 })
+                Repo.dao.tasksOnce().filter { Repo.onToday(it, t, dow(Calendar.getInstance())) }   // overdue first, like the app
+                    .sortedWith(compareBy({ it.date == null || it.date >= t }, { tmin(it.time) ?: 9999 })))
         }
-        val first = load()
+        val first = load(); val firstAlpha = Repo.p().widgetAlpha
         provideContent {
+            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val (next, stats, ts) = live(first, load)
             val size = LocalSize.current; val narrow = size.width < NARROW_W
-            Shell(compact = size.height < COMPACT_H) {
+            Shell(compact = size.height < COMPACT_H, alpha = alpha) {
                 Row(GlanceModifier.fillMaxWidth().let { if (size.height < COMPACT_H) it.defaultWeight() else it },
                     verticalAlignment = Alignment.CenterVertically) {
                     Title(if (narrow) "📋" else "📋 TODAY", GlanceModifier.defaultWeight())
-                    Text("${stats.first}%", maxLines = 1, style = TextStyle(color = GRN, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                    Text(stats.first?.let { "$it%" } ?: "—", maxLines = 1, style = TextStyle(color = GRN, fontSize = 13.sp, fontWeight = FontWeight.Bold))
                 }
                 if (size.height < COMPACT_H) return@Shell
                 Text(next?.let { if (narrow) "Next: ${it.second}" else "Next: ${it.first} · ${it.second}" } ?: "All clear ✨",

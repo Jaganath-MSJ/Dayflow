@@ -67,3 +67,33 @@ class UtilTest {
         assertEquals("Airport Lounge", titleCase("airport lounge"))
     }
 }
+
+class MidnightTest {
+    private fun cal(h: Int, m: Int) = java.util.Calendar.getInstance().apply {
+        set(2026, java.util.Calendar.NOVEMBER, 17, h, m, 0); set(java.util.Calendar.MILLISECOND, 0) }
+
+    @Test fun delayRunsToOneMinutePastMidnight() {
+        assertEquals(31 * 60_000L, com.dayflow.app.notify.msUntilAfterMidnight(cal(23, 30)))
+        assertEquals((24 * 60 + 1) * 60_000L, com.dayflow.app.notify.msUntilAfterMidnight(cal(0, 0)))
+        assertEquals((14 * 60 + 1) * 60_000L, com.dayflow.app.notify.msUntilAfterMidnight(cal(10, 0)))
+    }
+}
+
+class DateFixTest {
+    @Test fun readsYearFirstAndDayFirstDates() {
+        assertEquals("2026-11-05", normDate("2026-11-5"))
+        assertEquals("2026-11-05", normDate("2026/11/05"))
+        assertEquals("2026-11-16", normDate("16/11/2026"))
+        assertEquals("2026-11-16", normDate("16-11-26"))
+        assertEquals("2026-11-16", normDate(" 16.11.2026 "))
+        assertEquals("2026-11-05", normDate("05/11/2026"))   // day first (Indian order)
+    }
+    @Test fun rejectsUnreadableOrImpossibleDates() {
+        assertEquals(null, normDate("tomorrow")); assertEquals(null, normDate("31/02/2026"))
+        assertEquals(null, normDate("2026-13-01")); assertEquals(null, normDate("16/11")); assertEquals(null, normDate(""))
+        assertEquals(null, normDate(null))
+    }
+    @Test fun formatsForDisplay() {
+        assertEquals("Fri, Nov 20", fmtDate("2026-11-20")); assertEquals("garbage", fmtDate("garbage"))
+    }
+}
