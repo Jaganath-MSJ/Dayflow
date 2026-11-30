@@ -35,8 +35,8 @@ data class DayScore(val credit: Double, val items: Int) {
  */
 fun plannedOpen(x: Task, day: String, dow: Int, isToday: Boolean): Boolean = when {
     x.date != null -> x.date == day || (isToday && x.date < day)
-    x.repeat == "daily" -> true
-    x.repeat == "weekdays" -> dow in 1..5
+    x.repeat == Repeat.Daily -> true
+    x.repeat == Repeat.Weekdays -> dow in 1..5
     else -> false
 }
 
@@ -62,12 +62,12 @@ fun dayScore(
     var credit = 0.0; var items = 0
     habits.filter { onDays(it.days, dow) }.forEach { h ->
         items++; val v = logOf(h.id)
-        credit += if (h.type == "count") (v.toDouble() / maxOf(1, h.goal)).coerceIn(0.0, 1.0) else if (v > 0) 1.0 else 0.0
+        credit += if (h.type == HabitType.Count) (v.toDouble() / maxOf(1, h.goal)).coerceIn(0.0, 1.0) else if (v > 0) 1.0 else 0.0
     }
     // a task created after that day wasn't part of its plan (matters for past days in Stats)
     items += tasks.count { !it.done && it.id !in doneTaskIds && dstr(calOfMs(it.createdAt)) <= day && plannedOpen(it, day, dow, isToday) }
     items += doneTaskIds.size; credit += doneTaskIds.size
-    moments.filter { it.type == "routine" && it.showOnHome && onDays(it.days, dow) }.forEach { m ->
+    moments.filter { it.type == MomentType.Routine && it.showOnHome && onDays(it.days, dow) }.forEach { m ->
         items++; if (m.id in doneMomentIds) credit += 1.0
     }
     return DayScore(credit, items)

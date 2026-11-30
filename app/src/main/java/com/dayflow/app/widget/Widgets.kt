@@ -38,7 +38,14 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.dayflow.app.MainActivity
 import com.dayflow.app.data.Habit
+import com.dayflow.app.data.HabitType
 import com.dayflow.app.data.Repo
+import com.dayflow.app.data.DayRepo
+import com.dayflow.app.data.HabitRepo
+import com.dayflow.app.data.RoutineRepo
+import com.dayflow.app.data.SettingsRepo
+import com.dayflow.app.data.TaskRepo
+import com.dayflow.app.data.WaterRepo
 import com.dayflow.app.data.Task
 import com.dayflow.app.data.routineDay
 import com.dayflow.app.data.routineDow
@@ -66,25 +73,25 @@ suspend fun refreshAll(ctx: Context) {
 
 class WaterAdd : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); Repo.addWater(parameters[ID]?.toIntOrNull() ?: 1); refreshAll(context)
+        Repo.init(context); WaterRepo.addWater(parameters[ID]?.toIntOrNull() ?: 1); refreshAll(context)
     }
 }
 class HabitTick : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ID] ?: return
-        Repo.init(context); Repo.tickHabit(id); refreshAll(context)
+        Repo.init(context); HabitRepo.tickHabit(id); refreshAll(context)
     }
 }
 class HabitBump : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ID] ?: return
-        Repo.init(context); Repo.bumpHabit(id, parameters[DELTA] ?: 1); refreshAll(context)
+        Repo.init(context); HabitRepo.bumpHabit(id, parameters[DELTA] ?: 1); refreshAll(context)
     }
 }
 class TaskToggle : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[ID] ?: return
-        Repo.init(context); Repo.toggleTask(id); refreshAll(context)
+        Repo.init(context); TaskRepo.toggleTask(id); refreshAll(context)
     }
 }
 
@@ -129,10 +136,10 @@ class WaterWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val load = suspend { (Repo.water()?.goal ?: 8) to Repo.logVal(today(), "water") }
-        val first = load(); val firstAlpha = Repo.p().widgetAlpha
+        val load = suspend { (WaterRepo.water()?.goal ?: 8) to HabitRepo.logVal(today(), "water") }
+        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
         provideContent {
-            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val (goal, c) = live(first, load)
             val size = LocalSize.current
             val add = actionRunCallback<WaterAdd>(actionParametersOf(ID to "1"))
@@ -202,10 +209,10 @@ class MomentsWidget : GlanceAppWidget() {
         // same rule as the Today-screen chips: switched on for home and not completed today
         // routine day: until 4 AM a routine finished after midnight still counts for yesterday (stays hidden)
         val load = suspend { val ms = Repo.dao.momentsOnce()
-            Repo.homeMoments(ms, Repo.dao.completedOn(routineDay()).toSet(), routineDow()) to Repo.anyHomeMoment(ms, routineDow()) }
-        val first = load(); val firstAlpha = Repo.p().widgetAlpha
+            RoutineRepo.homeMoments(ms, Repo.dao.completedOn(routineDay()).toSet(), routineDow()) to RoutineRepo.anyHomeMoment(ms, routineDow()) }
+        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
         provideContent {
-            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val (all, anyHome) = live(first, load)
             val size = LocalSize.current
             val compact = size.height < COMPACT_H
@@ -257,12 +264,12 @@ class HabitsWidget : GlanceAppWidget() {
         Repo.init(context)
         val load = suspend {
             val t = today(); val cal = Calendar.getInstance()
-            Repo.dao.habitsOnce().filter { it.id != "water" && Repo.scheduled(it, cal) }
-                .map { Triple(it, Repo.logVal(t, it.id), Repo.doneHabit(it, t)) }
+            Repo.dao.habitsOnce().filter { it.id != "water" && HabitRepo.scheduled(it, cal) }
+                .map { Triple(it, HabitRepo.logVal(t, it.id), HabitRepo.doneHabit(it, t)) }
         }
-        val first = load(); val firstAlpha = Repo.p().widgetAlpha
+        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
         provideContent {
-            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val rows = live(first, load)
             val size = LocalSize.current; val narrow = size.width < NARROW_W
             Shell(compact = size.height < COMPACT_H, alpha = alpha) {
@@ -292,13 +299,13 @@ class TodayWidget : GlanceAppWidget() {
         Repo.init(context)
         val load = suspend {
             val t = today()
-            Triple(Repo.nextReminder(), Repo.todayStats(),
-                Repo.dao.tasksOnce().filter { Repo.onToday(it, t, dow(Calendar.getInstance())) }   // overdue first, like the app
+            Triple(DayRepo.nextReminder(), DayRepo.todayStats(),
+                Repo.dao.tasksOnce().filter { TaskRepo.onToday(it, t, dow(Calendar.getInstance())) }   // overdue first, like the app
                     .sortedWith(compareBy({ it.date == null || it.date >= t }, { tmin(it.time) ?: 9999 })))
         }
-        val first = load(); val firstAlpha = Repo.p().widgetAlpha
+        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
         provideContent {
-            val alpha = live(firstAlpha) { Repo.p().widgetAlpha }   // reloads when the setting changes (Repo.touch)
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
             val (next, stats, ts) = live(first, load)
             val size = LocalSize.current; val narrow = size.width < NARROW_W
             Shell(compact = size.height < COMPACT_H, alpha = alpha) {
@@ -338,11 +345,11 @@ private fun wholeRows(height: Dp, header: Dp, row: Dp): Int? {
         if (!tiny) Text(h.icon, modifier = GlanceModifier.padding(end = 8.dp), style = TextStyle(fontSize = 16.sp))
         Column(GlanceModifier.defaultWeight()) {
             if (!narrow) Text(h.name, maxLines = 1, style = TextStyle(color = if (done) MUT else INK, fontSize = 13.sp))
-            if (h.type == "count") Text(if (narrow) "$v/${h.goal}" else "$v/${h.goal} ${h.unit}", maxLines = 1,
+            if (h.type == HabitType.Count) Text(if (narrow) "$v/${h.goal}" else "$v/${h.goal} ${h.unit}", maxLines = 1,
                 style = TextStyle(color = MUT, fontSize = 10.sp))
         }
         // a finished count habit shows ✓ like a tick habit; tapping it undoes one step (5/5 -> 4/5)
-        if (h.type == "count") {
+        if (h.type == HabitType.Count) {
             if (done) Btn("✓", actionRunCallback<HabitBump>(actionParametersOf(ID to h.id, DELTA to -1)), GRN, hPad = pad, textSize = ts)
             else Btn("+1", actionRunCallback<HabitBump>(actionParametersOf(ID to h.id, DELTA to 1)), AQUA, hPad = pad, textSize = ts)
         } else Btn(if (done) "✓" else "Done", actionRunCallback<HabitTick>(actionParametersOf(ID to h.id)), if (done) GRN else ACC, hPad = pad, textSize = ts)

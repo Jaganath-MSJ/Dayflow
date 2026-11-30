@@ -18,14 +18,14 @@ class MomentsTest {
 
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll() }   // 4 routines, all on home
 
-    private suspend fun home() = Repo.homeMoments(dao.momentsOnce(), dao.completedOn(com.dayflow.app.data.routineDay()).toSet()).map { it.id }
+    private suspend fun home() = RoutineRepo.homeMoments(dao.momentsOnce(), dao.completedOn(com.dayflow.app.data.routineDay()).toSet()).map { it.id }
 
     @Test fun allRoutinesStartOnHomeInOrder() = runBlocking {
         assertEquals(listOf("m-wake", "m-office", "m-home", "m-sleep"), home())
     }
 
     @Test fun completedTodayIsHiddenUntilTomorrow() = runBlocking {
-        Repo.startMoment("m-office"); Repo.finishMoment()
+        RoutineRepo.startMoment("m-office"); RoutineRepo.finishMoment()
         assertFalse("hidden after completing today", "m-office" in home())
         // a run from yesterday doesn't hide it today
         dao.delRunsBefore("9999")
@@ -34,8 +34,8 @@ class MomentsTest {
     }
 
     @Test fun completeAnywayAlsoCountsAsCompleted() = runBlocking {
-        Repo.startMoment("m-home")   // nothing ticked
-        Repo.finishMoment()
+        RoutineRepo.startMoment("m-home")   // nothing ticked
+        RoutineRepo.finishMoment()
         assertFalse("m-home" in home())
     }
 
@@ -46,14 +46,14 @@ class MomentsTest {
     }
 
     @Test fun placeCanBeSwitchedOntoHome() = runBlocking {
-        dao.putMoment(Moment("p1", null, "place", "Market", "🛒", "#F472B6", "", 0, null, 9, showOnHome = false))
+        dao.putMoment(Moment("p1", null, MomentType.Place, "Market", "🛒", "#F472B6", "", 0, null, 9, showOnHome = false))
         assertFalse("p1" in home())
         dao.putMoment(dao.moment("p1")!!.copy(showOnHome = true))
         assertEquals("p1", home().last())
     }
 
     @Test fun momentOrderIsSaved() = runBlocking {
-        Repo.saveMomentOrder(listOf("m-sleep", "m-wake", "m-office", "m-home"))
+        RoutineRepo.saveMomentOrder(listOf("m-sleep", "m-wake", "m-office", "m-home"))
         assertEquals(listOf("m-sleep", "m-wake", "m-office", "m-home"), dao.momentsOnce().map { it.id })
         assertEquals(listOf("m-sleep", "m-wake", "m-office", "m-home"), home())
     }
@@ -61,7 +61,7 @@ class MomentsTest {
     @Test fun checklistOrderIsSaved() = runBlocking {
         val items = dao.mitemsOnce().filter { it.momentId == "m-wake" }.sortedBy { it.sortOrder }
         val reversed = items.reversed().map { it.id }
-        Repo.saveItemOrder(reversed)
+        RoutineRepo.saveItemOrder(reversed)
         assertEquals(reversed, dao.mitemsOnce().filter { it.momentId == "m-wake" }.sortedBy { it.sortOrder }.map { it.id })
         assertEquals("other moments untouched", 5, dao.mitemsOnce().count { it.momentId == "m-office" })
     }

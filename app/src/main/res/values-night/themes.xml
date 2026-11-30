@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Dayflow" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1126</item>
+    </style>
+</resources>

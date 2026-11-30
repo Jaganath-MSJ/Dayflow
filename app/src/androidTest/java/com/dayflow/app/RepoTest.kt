@@ -25,57 +25,57 @@ class RepoTest {
         assertEquals(6, Repo.dao.habitsOnce().size)
         assertEquals(7, Repo.dao.momentsOnce().size)
         assertEquals(5, Repo.dao.tasksOnce().size)
-        assertEquals(3, Repo.logVal(today(), "water"))
+        assertEquals(3, HabitRepo.logVal(today(), "water"))
     }
 
     // ---- water / habits ----
     @Test fun waterIsClampedToGoal() = runBlocking {
-        Repo.setWater(100); assertEquals(8, Repo.logVal(today(), "water"))
-        Repo.addWater(-50); assertEquals(0, Repo.logVal(today(), "water"))
+        WaterRepo.setWater(100); assertEquals(8, HabitRepo.logVal(today(), "water"))
+        WaterRepo.addWater(-50); assertEquals(0, HabitRepo.logVal(today(), "water"))
     }
 
     @Test fun tickHabitToggles() = runBlocking {
         Repo.dao.putLog(HabitLog(today(), "gym", 0))
-        Repo.tickHabit("gym"); assertEquals(1, Repo.logVal(today(), "gym"))
-        Repo.tickHabit("gym"); assertEquals(0, Repo.logVal(today(), "gym"))
+        HabitRepo.tickHabit("gym"); assertEquals(1, HabitRepo.logVal(today(), "gym"))
+        HabitRepo.tickHabit("gym"); assertEquals(0, HabitRepo.logVal(today(), "gym"))
     }
 
     @Test fun streakCountsConsecutiveDaysAndSkipsUnfinishedToday() = runBlocking {
-        val h = Habit("t1", "T", "✨", "#FFB347", "tick", 1, "", "0|1|2|3|4|5|6", null, false, 99)
+        val h = Habit("t1", "T", "✨", "#FFB347", HabitType.Tick, 1, "", "0|1|2|3|4|5|6", null, false, 99)
         Repo.dao.putHabit(h)
         Repo.dao.putLog(HabitLog(dstr(addDays(-1)), "t1", 1))
         Repo.dao.putLog(HabitLog(dstr(addDays(-2)), "t1", 1))
-        assertEquals(2, Repo.streak(h))
+        assertEquals(2, HabitRepo.streak(h))
         Repo.dao.putLog(HabitLog(today(), "t1", 1))
-        assertEquals(3, Repo.streak(h))
+        assertEquals(3, HabitRepo.streak(h))
     }
 
     // ---- tasks / rollDay ----
     @Test fun rollDayKeepsDailyTaskCompletedToday() = runBlocking {
-        val call = Repo.dao.tasksOnce().first { it.repeat == "daily" }
-        Repo.toggleTask(call.id)
-        Repo.rollDay()   // runs on every app start and every reminder tick
+        val call = Repo.dao.tasksOnce().first { it.repeat == Repeat.Daily }
+        TaskRepo.toggleTask(call.id)
+        DayRepo.rollDay()   // runs on every app start and every reminder tick
         assertTrue("daily task completed today must stay done", Repo.dao.task(call.id)!!.done)
     }
 
     @Test fun rollDayResetsDailyTaskCompletedYesterday() = runBlocking {
-        val call = Repo.dao.tasksOnce().first { it.repeat == "daily" }
+        val call = Repo.dao.tasksOnce().first { it.repeat == Repeat.Daily }
         Repo.dao.putTask(call.copy(done = true, doneAt = addDays(-1).timeInMillis))
-        Repo.rollDay()
+        DayRepo.rollDay()
         val t = Repo.dao.task(call.id)!!
         assertFalse(t.done); assertNull(t.doneAt); assertEquals(today(), t.date)
     }
 
     @Test fun rollDayDoesNotTouchNonRepeatingTasks() = runBlocking {
-        val x = Repo.dao.tasksOnce().first { it.repeat == "none" }
+        val x = Repo.dao.tasksOnce().first { it.repeat == Repeat.None }
         Repo.dao.putTask(x.copy(done = true, doneAt = addDays(-3).timeInMillis))
-        Repo.rollDay()
+        DayRepo.rollDay()
         assertTrue(Repo.dao.task(x.id)!!.done)
     }
 
     // ---- snoozes (query fixed during build repair) ----
     @Test fun snoozeRoundTrip() = runBlocking {
-        Repo.snooze("k1", 10)
+        MedicineRepo.snooze("k1", 10)
         val s = Repo.dao.snoozes().single { it.key == "k1" }
         assertTrue(s.until > nowMs() + 9 * 60_000L)
     }
@@ -83,21 +83,21 @@ class RepoTest {
     // ---- medicine ----
     @Test fun medDueSkipsTakenAndToleratesMalformedTimes() = runBlocking {
         Repo.dao.putMed(Medicine("m1", "Vit", "1", "00:00|9am|7", 10, false, true, nowMs()))
-        val due = Repo.medDue()   // must not throw
+        val due = MedicineRepo.medDue()   // must not throw
         assertEquals(listOf("00:00"), due.filter { it.first.id == "m1" }.map { it.second })
-        Repo.markTaken("m1", "00:00")
-        assertTrue(Repo.medDue().none { it.first.id == "m1" })
+        MedicineRepo.markTaken("m1", "00:00")
+        assertTrue(MedicineRepo.medDue().none { it.first.id == "m1" })
     }
 
     @Test fun runRemindersToleratesMalformedTimes() = runBlocking {
         Repo.dao.putMed(Medicine("m2", "Bad", "1", "9am", 10, false, true, nowMs()))
-        Repo.dao.putTask(Task("bt", "bad", "note", null, "noon", null, "none", true, false, null, nowMs(), 50))
+        Repo.dao.putTask(Task("bt", "bad", TaskKind.Note, null, "noon", null, Repeat.None, true, false, null, nowMs(), 50))
         runReminders(ctx)  // must not throw
     }
 
     @Test fun nextWaterHandlesBadPrefs() = runBlocking {
-        Repo.prefs.waterStart("oops")
-        try { Repo.nextWater() } finally { Repo.prefs.waterStart("08:00") }
+        SettingsRepo.store.waterStart("oops")
+        try { WaterRepo.nextWater() } finally { SettingsRepo.store.waterStart("08:00") }
         Unit
     }
 
@@ -138,10 +138,10 @@ class RepoTest {
 
     // ---- moments ----
     @Test fun runMomentRecordsUncheckedItems() = runBlocking {
-        Repo.startMoment("m-gym")
+        RoutineRepo.startMoment("m-gym")
         val first = Repo.dao.mitemsOnce().filter { it.momentId == "m-gym" }.minBy { it.sortOrder }
-        Repo.setChecked(first.id, true)
-        Repo.finishMoment()
+        RoutineRepo.setChecked(first.id, true)
+        RoutineRepo.finishMoment()
         assertNull(Repo.dao.activeOnce())
         val run = Repo.dao.runsOnce().first { it.momentId == "m-gym" }
         assertEquals(1, run.done); assertEquals(4, run.total)
@@ -150,13 +150,13 @@ class RepoTest {
 
     @Test fun sleepThenWakeRecordsSleep() = runBlocking {
         val before = Repo.dao.sleepsOnce().size
-        Repo.startMoment("m-sleep"); assertTrue(Repo.p().sleeping)
-        Repo.startMoment("m-wake"); assertFalse(Repo.p().sleeping)
+        RoutineRepo.startMoment("m-sleep"); assertTrue(SettingsRepo.current().sleeping)
+        RoutineRepo.startMoment("m-wake"); assertFalse(SettingsRepo.current().sleeping)
         assertEquals(before + 1, Repo.dao.sleepsOnce().size)
     }
 
     @Test fun generateReviewProducesHeadline() = runBlocking {
-        val r = Repo.generateReview()
+        val r = DayRepo.generateReview()
         assertTrue(r.headline.contains("% habits"))
         assertTrue(r.pct in 0..100)
     }
@@ -168,45 +168,45 @@ class RepoTest {
     }
 
     @Test fun resetAllAlsoResetsPrefs() = runBlocking {
-        Repo.prefs.waterGoal(12); Repo.prefs.sleeping(true, nowMs())
+        SettingsRepo.store.waterGoal(12); SettingsRepo.store.sleeping(true, nowMs())
         Repo.resetAll()
-        assertEquals(8, Repo.p().waterGoal); assertFalse(Repo.p().sleeping)
+        assertEquals(8, SettingsRepo.current().waterGoal); assertFalse(SettingsRepo.current().sleeping)
     }
 
     @Test fun takingOneDoseKeepsOtherDosesDue() = runBlocking {
         Repo.dao.putMed(Medicine("m3", "Twice", "1", "00:00|00:01", 10, false, true, nowMs()))
-        Repo.markTaken("m3", "00:00")
-        val due = Repo.medDue().filter { it.first.id == "m3" }.map { it.second }
+        MedicineRepo.markTaken("m3", "00:00")
+        val due = MedicineRepo.medDue().filter { it.first.id == "m3" }.map { it.second }
         if (nowMin() >= 1) assertEquals(listOf("00:01"), due)
     }
 
     @Test fun snoozedDoseIsNotDue() = runBlocking {
         Repo.dao.putMed(Medicine("m4", "Snz", "1", "00:00", 10, false, true, nowMs()))
-        Repo.snooze(Repo.medNotifKey("m4", today(), "00:00"), 10)
-        assertTrue(Repo.medDue().none { it.first.id == "m4" })
+        MedicineRepo.snooze(MedicineRepo.medNotifKey("m4", today(), "00:00"), 10)
+        assertTrue(MedicineRepo.medDue().none { it.first.id == "m4" })
     }
 
     @Test fun completeHabitNeverWipesProgress() = runBlocking {
         Repo.dao.putLog(HabitLog(today(), "read", 5))
-        Repo.completeHabit("read"); assertEquals(20, Repo.logVal(today(), "read"))
-        Repo.completeHabit("read"); assertEquals(20, Repo.logVal(today(), "read"))
+        HabitRepo.completeHabit("read"); assertEquals(20, HabitRepo.logVal(today(), "read"))
+        HabitRepo.completeHabit("read"); assertEquals(20, HabitRepo.logVal(today(), "read"))
     }
 
     @Test fun completeTaskIsIdempotent() = runBlocking {
         val x = Repo.dao.tasksOnce().first()
-        Repo.completeTask(x.id); Repo.completeTask(x.id)
+        TaskRepo.completeTask(x.id); TaskRepo.completeTask(x.id)
         assertTrue(Repo.dao.task(x.id)!!.done)
     }
 
     @Test fun rollDayCarriesMissedDailyTaskForward() = runBlocking {
-        val call = Repo.dao.tasksOnce().first { it.repeat == "daily" }
+        val call = Repo.dao.tasksOnce().first { it.repeat == Repeat.Daily }
         Repo.dao.putTask(call.copy(done = false, doneAt = null, date = dstr(addDays(-2))))
-        Repo.rollDay()
+        DayRepo.rollDay()
         assertEquals(today(), Repo.dao.task(call.id)!!.date)
     }
 
     @Test fun regeneratingReviewReplacesThisWeeksRow() = runBlocking {
-        Repo.generateReview(); Repo.generateReview()
+        DayRepo.generateReview(); DayRepo.generateReview()
         assertEquals(1, Repo.dao.reviewsOnce().size)
     }
 
@@ -218,6 +218,6 @@ class RepoTest {
     @Test fun streakMatchesAfterSingleQueryRewrite() = runBlocking {
         val h = Repo.dao.habit("walk")!!
         Repo.dao.putLog(HabitLog(today(), "walk", 1))
-        assertTrue(Repo.streak(h) >= 1)
+        assertTrue(HabitRepo.streak(h) >= 1)
     }
 }

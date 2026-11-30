@@ -8,11 +8,11 @@ import org.junit.Test
 class ScoreTest {
     private val day = "2026-11-17"      // a Tuesday
     private val tue = 2
-    private fun habit(id: String, type: String = "check", goal: Int = 1, days: String = ALL_DAYS) =
+    private fun habit(id: String, type: HabitType = HabitType.Tick, goal: Int = 1, days: String = ALL_DAYS) =
         Habit(id, id, "•", "#fff", type, goal, "", days, null, false, 0)
-    private fun task(id: String, date: String? = null, repeat: String = "none", done: Boolean = false, created: String = "2026-11-01") =
-        Task(id, id, "note", date, null, null, repeat, false, done, null, calOf(created).timeInMillis, 0)
-    private fun routine(id: String, days: String = ALL_DAYS, home: Boolean = true, type: String = "routine") =
+    private fun task(id: String, date: String? = null, repeat: Repeat = Repeat.None, done: Boolean = false, created: String = "2026-11-01") =
+        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, calOf(created).timeInMillis, 0)
+    private fun routine(id: String, days: String = ALL_DAYS, home: Boolean = true, type: MomentType = MomentType.Routine) =
         Moment(id, null, type, id, "•", "#fff", "", 0, null, 0, showOnHome = home, days = days)
 
     private fun score(habits: List<Habit> = emptyList(), logs: Map<String, Int> = emptyMap(), tasks: List<Task> = emptyList(),
@@ -23,21 +23,21 @@ class ScoreTest {
     @Test fun nothingPlannedIsNullNotZero() { assertNull(score().pct) }
 
     @Test fun waterIsOneItemWithPartialCredit() {
-        val water = habit("water", "count", 8)
+        val water = habit("water", HabitType.Count, 8)
         assertEquals(75, score(listOf(water), mapOf("water" to 6)).pct)
         assertEquals("capped at the goal", 100, score(listOf(water), mapOf("water" to 12)).pct)
     }
 
     @Test fun everyItemWeighsTheSame() {
         // water 8/8 alone no longer outweighs everything else: 1 of 4 items
-        val s = score(listOf(habit("water", "count", 8), habit("walk")), mapOf("water" to 8),
+        val s = score(listOf(habit("water", HabitType.Count, 8), habit("walk")), mapOf("water" to 8),
             tasks = listOf(task("t1", day)), moments = listOf(routine("m1")))
         assertEquals(4, s.items); assertEquals(25, s.pct)
     }
 
     @Test fun exampleDayA() {
         // water 6/8, walk ✓, read 10/20, 2 of 3 tasks, 3 of 4 routines → 7.25 / 10 = 72%
-        val hs = listOf(habit("water", "count", 8), habit("walk"), habit("read", "count", 20))
+        val hs = listOf(habit("water", HabitType.Count, 8), habit("walk"), habit("read", HabitType.Count, 20))
         val ts = listOf(task("open", day))   // the third task, still open; two were completed today
         val ms = (1..4).map { routine("m$it") }
         val s = score(hs, mapOf("water" to 6, "walk" to 1, "read" to 10), ts, setOf("d1", "d2"), ms, setOf("m1", "m2", "m3"))
@@ -66,9 +66,9 @@ class ScoreTest {
     }
 
     @Test fun repeatingTasks() {
-        assertEquals(1, score(tasks = listOf(task("daily", repeat = "daily"))).items)
-        assertEquals(1, score(tasks = listOf(task("wd", repeat = "weekdays"))).items)
-        assertEquals("weekdays task on Sunday", 0, score(tasks = listOf(task("wd", repeat = "weekdays")), d = "2026-11-15", dow = 0).items)
+        assertEquals(1, score(tasks = listOf(task("daily", repeat = Repeat.Daily))).items)
+        assertEquals(1, score(tasks = listOf(task("wd", repeat = Repeat.Weekdays))).items)
+        assertEquals("weekdays task on Sunday", 0, score(tasks = listOf(task("wd", repeat = Repeat.Weekdays)), d = "2026-11-15", dow = 0).items)
     }
 
     @Test fun completedTaskIsNotCountedTwice() {
@@ -78,13 +78,13 @@ class ScoreTest {
     }
 
     @Test fun tasksCreatedLaterDontCountForPastDays() {
-        val t = task("new", repeat = "daily", created = "2026-11-17")
+        val t = task("new", repeat = Repeat.Daily, created = "2026-11-17")
         assertEquals(0, score(tasks = listOf(t), d = "2026-11-16", dow = 1, isToday = false).items)
     }
 
     @Test fun onlyHomeRoutinesOnTheirDays() {
         val ms = listOf(routine("wake"), routine("office", days = "1|2|3|4|5"), routine("hidden", home = false),
-            routine("market", type = "place", home = true))
+            routine("market", type = MomentType.Place, home = true))
         assertEquals("wake + office on Tuesday", 2, score(moments = ms).items)
         assertEquals("office skipped on Sunday", 1, score(moments = ms, d = "2026-11-15", dow = 0).items)
         assertEquals(50, score(moments = ms, doneMoments = setOf("wake")).pct)

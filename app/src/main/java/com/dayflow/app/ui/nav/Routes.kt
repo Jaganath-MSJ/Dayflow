@@ -1,0 +1,66 @@
+package com.dayflow.app.ui.nav
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.dayflow.app.R
+import com.dayflow.app.ui.design.Hue
+import com.dayflow.app.ui.icons.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+
+/** Every place the app can show. Kept in [Nav]'s back stack (Navigation 3: the back stack is a plain list). */
+sealed interface Route {
+    /** One of the four bottom tabs. */
+    enum class Tab(@StringRes val label: Int, val icon: ImageVector) : Route {
+        Today(R.string.tab_today, Icons.Filled.WbSunny),
+        Plan(R.string.tab_plan, Icons.Filled.Checklist),
+        Routines(R.string.tab_routines, Icons.Filled.Bolt),
+        Progress(R.string.tab_progress, Icons.Filled.Insights),
+    }
+    data object Settings : Route
+    data class SettingsPage(val page: SettingsSection) : Route
+    /** The 1.0 settings screen, reachable until the new settings pages replace it (phase 5). */
+    data object LegacySettings : Route
+    /** The full-screen routine runner. */
+    data object Runner : Route
+    /** Debug builds: every design-system component, in light and dark. */
+    data object DesignSample : Route
+}
+
+/** Settings pages, in the order of RELEASE_1.1.0 §14. */
+enum class SettingsSection(@StringRes val title: Int, @StringRes val sub: Int, val icon: ImageVector, val hue: Color) {
+    Profile(R.string.settings_profile, R.string.settings_profile_sub, Icons.Filled.Person, Hue.violet),
+    Reminders(R.string.settings_reminders, R.string.settings_reminders_sub, Icons.Filled.Notifications, Hue.amber),
+    DayTypes(R.string.settings_day_types, R.string.settings_day_types_sub, Icons.Filled.CalendarMonth, Hue.blue),
+    MorningEvening(R.string.settings_morning_evening, R.string.settings_morning_evening_sub, Icons.Filled.WbSunny, Hue.pink),
+    Water(R.string.settings_water, R.string.settings_water_sub, Icons.Filled.WaterDrop, Hue.teal),
+    Medicine(R.string.settings_medicine, R.string.settings_medicine_sub, Icons.Filled.Medication, Hue.red),
+    Look(R.string.settings_look, R.string.settings_look_sub, Icons.Filled.Palette, Hue.green),
+    Backup(R.string.settings_backup, R.string.settings_backup_sub, Icons.Filled.SaveAlt, Hue.slate),
+    About(R.string.settings_about, R.string.settings_about_sub, Icons.Filled.Info, Hue.slate),
+}
+
+/**
+ * The app's back stack. The bottom of the stack is always Today; another tab sits above it, so Back from Plan
+ * returns to Today and Back from Today leaves the app. Pages (Settings, the runner…) are pushed on top.
+ */
+class Nav {
+    val backStack = mutableStateListOf<Route>(Route.Tab.Today)
+    val top: Route get() = backStack.last()
+    /** The tab the bottom bar highlights. */
+    val tab: Route.Tab get() = backStack.filterIsInstance<Route.Tab>().last()
+
+    fun selectTab(t: Route.Tab) {
+        backStack.clear(); backStack.add(Route.Tab.Today)
+        if (t != Route.Tab.Today) backStack.add(t)
+    }
+    fun open(r: Route) { if (top != r) backStack.add(r) }
+    /** Pops one page; false when already at the bottom (the system then closes the app). */
+    fun back(): Boolean = if (backStack.size > 1) { backStack.removeAt(backStack.lastIndex); true } else false
+    fun close(r: Route) { backStack.remove(r) }
+}

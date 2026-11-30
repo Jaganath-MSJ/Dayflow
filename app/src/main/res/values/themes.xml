@@ -1,8 +1,7 @@
 <resources>
-    <style name="Theme.Dayflow" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0C0E1C</item>
-        <item name="android:navigationBarColor">#0C0E1C</item>
-        <item name="android:windowBackground">#0C0E1C</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <!-- Window colours before Compose draws (and behind the system bars): the 1.1.0 light background.
+         values-night has the dark one. Compose draws edge-to-edge on top. -->
+    <style name="Theme.Dayflow" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F4F6FC</item>
     </style>
 </resources>

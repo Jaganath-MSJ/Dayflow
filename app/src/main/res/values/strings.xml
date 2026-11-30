@@ -1,6 +1,94 @@
-<resources><string name="app_name">Dayflow</string>
+<resources>
+    <string name="app_name">Dayflow</string>
+
+    <!-- Widgets -->
     <string name="w_desc_water">Track glasses of water and add one with a tap</string>
     <string name="w_desc_moments">Start a daily routine in one tap</string>
     <string name="w_desc_habits">Tick off today\'s habits</string>
     <string name="w_desc_today">Today\'s progress, next reminder and open tasks</string>
+
+    <!-- Tabs -->
+    <string name="tab_today">Today</string>
+    <string name="tab_plan">Plan</string>
+    <string name="tab_routines">Routines</string>
+    <string name="tab_progress">Progress</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="settings_open">Open settings</string>
+    <string name="settings_profile">Profile</string>
+    <string name="settings_profile_sub">Name, wake-up and sleep times, quiet hours</string>
+    <string name="settings_reminders">Reminders</string>
+    <string name="settings_reminders_sub">On or off, quiet while you sleep, battery settings</string>
+    <string name="settings_day_types">Day types</string>
+    <string name="settings_day_types_sub">Your kinds of day and your usual week</string>
+    <string name="settings_morning_evening">Morning and evening</string>
+    <string name="settings_morning_evening_sub">Morning briefing and evening wrap-up</string>
+    <string name="settings_water">Water</string>
+    <string name="settings_water_sub">Goal, glass size and reminders</string>
+    <string name="settings_medicine">Medicine</string>
+    <string name="settings_medicine_sub">Your medicines and dose times</string>
+    <string name="settings_look">Look and widgets</string>
+    <string name="settings_look_sub">Theme and widget background</string>
+    <string name="settings_backup">Backup and data</string>
+    <string name="settings_backup_sub">Export, import, check and erase</string>
+    <string name="settings_about">About Dayflow</string>
+    <string name="settings_about_sub">Version, privacy and licences</string>
+    <string name="settings_current">Current settings</string>
+    <string name="settings_current_sub">Everything from version 1.0, until the new pages are built</string>
+    <string name="settings_design">Design system</string>
+    <string name="settings_design_sub">Debug builds only: every shared component</string>
+    <string name="settings_coming_title">Being rebuilt</string>
+    <string name="settings_coming_body">This page is part of the 1.1.0 redesign. Until it is ready, its settings are in Current settings.</string>
+    <string name="settings_open_current">Open current settings</string>
+
+    <!-- Routine runner -->
+    <string name="runner_title">Routine</string>
+
+    <!-- Design system: shared component text -->
+    <string name="ds_back">Back</string>
+    <string name="ds_ok">OK</string>
+    <string name="ds_cancel">Cancel</string>
+    <string name="ds_undo">Undo</string>
+    <string name="ds_set_time">Set time</string>
+    <string name="ds_change_time">Change time</string>
+    <string name="ds_step_of">Step %1$d of %2$d</string>
+
+    <!-- Design system sample screen (debug builds) -->
+    <string name="sample_theme">Theme</string>
+    <string name="sample_follow">Follow phone</string>
+    <string name="sample_light">Light</string>
+    <string name="sample_dark">Dark</string>
+    <string name="sample_cards">Cards and rows</string>
+    <string name="sample_card_title">Morning routine</string>
+    <string name="sample_card_body">5 steps · usually 7:00 AM</string>
+    <string name="sample_row_water">Drink water</string>
+    <string name="sample_row_water_sub">1,250 of 2,000 ml today</string>
+    <string name="sample_row_walk">Evening walk</string>
+    <string name="sample_pills">Pills</string>
+    <string name="sample_pill_all">All</string>
+    <string name="sample_pill_today">Today</string>
+    <string name="sample_pill_week">This week</string>
+    <string name="sample_switches">Switches and time</string>
+    <string name="sample_switch_reminders">Reminders</string>
+    <string name="sample_switch_quiet">Quiet while I sleep</string>
+    <string name="sample_switch_quiet_sub">No sound between sleep and wake-up</string>
+    <string name="sample_wake">Wake-up</string>
+    <string name="sample_buttons">Buttons</string>
+    <string name="sample_primary">Start</string>
+    <string name="sample_secondary">Later</string>
+    <string name="sample_danger">Delete</string>
+    <string name="sample_overlays">Sheet, dialog and toast</string>
+    <string name="sample_open_sheet">Open sheet</string>
+    <string name="sample_open_dialog">Open dialog</string>
+    <string name="sample_show_toast">Show toast</string>
+    <string name="sample_sheet_title">Edit yesterday</string>
+    <string name="sample_sheet_body">Bottom sheets hold short edits like this one.</string>
+    <string name="sample_dialog_title">Delete this habit?</string>
+    <string name="sample_dialog_body">Its history goes too. You can undo straight after.</string>
+    <string name="sample_toast">Habit deleted</string>
+    <string name="sample_undone">Brought back</string>
+    <string name="sample_dots">Progress dots</string>
+    <string name="sample_next">Next step</string>
+    <string name="sample_digits">Digits: 0123456789 · 10:00</string>
 </resources>

@@ -6,12 +6,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Entity("habits") data class Habit(
     @PrimaryKey val id: String, val name: String, val icon: String, val color: String,
-    val type: String, val goal: Int, val unit: String, val days: String,
+    val type: HabitType, val goal: Int, val unit: String, val days: String,
     val time: String?, val remind: Boolean, val sortOrder: Int)
 @Entity("habit_logs", primaryKeys = ["date","habitId"]) data class HabitLog(val date: String, val habitId: String, val value: Int)
 @Entity("tasks") data class Task(
-    @PrimaryKey val id: String, val title: String, val kind: String, val date: String?, val time: String?,
-    val placeId: String?, val repeat: String, val notify: Boolean, val done: Boolean,
+    @PrimaryKey val id: String, val title: String, val kind: TaskKind, val date: String?, val time: String?,
+    val placeId: String?, val repeat: Repeat, val notify: Boolean, val done: Boolean,
     val doneAt: Long?, val createdAt: Long, val sortOrder: Int)
 /**
  * One row per day a task was completed (DB v3). Repeating tasks are re-opened every day, so `Task.doneAt`
@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity("task_done", primaryKeys = ["taskId", "date"]) data class TaskDone(val taskId: String, val date: String, val ts: Long)
 @Entity("task_items") data class TaskItem(@PrimaryKey val id: String, val taskId: String, val text: String, val done: Boolean, val sortOrder: Int)
 @Entity("moments") data class Moment(
-    @PrimaryKey val id: String, val mkey: String?, val type: String, val name: String, val icon: String,
+    @PrimaryKey val id: String, val mkey: String?, val type: MomentType, val name: String, val icon: String,
     val color: String, val aliases: String, val runs: Int, val lastRun: Long?, val sortOrder: Int,
     /** shown as a quick-start chip on the Today screen and in the Moments widget (DB v2) */
     @ColumnInfo(defaultValue = "1") val showOnHome: Boolean = true,
@@ -152,11 +152,14 @@ import kotlinx.coroutines.flow.Flow
     MomentItem::class, MomentRun::class, SleepEntry::class, Medicine::class, MedLog::class,
     Review::class, SavedView::class, Active::class, Notified::class, Snooze::class, TaskDone::class],
     version = 5, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
+@TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
     companion object {
         fun build(ctx: Context): Db =
             // no destructive fallback: a missing migration must fail loudly in testing, never wipe user data
             Room.databaseBuilder(ctx, Db::class.java, "dayflow.db").addMigrations(*ALL_MIGRATIONS).build()
+        /** Lives only in memory and disappears with the process — for instrumented tests. */
+        fun inMemory(ctx: Context): Db = Room.inMemoryDatabaseBuilder(ctx, Db::class.java).build()
     }
 }

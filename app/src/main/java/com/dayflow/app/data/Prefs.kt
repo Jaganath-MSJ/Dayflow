@@ -1,6 +1,7 @@
 package com.dayflow.app.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -8,6 +9,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.ds by preferencesDataStore("dayflow_settings")
+/** A separate settings file for instrumented tests, so running them never resets the user's settings (ISS-33). */
+private val Context.testDs by preferencesDataStore("dayflow_settings_test")
+fun appSettings(ctx: Context): DataStore<Preferences> = ctx.applicationContext.ds
+fun testSettings(ctx: Context): DataStore<Preferences> = ctx.applicationContext.testDs
 
 data class Prefs(
     val name: String = "", val waterGoal: Int = 8, val waterInterval: Int = 120,
@@ -20,7 +25,7 @@ data class Prefs(
     /** home-screen widget background opacity, percent: 100 solid … 0 clear */
     val widgetAlpha: Int = 100)
 
-class PrefsStore(private val ctx: Context) {
+class PrefsStore(private val store: DataStore<Preferences>) {
     private object K {
         val name = stringPreferencesKey("name"); val wg = intPreferencesKey("wg"); val wi = intPreferencesKey("wi")
         val ws = stringPreferencesKey("ws"); val we = stringPreferencesKey("we")
@@ -34,15 +39,15 @@ class PrefsStore(private val ctx: Context) {
         /** true once the old built-in sample data has been removed (or never existed: fresh install). */
         val noSample = booleanPreferencesKey("no_sample")
     }
-    val flow: Flow<Prefs> = ctx.ds.data.map { p ->
+    val flow: Flow<Prefs> = store.data.map { p ->
         Prefs(p[K.name] ?: "", p[K.wg] ?: 8, p[K.wi] ?: 120, p[K.ws] ?: "08:00", p[K.we] ?: "22:00",
             p[K.wake] ?: "06:30", p[K.slp] ?: "23:00", p[K.qe] ?: false, p[K.qs] ?: "22:30", p[K.qn] ?: "07:00",
             p[K.notif] ?: true, p[K.sound] ?: true, p[K.accent] ?: "dawn", p[K.focus] ?: false,
             p[K.re] ?: true, p[K.rt] ?: "20:00", p[K.sleeping] ?: false, p[K.ss] ?: 0L, p[K.wbg] ?: 100)
     }
-    suspend fun set(b: (MutablePreferences) -> Unit) { ctx.ds.edit { b(it) } }
+    suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
-    suspend fun sampleRemoved(): Boolean = ctx.ds.data.first()[K.noSample] ?: false
+    suspend fun sampleRemoved(): Boolean = store.data.first()[K.noSample] ?: false
     suspend fun markSampleRemoved() = set { it[K.noSample] = true }
     suspend fun name(v: String) = set { it[K.name] = v }
     suspend fun waterGoal(v: Int) = set { it[K.wg] = v }

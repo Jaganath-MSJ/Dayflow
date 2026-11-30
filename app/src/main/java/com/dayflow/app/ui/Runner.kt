@@ -31,17 +31,17 @@ import java.util.Calendar
     val its = vm.mitemsOf(m.id); val ck = uncsv(a.checked); val done = ck.size
     val pct = if (its.isEmpty()) 100 else done * 100 / its.size
     var forgot by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-    LaunchedEffect(m.id) { forgot = Repo.forgotten(m.id) }
+    LaunchedEffect(m.id) { forgot = RoutineRepo.forgotten(m.id) }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(C.bg)) {
         LazyColumn(Modifier.fillMaxSize()) {
             item { Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(col(m.color), col("#10132A")))).padding(20.dp)) {
                 Column { Text(m.icon, fontSize = 40.sp)
                     Text(m.name, color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    Text((if (m.type == "place") "place checklist" else "daily routine") + (if (m.optionalChecklist) " · checklist optional" else ""),
+                    Text((if (m.type == MomentType.Place) "place checklist" else "daily routine") + (if (m.optionalChecklist) " · checklist optional" else ""),
                         color = C.ink.copy(alpha = .85f), fontSize = 12.sp) }
                 IconButton(onClick = { vm.runner = false }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Default.Close, null, tint = C.ink) } } }
-            if (forgot.isNotEmpty() && (m.mkey == "office" || m.type == "place")) item {
+            if (forgot.isNotEmpty() && (m.mkey == "office" || m.type == MomentType.Place)) item {
                 Column(Modifier.padding(16.dp).clip(RoundedCornerShape(15.dp)).background(colA("#FFB347", .07f))
                     .border(1.dp, colA("#FFB347", .5f), RoundedCornerShape(15.dp)).padding(14.dp)) {
                     Text("❗ Did I forget?", color = LocalAcc.current.first, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
@@ -63,12 +63,12 @@ import java.util.Calendar
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(15.dp))
                     .background(if (on) colA(m.color, .08f) else C.surf)
                     .border(1.dp, if (on) colA(m.color, .55f) else C.line, RoundedCornerShape(15.dp))
-                    .clickable { scope.launch { Repo.setChecked(i.id, !on) } }.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Ck(on) { scope.launch { Repo.setChecked(i.id, !on) } }
+                    .clickable { scope.launch { RoutineRepo.setChecked(i.id, !on) } }.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ck(on) { scope.launch { RoutineRepo.setChecked(i.id, !on) } }
                     Spacer(Modifier.width(13.dp))
                     Text(i.text, color = if (on) C.mut else C.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         textDecoration = if (on) TextDecoration.LineThrough else null) } }
-            item { val (note, setNote) = rememberSynced(a.startedAt, a.note) { Repo.setNote(it) }
+            item { val (note, setNote) = rememberSynced(a.startedAt, a.note) { RoutineRepo.setNote(it) }
                 OutlinedTextField(note, setNote,
                 placeholder = { Text("Quick note (optional)…", color = C.dim) },
                 modifier = Modifier.fillMaxWidth().padding(16.dp), minLines = 2, shape = RoundedCornerShape(13.dp), colors = tfColors()) }
@@ -89,8 +89,8 @@ import java.util.Calendar
 }
 @Composable private fun Agenda(vm: Vm) {
     val t = vm.day; val dw = dow(Calendar.getInstance())
-    val timed = vm.tasks.value.filter { !it.done && Repo.dueOn(it, t, dw) && it.time != null }.sortedBy { tmin(it.time) }
-    val hs = vm.habits.value.filter { Repo.scheduled(it, Calendar.getInstance()) && !vm.doneHabit(it, t) }
+    val timed = vm.tasks.value.filter { !it.done && TaskRepo.dueOn(it, t, dw) && it.time != null }.sortedBy { tmin(it.time) }
+    val hs = vm.habits.value.filter { HabitRepo.scheduled(it, Calendar.getInstance()) && !vm.doneHabit(it, t) }
     Column(Modifier.padding(16.dp).clip(RoundedCornerShape(15.dp)).background(C.surf)
         .border(1.dp, C.line2, RoundedCornerShape(15.dp)).padding(14.dp)) {
         Text("☀️ Today's plan", color = LocalAcc.current.first, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
@@ -101,7 +101,7 @@ import java.util.Calendar
 }
 @Composable private fun Tomorrow(vm: Vm) {
     val tm = dstr(addDays(1)); val dw = dow(addDays(1))
-    val ts = vm.tasks.value.filter { !it.done && (it.date == tm || it.repeat == "daily" || (it.repeat == "weekdays" && dw in 1..5)) }
+    val ts = vm.tasks.value.filter { !it.done && (it.date == tm || it.repeat == Repeat.Daily || (it.repeat == Repeat.Weekdays && dw in 1..5)) }
     val hs = vm.habits.value.filter { uncsv(it.days).contains(dw.toString()) }
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).clip(RoundedCornerShape(15.dp))
         .background(C.surf).border(1.dp, C.line2, RoundedCornerShape(15.dp)).padding(14.dp)) {
@@ -117,13 +117,14 @@ import java.util.Calendar
             placeholder = { Text("Top priority ${i+1}", color = C.dim) },
             modifier = Modifier.fillMaxWidth().padding(top = 7.dp), singleLine = true, shape = RoundedCornerShape(11.dp), colors = tfColors()) }
         Btn("Save optional plan", false, true, Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            vm.run { Repo.saveTomorrowPlan(vm.planner); vm.planner = listOf("", "", "") }; vm.say("🗓️ Tomorrow planned") } }
+            vm.run { TaskRepo.saveTomorrowPlan(vm.planner); vm.planner = listOf("", "", "") }; vm.say("🗓️ Tomorrow planned") } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Sheets(vm: Vm) {
     val kind = vm.sheet ?: return
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Hidden ⇄ Expanded only (no half-open state)
+    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ModalBottomSheet(onDismissRequest = { vm.closeSheet() }, sheetState = state,
         containerColor = C.surf2, contentColor = C.ink,
         dragHandle = { Box(Modifier.padding(10.dp).width(44.dp).height(5.dp).clip(CircleShape).background(C.line2)) }) {
@@ -155,7 +156,7 @@ import java.util.Calendar
                     Row { StatTile("💧", r.waterAvg, "glasses/day", C.aqua, Modifier.weight(1f))
                         Spacer(Modifier.width(8.dp)); StatTile("😴", fmtDur(r.sleepAvg), "avg sleep", C.vio, Modifier.weight(1f)) }
                     Text(r.headline, color = C.mut, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
-                    Btn("Regenerate", true, false, Modifier.fillMaxWidth()) { vm.run { vm.review = Repo.generateReview() } } }
+                    Btn("Regenerate", true, false, Modifier.fillMaxWidth()) { vm.run { vm.review = DayRepo.generateReview() } } }
             }
         }
     }
@@ -185,13 +186,13 @@ import java.util.Calendar
     val d = vm.draft as Task; val scope = rememberCoroutineScope()
     Head(if (vm.editId == null) "New task" else "Edit task", vm)
     Field("Title", d.title, { vm.draft = d.copy(title = it) }, "e.g. Buy groceries")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("note","checklist").forEach { k ->
-        Btn(k, d.kind == k, true, Modifier.weight(1f)) { vm.draft = d.copy(kind = k)
-            if (k == "checklist" && vm.itemsOf(d.id).isEmpty()) scope.launch { Repo.dao.putItem(TaskItem(uid(), d.id, "", false, 0)); Repo.touch() } } } }
-    if (d.kind == "checklist") { Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TaskKind.entries.forEach { k ->
+        Btn(k.db, d.kind == k, true, Modifier.weight(1f)) { vm.draft = d.copy(kind = k)
+            if (k == TaskKind.Checklist && vm.itemsOf(d.id).isEmpty()) scope.launch { Repo.dao.putItem(TaskItem(uid(), d.id, "", false, 0)); Repo.touch() } } } }
+    if (d.kind == TaskKind.Checklist) { Spacer(Modifier.height(12.dp))
         Text("ITEMS", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
         vm.itemsOf(d.id).forEach { i -> Row(Modifier.fillMaxWidth().padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ck(i.done) { scope.launch { Repo.toggleItem(i.id) } }; Spacer(Modifier.width(8.dp))
+            Ck(i.done) { scope.launch { TaskRepo.toggleItem(i.id) } }; Spacer(Modifier.width(8.dp))
             val (txt, setTxt) = rememberSynced(i.id, i.text) { v -> Repo.dao.putItem(i.copy(text = v)) }
             OutlinedTextField(txt, setTxt,
                 modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(11.dp), colors = tfColors())
@@ -224,8 +225,8 @@ import java.util.Calendar
             vm.moments.value.forEach { m -> DropdownMenuItem({ Text("${m.icon} ${m.name}", color = C.ink) }, { vm.draft = d.copy(placeId = m.id); open = false }) } } }
     Spacer(Modifier.height(12.dp))
     Text("REPEAT", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("none","daily","weekdays").forEach { r ->
-        Btn(r, d.repeat == r, true, Modifier.weight(1f)) { vm.draft = d.copy(repeat = r) } } }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Repeat.entries.forEach { r ->
+        Btn(r.db, d.repeat == r, true, Modifier.weight(1f)) { vm.draft = d.copy(repeat = r) } } }
     SetRow("Remind at time") { Toggle(d.notify) { vm.draft = d.copy(notify = !d.notify) } }
     Row(Modifier.padding(top = 16.dp)) {
         if (vm.editId != null) { Btn("Delete", false, false, Modifier.weight(1f)) { vm.deleteDraft() }; Spacer(Modifier.width(10.dp)) }
@@ -238,9 +239,9 @@ import java.util.Calendar
     EmojiPick(d.icon) { vm.draft = d.copy(icon = it) }
     ColorPick(d.color) { vm.draft = d.copy(color = it) }
     if (water) Text("Water goal & interval live in More → Water.", color = C.dim, fontSize = 12.sp) else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("tick" to "✓ Done","count" to "🔢 Count").forEach { (k, l) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(HabitType.Tick to "✓ Done", HabitType.Count to "🔢 Count").forEach { (k, l) ->
             Btn(l, d.type == k, true, Modifier.weight(1f)) { vm.draft = d.copy(type = k) } } }
-        if (d.type == "count") { Spacer(Modifier.height(12.dp))
+        if (d.type == HabitType.Count) { Spacer(Modifier.height(12.dp))
             // keep the typed text: mapping "" straight back to 1 made clearing the field impossible ("5" became "15").
             // Save still enforces goal >= 1 (Vm.saveDraft).
             var goalText by remember(d.id) { mutableStateOf("${d.goal}") }
@@ -266,10 +267,10 @@ import java.util.Calendar
     val d = vm.draft as Moment; val scope = rememberCoroutineScope()
     Head(if (vm.editId == null) "New moment" else "Edit moment", vm)
     Field("Name", d.name, { vm.draft = d.copy(name = it) }, "e.g. Temple, Airport")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("routine","place").forEach { k ->
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MomentType.entries.forEach { k ->
         // a brand-new routine starts on home, a brand-new place off it (existing moments keep their switch)
-        Btn(k, d.type == k, true, Modifier.weight(1f)) {
-            vm.draft = if (vm.editId == null) d.copy(type = k, showOnHome = k == "routine") else d.copy(type = k) } } }
+        Btn(k.db, d.type == k, true, Modifier.weight(1f)) {
+            vm.draft = if (vm.editId == null) d.copy(type = k, showOnHome = k == MomentType.Routine) else d.copy(type = k) } } }
     Spacer(Modifier.height(12.dp))
     EmojiPick(d.icon) { vm.draft = d.copy(icon = it) }
     ColorPick(d.color) { vm.draft = d.copy(color = it) }

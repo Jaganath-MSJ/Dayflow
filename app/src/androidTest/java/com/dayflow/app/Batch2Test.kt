@@ -19,8 +19,8 @@ import org.junit.runner.RunWith
 class Batch2Test {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private val dao get() = Repo.dao
-    private fun task(id: String, time: String? = null, date: String? = null, repeat: String = "none", done: Boolean = false) =
-        Task(id, "Task $id", "note", date, time, null, repeat, true, done, null, nowMs(), 0)
+    private fun task(id: String, time: String? = null, date: String? = null, repeat: Repeat = Repeat.None, done: Boolean = false) =
+        Task(id, "Task $id", TaskKind.Note, date, time, null, repeat, true, done, null, nowMs(), 0)
 
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); dao.wipeNotified() }
 
@@ -35,7 +35,7 @@ class Batch2Test {
     }
 
     @Test fun movingHabitTimeAfterItsReminderRemindsAgain() = runBlocking {
-        dao.putHabit(Habit("h1", "Stretch", "✨", "#FFB347", "tick", 1, "", "0|1|2|3|4|5|6", "00:00", true, 1))
+        dao.putHabit(Habit("h1", "Stretch", "✨", "#FFB347", HabitType.Tick, 1, "", "0|1|2|3|4|5|6", "00:00", true, 1))
         runReminders(ctx)
         assertTrue(dao.notified().any { it.key == "h:h1:${today()}:00:00" })
         dao.putHabit(dao.habit("h1")!!.copy(time = "00:02"))
@@ -45,40 +45,40 @@ class Batch2Test {
 
     // ---- #9 ----
     @Test fun weekdaysTaskWithoutDateIsNotDueOnWeekends() {
-        val x = task("w", repeat = "weekdays")
-        assertFalse("Saturday", Repo.dueOn(x, "2026-11-21", 6)); assertFalse("Sunday", Repo.dueOn(x, "2026-11-22", 0))
-        assertTrue("Wednesday", Repo.dueOn(x, "2026-11-18", 3))
-        assertTrue("daily task is due on Saturday", Repo.dueOn(task("d", repeat = "daily"), "2026-11-21", 6))
-        assertTrue("one-off undated task: any day", Repo.dueOn(task("n"), "2026-11-22", 0))
-        assertTrue(Repo.dueOn(task("dt", date = "2026-11-21"), "2026-11-21", 6))
-        assertFalse("dated task only on its date", Repo.dueOn(task("dt", date = "2026-11-21"), "2026-11-22", 0))
+        val x = task("w", repeat = Repeat.Weekdays)
+        assertFalse("Saturday", TaskRepo.dueOn(x, "2026-11-21", 6)); assertFalse("Sunday", TaskRepo.dueOn(x, "2026-11-22", 0))
+        assertTrue("Wednesday", TaskRepo.dueOn(x, "2026-11-18", 3))
+        assertTrue("daily task is due on Saturday", TaskRepo.dueOn(task("d", repeat = Repeat.Daily), "2026-11-21", 6))
+        assertTrue("one-off undated task: any day", TaskRepo.dueOn(task("n"), "2026-11-22", 0))
+        assertTrue(TaskRepo.dueOn(task("dt", date = "2026-11-21"), "2026-11-21", 6))
+        assertFalse("dated task only on its date", TaskRepo.dueOn(task("dt", date = "2026-11-21"), "2026-11-22", 0))
     }
 
     // ---- #10 ----
     @Test fun repeatingTaskKeepsEveryDayInHistory() = runBlocking {
         val yest = addDays(-1).timeInMillis
-        dao.putTask(task("c", repeat = "daily"))
-        Repo.markDone(dao.task("c")!!, now = yest)        // completed yesterday
-        Repo.rollDay()                                     // today: re-opened, history kept
+        dao.putTask(task("c", repeat = Repeat.Daily))
+        TaskRepo.markDone(dao.task("c")!!, now = yest)        // completed yesterday
+        DayRepo.rollDay()                                     // today: re-opened, history kept
         assertFalse(dao.task("c")!!.done)
-        Repo.toggleTask("c")                               // completed again today
+        TaskRepo.toggleTask("c")                               // completed again today
         val days = dao.taskDoneOnce().filter { it.taskId == "c" }.map { it.date }.toSet()
         assertEquals(setOf(dstr(addDays(-1)), today()), days)
-        assertEquals("weekly review counts both", 2, Repo.generateReview().tasksDone)
+        assertEquals("weekly review counts both", 2, DayRepo.generateReview().tasksDone)
     }
 
     @Test fun undoRemovesOnlyThatDay() = runBlocking {
-        dao.putTask(task("c", repeat = "daily"))
-        Repo.markDone(dao.task("c")!!, now = addDays(-1).timeInMillis); Repo.rollDay()
-        Repo.toggleTask("c"); Repo.toggleTask("c")         // done today, then undone
+        dao.putTask(task("c", repeat = Repeat.Daily))
+        TaskRepo.markDone(dao.task("c")!!, now = addDays(-1).timeInMillis); DayRepo.rollDay()
+        TaskRepo.toggleTask("c"); TaskRepo.toggleTask("c")         // done today, then undone
         assertEquals(listOf(dstr(addDays(-1))), dao.taskDoneOnce().map { it.date })
     }
 
     @Test fun deletedTaskStillCountsInStats() = runBlocking {
-        dao.putTask(task("x")); Repo.completeTask("x")
+        dao.putTask(task("x")); TaskRepo.completeTask("x")
         dao.delTask("x"); dao.delItemsOf("x")
         assertEquals(1, dao.taskDoneOnce().size)
-        assertEquals(1, Repo.generateReview().tasksDone)
+        assertEquals(1, DayRepo.generateReview().tasksDone)
     }
 
     // ---- #7 ----

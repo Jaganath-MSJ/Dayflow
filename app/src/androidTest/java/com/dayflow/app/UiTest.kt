@@ -2,10 +2,12 @@ package com.dayflow.app
 
 import android.Manifest
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.dayflow.app.data.Repo
+import com.dayflow.app.data.HabitRepo
+import com.dayflow.app.data.WaterRepo
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,7 +28,7 @@ class UiTest {
 
     @Before fun reset() = runBlocking {
         Repo.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
-        Repo.resetAll(); Repo.setWater(3)
+        Repo.resetAll(); WaterRepo.setWater(3)
     }
 
     private fun waitText(t: String) = compose.waitUntil(5_000) {
@@ -37,16 +39,38 @@ class UiTest {
     @Test fun addGlassUpdatesWaterCount() {
         waitText("+ Glass")
         compose.onNodeWithText("+ Glass").performClick()
-        compose.waitUntil(5_000) { runBlocking { Repo.logVal(today(), "water") } == 4 }
+        compose.waitUntil(5_000) { runBlocking { HabitRepo.logVal(today(), "water") } == 4 }
         waitText("4")  // the counter on the water card
     }
 
     @Test fun allTabsRender() {
-        listOf("Tasks" to "Notes & Checklists", "Moments" to "Moments & Places",
-            "Stats" to "Your progress", "More" to "Settings", "Today" to "Today's habits").forEach { (tab, header) ->
+        listOf("Plan" to "Notes & Checklists", "Routines" to "Moments & Places",
+            "Progress" to "Your progress", "Today" to "Today's habits").forEach { (tab, header) ->
             compose.onAllNodesWithText(tab).onLast().performClick()
             waitText(header)
         }
+    }
+
+    /** Settings opens from the gear on Today; Back returns to Today. Its pages and the 1.0 settings open from it. */
+    @Test fun settingsOpensFromTodayAndBackReturns() {
+        compose.onNodeWithContentDescription("Open settings").performClick()
+        waitText("Profile")
+        compose.onNodeWithText("Water").performClick()
+        waitText("Being rebuilt")
+        compose.onNodeWithText("Open current settings").performClick()
+        waitText("Current settings")
+        androidx.test.espresso.Espresso.pressBack(); androidx.test.espresso.Espresso.pressBack()
+        waitText("Profile")
+        androidx.test.espresso.Espresso.pressBack()
+        waitText("Today's habits")
+    }
+
+    /** Back from another tab goes to Today (not out of the app). */
+    @Test fun backFromATabReturnsToToday() {
+        compose.onAllNodesWithText("Progress").onLast().performClick()
+        waitText("Your progress")
+        androidx.test.espresso.Espresso.pressBack()
+        waitText("Today's habits")
     }
 
     /** Regression: clearing the Goal field used to snap back to "1", so typing 5 produced 15. */
@@ -75,7 +99,7 @@ class UiTest {
 
     /** Task date: quick chips + calendar instead of typing. */
     @Test fun taskDateChipsAndCalendar() {
-        compose.onAllNodesWithText("Tasks").onLast().performClick()
+        compose.onAllNodesWithText("Plan").onLast().performClick()
         waitText("Notes & Checklists")
         compose.onNodeWithContentDescription("New task").performClick()
         waitText("New task")

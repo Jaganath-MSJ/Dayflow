@@ -86,14 +86,14 @@ class ActionReceiver : BroadcastReceiver() {
             try {
                 Repo.init(ctx)
                 when (intent.action) {
-                    A.WATER -> { Repo.addWater(1); Notifier.cancel(ctx, key) }
+                    A.WATER -> { WaterRepo.addWater(1); Notifier.cancel(ctx, key) }
                     // notification buttons may be stale, so they set state rather than toggle it
-                    A.HABIT -> { Repo.completeHabit(extra); Notifier.cancel(ctx, key) }
-                    A.TASK -> { Repo.completeTask(extra); Notifier.cancel(ctx, key) }
+                    A.HABIT -> { HabitRepo.completeHabit(extra); Notifier.cancel(ctx, key) }
+                    A.TASK -> { TaskRepo.completeTask(extra); Notifier.cancel(ctx, key) }
                     A.MED -> { val (id, tm) = extra.split("@", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-                        Repo.markTaken(id, tm); Notifier.cancel(ctx, key) }
+                        MedicineRepo.markTaken(id, tm); Notifier.cancel(ctx, key) }
                     A.MENU -> Notifier.snoozeMenu(ctx, key, extra)
-                    A.SNOOZE -> { Repo.snooze(key, minutes); Notifier.cancel(ctx, key) }
+                    A.SNOOZE -> { MedicineRepo.snooze(key, minutes); Notifier.cancel(ctx, key) }
                 }
             } finally { pending.finish() }
         }
@@ -145,8 +145,8 @@ fun runNow(ctx: Context) {
 }
 
 suspend fun runReminders(ctx: Context) {
-    val p = Repo.p(); val t = today(); val nm = nowMin(); val now = nowMs()
-    Repo.rollDay()
+    val p = SettingsRepo.current(); val t = today(); val nm = nowMin(); val now = nowMs()
+    DayRepo.rollDay()
     val snoozes = Repo.dao.snoozes().associate { it.key to it.until }
     val notified = Repo.dao.notified().map { it.key }.toSet()
     fun quiet(): Boolean {
@@ -162,34 +162,34 @@ suspend fun runReminders(ctx: Context) {
         if (!p.notifications) return
         Repo.dao.putNotified(Notified(key, now)); Notifier.post(ctx, key, title, body, kind, id)
     }
-    Repo.water()?.let { w ->
-        val cnt = Repo.logVal(t, "water"); val st = tmin(p.waterStart); val en = tmin(p.waterEnd)
+    WaterRepo.water()?.let { w ->
+        val cnt = HabitRepo.logVal(t, "water"); val st = tmin(p.waterStart); val en = tmin(p.waterEnd)
         if (st != null && en != null && p.waterInterval > 0 && cnt < w.goal && nm in st..en) {
             val k = (nm - st) / p.waterInterval
             fire("w:$t:$k", "💧 Water time", "Glass ${cnt + 1} of ${w.goal}", "water", "water")
         }
     }
     Repo.dao.habitsOnce().forEach { h ->
-        if (h.id == "water" || h.time == null || !h.remind || !Repo.scheduled(h, Calendar.getInstance()) || Repo.doneHabit(h, t)) return@forEach
+        if (h.id == "water" || h.time == null || !h.remind || !HabitRepo.scheduled(h, Calendar.getInstance()) || HabitRepo.doneHabit(h, t)) return@forEach
         val at = tmin(h.time) ?: return@forEach
         // the time is part of the key: moving the habit to a new time gets a fresh reminder at that time
         if (nm >= at) fire("h:${h.id}:$t:${h.time}", "${h.icon} ${h.name}", "Scheduled for ${fmtT(h.time)}", "habit", h.id)
     }
     Repo.dao.tasksOnce().forEach { x ->
-        if (x.done || x.time == null || !x.notify || !Repo.dueToday(x)) return@forEach   // weekdays-only tasks skip weekends
+        if (x.done || x.time == null || !x.notify || !TaskRepo.dueToday(x)) return@forEach   // weekdays-only tasks skip weekends
         val at = tmin(x.time) ?: return@forEach
         if (nm >= at) fire("t:${x.id}:$t:${x.time}", "⏰ ${x.title}", "Reminder", "task", x.id)
     }
     Repo.dao.medsOnce().filter { it.enabled }.forEach { m ->
         uncsv(m.times).forEach { tm ->
             val at = tmin(tm) ?: return@forEach
-            if (nm >= at && !Repo.doseTaken(m.id, tm))
-                fire(Repo.medNotifKey(m.id, t, tm), "💊 ${m.name}", "${m.dose} · ${fmtT(tm)}", "med", Repo.doseKey(m.id, tm), m.overrideQuiet)
+            if (nm >= at && !MedicineRepo.doseTaken(m.id, tm))
+                fire(MedicineRepo.medNotifKey(m.id, t, tm), "💊 ${m.name}", "${m.dose} · ${fmtT(tm)}", "med", MedicineRepo.doseKey(m.id, tm), m.overrideQuiet)
         }
     }
     if (p.notifications && p.reviewEnabled && dow(Calendar.getInstance()) == 0 && nm >= (tmin(p.reviewTime) ?: 20 * 60)) {
         val key = "review:${weekKey(Calendar.getInstance())}"
-        if (!notified.contains(key)) { Repo.dao.putNotified(Notified(key, now)); Notifier.review(ctx, Repo.generateReview().headline) }
+        if (!notified.contains(key)) { Repo.dao.putNotified(Notified(key, now)); Notifier.review(ctx, DayRepo.generateReview().headline) }
     }
     Repo.touch()  // bumps Repo.changes so live widgets/cards re-query (time-based state may have changed)
 }

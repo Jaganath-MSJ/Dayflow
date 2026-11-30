@@ -14,12 +14,12 @@ object TestData {
         val dao = Repo.dao
         val inst = dstr(day(installOffset, 0)); val now = day(installOffset, 0).timeInMillis
         listOf(
-            Habit("water","Drink water","💧","#39D0D8","count",8,"glasses","0|1|2|3|4|5|6",null,true,0),
-            Habit("walk","Morning walk","🚶","#4ADE80","tick",1,"","0|1|2|3|4|5|6","06:45",true,1),
-            Habit("meditate","Meditate 10 min","🧘","#5EA8FF","tick",1,"","0|1|2|3|4|5|6","07:15",true,2),
-            Habit("gym","Gym workout","🏋️","#FF8A5C","tick",1,"","1|3|5|6","18:00",true,3),
-            Habit("read","Read","📖","#8B7BFF","count",20,"pages","0|1|2|3|4|5|6","21:30",true,4),
-            Habit("sleepby","Lights out by 11","🌙","#F472B6","tick",1,"","0|1|2|3|4|5|6","23:00",false,5)
+            Habit("water","Drink water","💧","#39D0D8",HabitType.Count,8,"glasses","0|1|2|3|4|5|6",null,true,0),
+            Habit("walk","Morning walk","🚶","#4ADE80",HabitType.Tick,1,"","0|1|2|3|4|5|6","06:45",true,1),
+            Habit("meditate","Meditate 10 min","🧘","#5EA8FF",HabitType.Tick,1,"","0|1|2|3|4|5|6","07:15",true,2),
+            Habit("gym","Gym workout","🏋️","#FF8A5C",HabitType.Tick,1,"","1|3|5|6","18:00",true,3),
+            Habit("read","Read","📖","#8B7BFF",HabitType.Count,20,"pages","0|1|2|3|4|5|6","21:30",true,4),
+            Habit("sleepby","Lights out by 11","🌙","#F472B6",HabitType.Tick,1,"","0|1|2|3|4|5|6","23:00",false,5)
         ).forEach { dao.putHabit(it) }
         for (i in 6 downTo 1) {
             val c = day(installOffset, -i); val d = dstr(c); val dw = dow(c)
@@ -37,23 +37,23 @@ object TestData {
         }
         dao.putLog(HabitLog(inst,"water",3)); dao.putLog(HabitLog(inst,"walk",1)); dao.putLog(HabitLog(inst,"meditate",1))
         val ts = listOf(
-            Task(uid(),"Prepare presentation","checklist",inst,"10:30",null,"none",true,false,null,now-86400000,0),
-            Task(uid(),"Pay electricity bill","note",inst,"17:00",null,"none",true,false,null,now-86400000,1),
-            Task(uid(),"Buy groceries","checklist",null,null,"m-market","none",false,false,null,now-7200000,2),
-            Task(uid(),"Call mom","note",null,"20:00",null,"daily",true,false,null,now-3600000,3),
-            Task(uid(),"Pick up vitamins","note",null,null,"m-pharmacy","none",false,false,null,now-3600000,4))
+            Task(uid(),"Prepare presentation",TaskKind.Checklist,inst,"10:30",null,Repeat.None,true,false,null,now-86400000,0),
+            Task(uid(),"Pay electricity bill",TaskKind.Note,inst,"17:00",null,Repeat.None,true,false,null,now-86400000,1),
+            Task(uid(),"Buy groceries",TaskKind.Checklist,null,null,"m-market",Repeat.None,false,false,null,now-7200000,2),
+            Task(uid(),"Call mom",TaskKind.Note,null,"20:00",null,Repeat.Daily,true,false,null,now-3600000,3),
+            Task(uid(),"Pick up vitamins",TaskKind.Note,null,null,"m-pharmacy",Repeat.None,false,false,null,now-3600000,4))
         ts.forEach { dao.putTask(it) }
         listOf("Draft slides" to true,"Rehearse once" to false,"Export PDF" to false).forEachIndexed { i, p ->
             dao.putItem(TaskItem(uid(), ts[0].id, p.first, p.second, i)) }
         listOf("Milk 1L","Eggs ×6","Vegetables","Fruits").forEachIndexed { i, s -> dao.putItem(TaskItem(uid(), ts[2].id, s, false, i)) }
         listOf(
-            Moment("m-wake","wake","routine","I woke up","🌅","#FFB347","wake|wake up|woke up|walk up|good morning|morning",0,null,0),
-            Moment("m-office","office","routine","Before office","🏢","#5EA8FF","office|work|leaving for office|going to office",0,null,1),
-            Moment("m-home","home","routine","Back home","🏡","#4ADE80","home|back home|reached home|returned",0,null,2),
-            Moment("m-sleep","sleep","routine","Going to sleep","🌙","#8B7BFF","sleep|night|bed|going to bed|good night",0,null,3),
-            Moment("m-market",null,"place","Market","🛒","#F472B6","market|grocery|shop|shopping",0,null,4),
-            Moment("m-gym",null,"place","Gym","🏋️","#FF8A5C","gym|workout",0,null,5),
-            Moment("m-pharmacy",null,"place","Pharmacy","💊","#39D0D8","pharmacy|medical|chemist",0,null,6)
+            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347","wake|wake up|woke up|walk up|good morning|morning",0,null,0),
+            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF","office|work|leaving for office|going to office",0,null,1),
+            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80","home|back home|reached home|returned",0,null,2),
+            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF","sleep|night|bed|going to bed|good night",0,null,3),
+            Moment("m-market",null,MomentType.Place,"Market","🛒","#F472B6","market|grocery|shop|shopping",0,null,4),
+            Moment("m-gym",null,MomentType.Place,"Gym","🏋️","#FF8A5C","gym|workout",0,null,5),
+            Moment("m-pharmacy",null,MomentType.Place,"Pharmacy","💊","#39D0D8","pharmacy|medical|chemist",0,null,6)
         ).forEach { dao.putMoment(it) }
         dao.delMItemsOf("m-wake"); dao.delMItemsOf("m-office"); dao.delMItemsOf("m-home"); dao.delMItemsOf("m-sleep")
         mapOf(
