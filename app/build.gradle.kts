@@ -15,8 +15,9 @@ val hasUploadKey = keystoreProps.getProperty("storeFile") != null
 
 android {
     namespace = "com.dayflow.app"
-    // 37.2 = Android 17 QPR2 APIs; the newest AndroidX needs at least 37.1 to compile. targetSdk stays 36.
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    // 37.1: the newest AndroidX needs at least 37.1 to compile, and AGP 9.3 (the newest Android Studio supports)
+    // is tested up to 37.1. targetSdk stays 36.
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "com.dayflow.app"
         minSdk = 31

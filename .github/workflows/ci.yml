@@ -24,9 +24,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      # compileSdk is 37.2, which the runner image may not have yet
-      - name: Install Android SDK Platform 37.2
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      # compileSdk is 37.1, which the runner image may not have yet
+      - name: Install Android SDK Platform 37.1
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" > /dev/null
 
       - name: Build, unit tests and lint
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug assembleDebugAndroidTest --stacktrace
