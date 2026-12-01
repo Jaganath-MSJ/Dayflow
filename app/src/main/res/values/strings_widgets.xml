@@ -1,0 +1,39 @@
+<resources>
+    <string name="w_today">Today</string>
+    <string name="w_routines">Routines</string>
+    <string name="w_water">Water</string>
+    <string name="w_score">%1$d of %2$d done</string>
+    <string name="w_next">Next: %1$s, %2$s</string>
+    <string name="w_start">Start</string>
+    <string name="w_all_done">All routines done</string>
+    <string name="w_nothing">Nothing left for today</string>
+    <string name="w_more">+%d more in Dayflow</string>
+    <string name="w_add">+%s</string>
+    <string name="w_of">of %s</string>
+    <string name="w_no_routines">No routines yet</string>
+
+    <!-- widget setup screen -->
+    <string name="ws_title_today">Today widget</string>
+    <string name="ws_title_water">Water widget</string>
+    <string name="ws_title_routines">Routines widget</string>
+    <string name="ws_show">What to show</string>
+    <string name="ws_next">Up next</string>
+    <string name="ws_tasks">Tasks</string>
+    <string name="ws_habits">Habits</string>
+    <string name="ws_water">Water</string>
+    <string name="ws_rows">Rows</string>
+    <string name="ws_add_amount">What + adds</string>
+    <string name="ws_glass">Your glass (%s)</string>
+    <string name="ws_pick">Pick up to 4 routines</string>
+    <string name="ws_add_widget">Add widget</string>
+    <string name="ws_bg_note">The background (solid to clear) is in Settings › Look and widgets.</string>
+
+    <!-- app-icon shortcuts -->
+    <string name="sc_water">Add water</string>
+    <string name="sc_water_long">Add a glass of water</string>
+    <string name="sc_next">Next routine</string>
+    <string name="sc_next_long">Start the next routine</string>
+    <string name="sc_task">Add a task</string>
+    <string name="sc_task_long">Add a task</string>
+    <string name="sc_water_added">Added %1$s. %2$s today.</string>
+</resources>

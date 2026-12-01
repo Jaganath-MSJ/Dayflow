@@ -34,8 +34,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val medTimes = MedicineRepo.medTimes.asState(emptyList())
     /** a medicine's dose times, "HH:mm", earliest first */
     fun timesOf(medId: String) = medTimes.value.filter { it.medId == medId }.map { it.time }
-    /** the medicine editor's times field ("09:00|21:00") until the editor is rebuilt in phase 5 */
-    var medTimesText by mutableStateOf("")
     val reviews = DayRepo.reviews.asState(emptyList())
     val views = DayRepo.views.asState(emptyList())
     val active = RoutineRepo.active.asState(null)
@@ -63,16 +61,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var runner: Boolean
         get() = Route.Runner in nav.backStack
         set(v) { if (v) nav.open(Route.Runner) else nav.close(Route.Runner) }
-    /** The 1.0 sheet open in "Current settings" (medicine, confirm, weekly review) until phase 5 replaces it. */
-    var sheet by mutableStateOf<String?>(null)
-    var editId by mutableStateOf<String?>(null)
-    var draft by mutableStateOf<Any?>(null)
-    var confirmFn by mutableStateOf<(() -> Unit)?>(null)
-    var review by mutableStateOf<Review?>(null)
     /** today's date, kept current while the app stays open (so "completed today" resets after midnight) */
     var day by mutableStateOf(today()); private set
     /** minutes since midnight, refreshed with [day]: time-based UI (Up next, greeting, the arc) recomposes on it */
     var minute by mutableStateOf(nowMin()); private set
+    // first run: the welcome screens (RELEASE_1.1.0 §2)
+    init { viewModelScope.launch { Repo.init(getApplication()); if (!SettingsRepo.current().welcomeDone) nav.open(Route.Welcome) } }
     init { viewModelScope.launch { while (true) { kotlinx.coroutines.delay(30_000)
         today().let { if (it != day) day = it }; minute = nowMin() } } }
 
@@ -82,28 +76,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun mitemsOf(id: String) = mitems.value.filter { it.momentId == id }.sortedBy { it.sortOrder }
     fun moment(id: String?) = moments.value.find { it.id == id }
 
-    /** Opens a 1.0 sheet ("med" for the medicine editor). */
-    fun openSheet(kind: String, id: String? = null) {
-        editId = id; sheet = kind
-        draft = when (kind) {
-            "med" -> id?.let { i -> meds.value.find { it.id == i } } ?: Medicine(uid(), "", "", 10, true, true, nowMs())
-            else -> null
-        }
-        if (kind == "med") medTimesText = id?.let { timesOf(it).joinToString("|") } ?: "09:00"
-    }
-    fun closeSheet(@Suppress("UNUSED_PARAMETER") discard: Boolean = true) { sheet = null; draft = null; editId = null; confirmFn = null }
-    fun saveDraft() = run {
-        if (sheet == "med") { val d = draft as Medicine
-            if (d.name.isBlank()) { say("Name required"); return@run }
-            val raw = uncsv(medTimesText); val times = raw.mapNotNull { normTime(it) }.distinct().sorted()
-            if (times.isEmpty() || times.size != raw.size) { say("Times must look like 09:00|21:00"); return@run }
-            MedicineRepo.save(d, times); say("💊 Medicine saved") }
-        Repo.touch(); closeSheet(discard = false)
-    }
-    fun deleteDraft() = run {
-        if (sheet == "med") { MedicineRepo.delete((draft as Medicine).id); say("Medicine deleted") }
-        Repo.touch(); closeSheet(discard = false)
-    }
     /** Opens (or continues) a routine in the full-screen runner. */
     fun startMoment(id: String) = run { RoutineRepo.startMoment(id); runner = true }
 }

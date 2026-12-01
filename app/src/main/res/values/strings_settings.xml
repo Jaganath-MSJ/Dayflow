@@ -1,0 +1,171 @@
+<resources>
+    <!-- Settings list summaries -->
+    <string name="set_profile_sum">%1$s, wakes %2$s, sleeps %3$s</string>
+    <string name="set_no_name">No name</string>
+    <string name="set_rem_on_quiet">On, quiet %1$s to %2$s</string>
+    <string name="set_on">On</string>
+    <string name="set_off">Off</string>
+    <string name="set_days_off">Off (optional)</string>
+    <string name="set_brief_sum">%1$s, %2$s</string>
+    <string name="set_brief_at">Briefing %s</string>
+    <string name="set_brief_off">Briefing off</string>
+    <string name="set_wrap_at">wrap-up %s</string>
+    <string name="set_wrap_off">wrap-up off</string>
+    <string name="set_water_sum">%1$s a day, %2$s glass, every %3$s</string>
+    <plurals name="set_meds_sum"><item quantity="one">%d medicine</item><item quantity="other">%d medicines</item></plurals>
+    <string name="set_exact_on">, exact alarms on</string>
+    <string name="set_look_sum">%1$s, widgets %2$s</string>
+    <string name="set_backup_sum">Export, import, phone backup %s</string>
+    <string name="set_about_sum">Privacy, licences, rate</string>
+    <string name="set_welcome_again">Show the welcome screens again</string>
+    <string name="set_footer">%s. Your data stays on this phone.</string>
+
+    <!-- Profile -->
+    <string name="pf_name">Your name</string>
+    <string name="pf_wake">Wake-up time</string>
+    <string name="pf_sleep">Sleep time</string>
+    <string name="pf_note">These set the ends of the day arc, the times of \"I woke up\" and \"Going to sleep\", and your quiet hours.</string>
+    <string name="pf_sleep_midnight">The sleep time must be before midnight.</string>
+
+    <!-- Morning and evening -->
+    <string name="me_brief">Morning briefing</string>
+    <string name="me_brief_sub">One notification that sums up your day</string>
+    <string name="me_time">Time</string>
+    <string name="me_uses_wake">Your wake-up time from Profile.</string>
+    <string name="me_use_wake">Use my wake-up time</string>
+    <string name="me_include">Include</string>
+    <string name="me_inc_kind">Kind of day</string>
+    <string name="me_inc_routine">First routine</string>
+    <string name="me_inc_tasks">Tasks</string>
+    <string name="me_inc_meds">Medicine</string>
+    <string name="me_preview">Preview</string>
+    <string name="me_wrap">Evening wrap-up</string>
+    <string name="me_wrap_sub">What got done, what\'s left, and tomorrow\'s top 3</string>
+    <string name="me_uses_sleep">One hour before your sleep time. After this time, Today also shows a Wrap up card.</string>
+    <string name="me_use_sleep">Use one hour before my sleep time</string>
+    <string name="me_note">Each is one notification a day. You can also turn either off by touching and holding the notification.</string>
+
+    <!-- Water -->
+    <string name="wa_goal">Daily goal</string>
+    <string name="wa_goal_sub">Changes by 250 ml</string>
+    <string name="wa_lower">Lower goal</string>
+    <string name="wa_raise">Raise goal</string>
+    <string name="wa_glass">Your glass or bottle</string>
+    <string name="wa_glass_note">+ on Today, the widget, the app-icon shortcut and water reminders add this much. \"Other amount\" adds anything else.</string>
+    <string name="wa_every">Remind me every</string>
+    <string name="wa_window">Reminders run while you\'re awake: from \"I woke up\" until \"Going to sleep\", or your Profile times if you don\'t use those routines. Each reminder counts from your last glass.</string>
+    <string name="wa_min">%d min</string>
+    <string name="wa_h">%s h</string>
+
+    <!-- Medicine -->
+    <string name="md_add">Add medicine</string>
+    <string name="md_edit">Edit medicine</string>
+    <string name="md_line">%1$s, snooze %2$d min</string>
+    <string name="md_reminders_for">Reminders for %s</string>
+    <string name="md_exact">Exact medicine alarms</string>
+    <string name="md_exact_sub">Optional. Ring on the minute, even in battery saver. Android will ask for the \"Alarms and reminders\" permission.</string>
+    <string name="md_disclaimer">Dayflow is not a medical device and does not diagnose, treat, cure or prevent any condition.</string>
+    <string name="md_name">Name</string>
+    <string name="md_name_hint">e.g. Vitamin D</string>
+    <string name="md_dose">Dose or note</string>
+    <string name="md_dose_hint">1 tablet after food</string>
+    <string name="md_times">Times</string>
+    <string name="md_dose_n">Dose %d</string>
+    <string name="md_remove_time">Remove this time</string>
+    <string name="md_add_time">Add another time</string>
+    <string name="md_snooze">Snooze for</string>
+    <string name="md_ring_quiet">Ring during quiet hours</string>
+    <string name="md_ring_quiet_sub">For doses that must not be missed</string>
+    <string name="md_on">Reminders on</string>
+    <string name="md_on_sub">Off keeps it saved without alerts</string>
+    <string name="md_delete">Delete medicine</string>
+    <string name="md_delete_q">Delete this medicine?</string>
+    <string name="md_delete_body">Its doses and history go too. You can undo straight after.</string>
+    <string name="md_name_needed">Give the medicine a name</string>
+    <string name="md_saved">Medicine saved</string>
+    <string name="md_none">No medicines yet.</string>
+
+    <!-- Look and widgets -->
+    <string name="lk_theme">Theme</string>
+    <string name="lk_follow">Follow phone</string>
+    <string name="lk_light">Light</string>
+    <string name="lk_dark">Dark</string>
+    <string name="lk_widget_bg">Widget background</string>
+    <string name="lk_solid">Solid</string>
+    <string name="lk_clear">Clear</string>
+    <string name="lk_widgets_note">Add widgets from your home screen: touch and hold an empty space, then Widgets › Dayflow. Touch and hold a widget to change its setup.</string>
+
+    <!-- Backup and data -->
+    <string name="bk_export">Export to a file</string>
+    <string name="bk_export_sub">Everything, in one file you keep. Last export: %s</string>
+    <string name="bk_never">never</string>
+    <string name="bk_import">Import from a file</string>
+    <string name="bk_import_sub">Replaces what\'s on this phone</string>
+    <string name="bk_check">Check my data</string>
+    <string name="bk_check_sub">Counts everything and fixes broken links</string>
+    <string name="bk_android">Android phone backup</string>
+    <string name="bk_android_sub">Android keeps an encrypted copy in your own Google account and restores it on a new phone. Dayflow itself never uploads anything.</string>
+    <string name="bk_erase">Erase everything</string>
+    <string name="bk_erase_q">Erase everything?</string>
+    <string name="bk_erase_body">All routines, habits, tasks, medicines and history on this phone will be deleted. Export a backup first if you might want it back.</string>
+    <string name="bk_erased">Everything erased</string>
+    <string name="bk_exported">Exported</string>
+    <string name="bk_export_failed">Couldn\'t export: %s</string>
+    <string name="bk_import_q">Replace everything on this phone?</string>
+    <string name="bk_import_body">The file is from %1$s and holds %2$s. What\'s on this phone now will be replaced.</string>
+    <string name="bk_replace">Replace</string>
+    <string name="bk_imported">Backup restored</string>
+    <string name="bk_import_bad">This isn\'t a Dayflow backup file, or it\'s damaged. Nothing was changed.</string>
+    <string name="bk_import_newer">This backup is from a newer Dayflow. Update the app, then try again. Nothing was changed.</string>
+    <string name="bk_check_title">Your data</string>
+    <string name="bk_check_fixed">Fixed %d broken links.</string>
+    <string name="bk_check_ok">Everything is linked up.</string>
+    <string name="bk_counts">%1$d routines and places, %2$d habits, %3$d tasks, %4$d medicines, %5$d days with history</string>
+
+    <!-- About -->
+    <string name="ab_version">Version %s, private and offline</string>
+    <string name="ab_privacy">Privacy policy</string>
+    <string name="ab_licences">Open-source licences</string>
+    <string name="ab_rate">Rate Dayflow</string>
+    <string name="ab_privacy_text">Everything you enter stays on your phone. Dayflow has no account, no ads and no analytics, and doesn\'t collect, sell or share your information with anyone.\n\nIt keeps, only on this phone: your name and wake-up and sleep times; routines and when you finish them; habits; tasks; water; medicines and when you take them; sleep and work hours worked out from your routines; kinds of day; and your settings. It doesn\'t use the internet to send or receive your data.\n\nPermissions: notifications (reminders; the app works without them), alarms and reminders (only for exact medicine alarms, if you turn them on), and run at start-up (to set reminders again after a restart). It doesn\'t ask for location, contacts, camera, microphone, photos or files.\n\nBackups: if Android\'s phone backup is on, Android may keep an encrypted copy in your own Google account; you can turn this off in Backup and data. Export to a file saves your data to a file you choose; keep it safe.\n\nDayflow is not a medical device and doesn\'t diagnose, treat, cure or prevent any condition.</string>
+    <string name="ab_licences_intro">Dayflow is built with open-source software. Thank you to everyone who made it.</string>
+
+    <!-- Day types -->
+    <string name="dt_use">Use day types</string>
+    <string name="dt_use_sub">Optional. Different plans for different kinds of day, like no \"Before office\" on a holiday. Off: every day follows its weekdays only.</string>
+    <string name="dt_kept">Your kinds of day (%s) are kept. Turn day types on again to use them.</string>
+    <string name="dt_start_from">Start from a list that fits you</string>
+    <string name="dt_start_note">A starting point. You can rename, add or remove kinds of day after.</string>
+    <string name="dt_yours">Your kinds of day</string>
+    <string name="dt_n_of_max">%1$d of %2$d</string>
+    <string name="dt_kind_sub">%1$d of %2$d routines and habits on</string>
+    <string name="dt_usual_on">, usual on %s</string>
+    <string name="dt_new_paused">, new ones start paused</string>
+    <string name="dt_add">Add a kind of day</string>
+    <string name="dt_max">Up to %d, so choosing one stays quick. Delete one to add another.</string>
+    <string name="dt_usual_week">Your usual week</string>
+    <string name="dt_usual_note">To change a single day, tap the chip at the top of Today, or a day in Plan.</string>
+    <string name="dt_grid">What\'s on each kind of day</string>
+    <string name="dt_grid_routines">Routines</string>
+    <string name="dt_grid_habits">Habits</string>
+    <string name="dt_grid_cell">%1$s on %2$s days</string>
+    <string name="dt_grid_note">💧 Water, 💊 medicine and tasks are on every kind of day. Paused routines and habits don\'t count in your score and don\'t break a streak.</string>
+    <string name="dt_restart">Start again from a suggested list</string>
+    <string name="dt_restart_sub">This replaces your kinds of day and your usual week. Routines and habits stay.</string>
+    <string name="dt_new">New kind of day</string>
+    <string name="dt_edit">Edit kind of day</string>
+    <string name="dt_name">Name</string>
+    <string name="dt_name_hint">e.g. Night shift, Exam, Gym day</string>
+    <string name="dt_icon">Icon</string>
+    <string name="dt_copy">Start with what\'s on</string>
+    <string name="dt_copy_same">Same as %s</string>
+    <string name="dt_copy_all">Everything on</string>
+    <string name="dt_copy_none">Nothing on</string>
+    <string name="dt_rest">New routines and habits start paused</string>
+    <string name="dt_rest_sub">For rest days like Sick. You can still turn any of them on.</string>
+    <string name="dt_add_btn">Add</string>
+    <string name="dt_keep_min">Keep at least %d kinds of day. To stop using them, turn day types off.</string>
+    <string name="dt_delete_q">Delete \"%s\"?</string>
+    <string name="dt_delete_moves">Your usual %1$s become %2$s days.</string>
+    <string name="dt_delete_rest">Days you set to it go back to your usual week. Routines and habits stay.</string>
+</resources>

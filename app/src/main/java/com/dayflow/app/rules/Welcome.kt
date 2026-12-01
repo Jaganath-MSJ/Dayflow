@@ -15,7 +15,19 @@ data class HabitTemplate(val id: String, val icon: String, val name: String, val
 
 /** A suggested list of kinds of day. [usual] is Sunday first. */
 data class KindPreset(val key: String, val name: String, val kinds: List<SuggestedKind>, val usual: List<String>)
-data class SuggestedKind(val id: String, val icon: String, val name: String, val newPaused: Boolean = false)
+/**
+ * A suggested kind of day. [pauses]: routine mkeys and habit template ids paused on it; [keepOnly]: when set, only
+ * these stay on (Sick keeps just I woke up and Going to sleep). Items not in the templates stay on.
+ */
+data class SuggestedKind(val id: String, val icon: String, val name: String, val newPaused: Boolean = false,
+                         val pauses: Set<String> = emptySet(), val keepOnly: Set<String>? = null) {
+    fun isOn(itemKey: String?): Boolean = when {
+        keepOnly != null -> itemKey != null && itemKey in keepOnly
+        else -> itemKey == null || itemKey !in pauses
+    }
+}
+private val WORK = setOf("office", "home")
+private val SICK = SuggestedKind("sick", "🤒", "Sick", newPaused = true, keepOnly = setOf("wake", "sleep"))
 
 /** A welcome answer ("What fills your days?"). */
 data class Answer(val key: String, val icon: String, val name: String, val wake: Int, val sleep: Int,
@@ -57,19 +69,22 @@ val HABIT_TEMPLATES: Map<String, HabitTemplate> = listOf(
 ).associateBy { it.id }
 
 val KIND_PRESETS: Map<String, KindPreset> = listOf(
-    KindPreset("office", "Office worker", listOf(SuggestedKind("office", "🏢", "Office"), SuggestedKind("home", "🏡", "Home"),
-        SuggestedKind("holiday", "🌴", "Holiday"), SuggestedKind("sick", "🤒", "Sick", newPaused = true), SuggestedKind("travel", "🧳", "Travel")),
+    KindPreset("office", "Office worker", listOf(SuggestedKind("office", "🏢", "Office"), SuggestedKind("home", "🏡", "Home", pauses = WORK),
+        SuggestedKind("holiday", "🌴", "Holiday", pauses = WORK), SICK, SuggestedKind("travel", "🧳", "Travel", pauses = WORK + "walk")),
         listOf("home", "office", "office", "office", "office", "office", "home")),
-    KindPreset("student", "Student", listOf(SuggestedKind("college", "🎓", "College"), SuggestedKind("exam", "📝", "Exam"),
-        SuggestedKind("holiday", "🌴", "Holiday"), SuggestedKind("sick", "🤒", "Sick", newPaused = true)),
+    KindPreset("student", "Student", listOf(SuggestedKind("college", "🎓", "College"), SuggestedKind("exam", "📝", "Exam", pauses = setOf("walk")),
+        SuggestedKind("holiday", "🌴", "Holiday", pauses = WORK + setOf("college", "back")), SICK),
         listOf("holiday", "college", "college", "college", "college", "college", "holiday")),
-    KindPreset("homemaker", "Homemaker", listOf(SuggestedKind("home", "🏡", "Home"), SuggestedKind("guests", "🎉", "Guests or festival"),
-        SuggestedKind("sick", "🤒", "Sick", newPaused = true), SuggestedKind("travel", "🧳", "Travel")),
+    KindPreset("homemaker", "Homemaker", listOf(SuggestedKind("home", "🏡", "Home", pauses = WORK), SuggestedKind("guests", "🎉", "Guests or festival", pauses = WORK + "read"),
+        SICK, SuggestedKind("travel", "🧳", "Travel", pauses = WORK + setOf("walk", "kids"))),
         List(7) { "home" }),
-    KindPreset("retired", "Retired", listOf(SuggestedKind("home", "🏡", "Home"), SuggestedKind("doctor", "🩺", "Doctor visit"),
-        SuggestedKind("sick", "🤒", "Sick", newPaused = true), SuggestedKind("travel", "🧳", "Travel")),
+    KindPreset("retired", "Retired", listOf(SuggestedKind("home", "🏡", "Home", pauses = WORK), SuggestedKind("doctor", "🩺", "Doctor visit", pauses = WORK + "walk"),
+        SICK, SuggestedKind("travel", "🧳", "Travel", pauses = WORK + "walk")),
         List(7) { "home" }),
 ).associateBy { it.key }
+
+/** The 16 icons a kind of day can have. */
+val KIND_EMOJIS = listOf("🏢", "🏡", "💻", "🎓", "📝", "🌴", "🤒", "🧳", "🎉", "🩺", "🛕", "🏋️", "👶", "🌙", "☕", "🚗")
 
 val ANSWERS: Map<String, Answer> = listOf(
     Answer("work", "💼", "Work", 390, 1380, listOf("office", "home"), listOf("walk", "read"), "office"),

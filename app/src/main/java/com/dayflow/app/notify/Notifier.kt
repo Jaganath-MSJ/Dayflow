@@ -26,7 +26,7 @@ object A {
 }
 
 /** What a tap on a notification opens in the app (MainActivity reads the "open" extra). */
-object Open { const val TODAY = "today"; const val WRAP = "wrap"; const val RUNNER = "runner"; const val KIND = "kind"; const val TASK = "task" }
+object Open { const val TODAY = "today"; const val WRAP = "wrap"; const val RUNNER = "runner"; const val KIND = "kind"; const val TASK = "task"; const val NEXT = "next"; const val NEW_TASK = "new_task" }
 
 object Notifier {
     fun nid(key: String) = com.dayflow.app.notify.nid(key)

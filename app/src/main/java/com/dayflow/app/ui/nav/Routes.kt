@@ -24,8 +24,6 @@ sealed interface Route {
     }
     data object Settings : Route
     data class SettingsPage(val page: SettingsSection) : Route
-    /** The 1.0 settings screen, reachable until the new settings pages replace it (phase 5). */
-    data object LegacySettings : Route
     /** The full-screen routine runner. */
     data object Runner : Route
     /** Debug builds: every design-system component, in light and dark. */
@@ -38,6 +36,12 @@ sealed interface Route {
     data class TaskEdit(val id: String?, val date: String? = null) : Route
     /** The evening wrap-up. */
     data object WrapUp : Route
+    /** New (id null) or edit medicine. */
+    data class MedEdit(val id: String?) : Route
+    /** The welcome screens (first run, or Settings › Show the welcome screens again). */
+    data object Welcome : Route
+    data object Privacy : Route
+    data object Licences : Route
 }
 
 /** A bottom sheet open over the current page (one at a time). */
@@ -51,6 +55,10 @@ sealed interface UiSheet {
     data class TaskView(val id: String, val canEdit: Boolean) : UiSheet
     /** Fix yesterday (Progress). */
     data object FixYesterday : UiSheet
+    /** Add ([id] null) or edit a kind of day. */
+    data class KindEdit(val id: String?) : UiSheet
+    /** Start again from a suggested list of kinds of day. */
+    data object KindPresets : UiSheet
 }
 
 /** Settings pages, in the order of RELEASE_1.1.0 §14. */

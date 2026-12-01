@@ -1,0 +1,22 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- RELEASE_1.1.0 §12: three fixed shortcuts on the app icon (touch and hold) -->
+    <shortcut android:shortcutId="water" android:enabled="true" android:icon="@drawable/sc_water"
+        android:shortcutShortLabel="@string/sc_water" android:shortcutLongLabel="@string/sc_water_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.dayflow.app" android:targetClass="com.dayflow.app.widget.WaterShortcutActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="next" android:enabled="true" android:icon="@drawable/sc_next"
+        android:shortcutShortLabel="@string/sc_next" android:shortcutLongLabel="@string/sc_next_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.dayflow.app" android:targetClass="com.dayflow.app.MainActivity">
+            <extra android:name="open" android:value="next" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="task" android:enabled="true" android:icon="@drawable/sc_task"
+        android:shortcutShortLabel="@string/sc_task" android:shortcutLongLabel="@string/sc_task_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.dayflow.app" android:targetClass="com.dayflow.app.MainActivity">
+            <extra android:name="open" android:value="new_task" />
+        </intent>
+    </shortcut>
+</shortcuts>

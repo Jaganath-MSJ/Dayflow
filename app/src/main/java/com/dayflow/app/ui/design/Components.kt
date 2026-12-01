@@ -269,7 +269,7 @@ fun DfTimeField(label: String, value: String?, onChange: (String) -> Unit, modif
         .border(1.dp, c.line, RoundedCornerShape(Radius.field))
         .clickable(role = Role.Button, onClickLabel = stringResource(R.string.ds_change_time)) { open = true }
         .padding(horizontal = 14.dp, vertical = Space.s)) {
-        Text(label, style = Df.type.caption, color = c.mut)
+        if (label.isNotEmpty()) Text(label, style = Df.type.caption, color = c.mut)
         Text(shown.ifEmpty { stringResource(R.string.ds_set_time) }, style = Df.type.bodyStrong.copy(fontSize = Df.type.title.fontSize),
             color = if (shown.isEmpty()) c.mut else c.ink)
     }

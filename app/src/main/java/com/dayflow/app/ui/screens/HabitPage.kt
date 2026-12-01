@@ -49,7 +49,7 @@ fun HabitPage(vm: Vm, id: String) {
     val long = stringArrayResource(R.array.dow_long).toList()
     Column(Modifier.fillMaxSize()) {
         DfTopBar(if (water) stringResource(R.string.water) else h.name, onBack = { vm.nav.back() }) {
-            if (water) DfIconButton(Icons.Filled.Settings, stringResource(R.string.settings_water), { vm.nav.open(Route.LegacySettings) })
+            if (water) DfIconButton(Icons.Filled.Settings, stringResource(R.string.settings_water), { vm.nav.open(Route.SettingsPage(com.dayflow.app.ui.nav.SettingsSection.Water)) })
             else DfIconButton(Icons.Filled.Edit, stringResource(R.string.edit), { vm.uiSheet = UiSheet.Habit(h.id) })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter).padding(bottom = Space.xxl)) {

@@ -1,0 +1,132 @@
+package com.dayflow.app.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.Room
+import com.dayflow.app.BuildConfig
+import com.dayflow.app.nowMs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * Backup and data (RELEASE_1.1.0 §14). A backup is one zip file: `manifest.json` (format, version, database version,
+ * app version, date), `dayflow.db` (a copy of the database) and `settings.json`. Import checks the file and upgrades
+ * an older database copy before anything on the phone is replaced; then it replaces everything in one transaction.
+ */
+object BackupRepo {
+    const val FORMAT = "dayflow-backup"
+    const val VERSION = 1
+    private const val DB_VERSION = 6
+
+    /** What a backup file holds, shown before it replaces anything. */
+    data class Info(val exportedAt: Long, val appVersion: String, val routines: Int, val habits: Int, val tasks: Int, val meds: Int, val days: Int)
+
+    sealed interface Check { data class Ok(val info: Info) : Check; data object Bad : Check; data object Newer : Check }
+
+    private fun importDir(ctx: Context) = File(ctx.cacheDir, "import").apply { mkdirs() }
+
+    /** Writes everything to [uri] (a file the person chose). */
+    suspend fun export(ctx: Context, uri: Uri) = withContext(Dispatchers.IO) {
+        // a consistent, compacted snapshot (keeps user_version, so import knows the schema); works for any database, even in memory
+        val file = File(importDir(ctx), "export-snapshot.db").apply { delete() }
+        Repo.db.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf<Any>(file.path))
+        val manifest = JSONObject().put("format", FORMAT).put("version", VERSION).put("db", DB_VERSION)
+            .put("app", BuildConfig.VERSION_NAME).put("exportedAt", nowMs())
+        ctx.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+            ZipOutputStream(out).use { z ->
+                z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.toString(2).toByteArray()); z.closeEntry()
+                z.putNextEntry(ZipEntry("dayflow.db")); file.inputStream().use { it.copyTo(z) }; z.closeEntry()
+                z.putNextEntry(ZipEntry("settings.json")); z.write(SettingsRepo.store.toJson().toString(2).toByteArray()); z.closeEntry()
+            }
+        }
+        file.delete()
+        SettingsRepo.store.lastExport(nowMs())
+    }
+
+    /**
+     * Reads and checks a backup file without changing anything: right format, a database this app can open (an older
+     * one is upgraded in the copy). On success the checked copy waits in the cache for [import].
+     */
+    suspend fun inspect(ctx: Context, uri: Uri): Check = withContext(Dispatchers.IO) {
+        val dir = importDir(ctx); dir.listFiles()?.forEach { it.delete() }
+        var manifest: JSONObject? = null
+        try {
+            ctx.contentResolver.openInputStream(uri)!!.use { inp -> ZipInputStream(inp).use { z ->
+                generateSequence { z.nextEntry }.forEach { e ->
+                    when (e.name) {
+                        "manifest.json" -> manifest = JSONObject(z.readBytes().decodeToString())
+                        "dayflow.db" -> File(dir, "backup.db").outputStream().use { z.copyTo(it) }
+                        "settings.json" -> File(dir, "settings.json").writeBytes(z.readBytes())
+                    }
+                }
+            } }
+        } catch (_: Exception) { return@withContext Check.Bad }
+        val m = manifest ?: return@withContext Check.Bad
+        if (m.optString("format") != FORMAT || !File(dir, "backup.db").exists()) return@withContext Check.Bad
+        if (m.optInt("version") > VERSION || m.optInt("db") > DB_VERSION) return@withContext Check.Newer
+        // open the copy with the app's own migrations: an older backup is upgraded here, a damaged one fails here
+        val path = File(dir, "backup.db").path
+        try {
+            val room = Room.databaseBuilder(ctx, Db::class.java, path).addMigrations(*ALL_MIGRATIONS).build()
+            try {
+                val d = room.dao()
+                val info = Info(m.optLong("exportedAt"), m.optString("app"), d.momentsOnce().size, d.habitsOnce().count { it.id != WATER_ID },
+                    d.tasksOnce().size, d.medsOnce().size, (d.logsOnce().map { it.date } + d.runsOnce().map { it.date }).toSet().size)
+                Check.Ok(info)
+            } finally { room.close() }
+        } catch (_: Exception) { Check.Bad }
+    }
+
+    /** Replaces everything on the phone with the backup [inspect] checked. */
+    suspend fun import(ctx: Context): Boolean = withContext(Dispatchers.IO) {
+        val dir = importDir(ctx); val file = File(dir, "backup.db"); if (!file.exists()) return@withContext false
+        val db = Repo.db.openHelper.writableDatabase
+        db.execSQL("ATTACH DATABASE ? AS b", arrayOf(file.path))
+        try {
+            val tables = mutableListOf<String>()
+            db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('android_metadata', 'room_master_table')").use {
+                while (it.moveToNext()) tables += it.getString(0) }
+            fun cols(schema: String, t: String) = db.query("PRAGMA $schema.table_info(`$t`)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+            db.beginTransaction()
+            try {
+                tables.forEach { t ->
+                    db.execSQL("DELETE FROM main.`$t`")
+                    val shared = cols("main", t).intersect(cols("b", t).toSet())
+                    if (shared.isNotEmpty()) { val c = shared.joinToString(",") { "`$it`" }
+                        db.execSQL("INSERT INTO main.`$t` ($c) SELECT $c FROM b.`$t`") }
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+        } finally { db.execSQL("DETACH DATABASE b") }
+        File(dir, "settings.json").takeIf { it.exists() }?.let { SettingsRepo.store.fromJson(JSONObject(it.readText())) }
+        SettingsRepo.store.welcome(true, SettingsRepo.current().welcomeAnswers)   // a restored phone doesn't need the welcome again
+        dir.listFiles()?.forEach { it.delete() }
+        Repo.touch(); true
+    }
+
+    /** Check my data: counts everything and removes rows that point at something deleted. Returns how many were fixed. */
+    suspend fun check(): Int {
+        val dao = Repo.dao; var fixed = 0
+        val moments = dao.momentsOnce().map { it.id }.toSet(); val habits = dao.habitsOnce().map { it.id }.toSet()
+        val tasks = dao.tasksOnce().map { it.id }.toSet(); val meds = dao.medsOnce().map { it.id }.toSet()
+        val runs = dao.runsOnce().map { it.id }.toSet(); val kinds = dao.kindsOnce().map { it.id }.toSet()
+        dao.mitemsOnce().filter { it.momentId !in moments }.forEach { dao.delMItem(it.id); fixed++ }
+        dao.itemsOnce().filter { it.taskId !in tasks }.forEach { dao.delItem(it.id); fixed++ }
+        dao.logsOnce().filter { it.habitId !in habits }.forEach { dao.delLog(it.date, it.habitId); fixed++ }
+        dao.medTimesOnce().filter { it.medId !in meds }.forEach { dao.delTimesOf(it.medId); fixed++ }
+        dao.missedOnce().filter { it.runId !in runs }.map { it.runId }.distinct().forEach { fixed++ ; Repo.db.openHelper.writableDatabase.execSQL("DELETE FROM run_missed WHERE runId = ?", arrayOf(it)) }
+        dao.kindChangesOnce().filter { it.kindId !in kinds }.forEach { dao.delKindChange(it.date); fixed++ }
+        dao.skipsOnce().filter { it.momentId !in moments }.forEach { dao.delSkip(it.momentId, it.date); fixed++ }
+        dao.activeOnce()?.let { if (it.momentId !in moments) { dao.clearActive(); fixed++ } }
+        Repo.touch(); return fixed
+    }
+
+    /** Android phone backup switch, read by [com.dayflow.app.DayflowBackupAgent] (which runs without the app's DataStore). */
+    fun androidBackupOn(ctx: Context) = ctx.getSharedPreferences("backup", Context.MODE_PRIVATE).getBoolean("android_backup", true)
+    fun setAndroidBackup(ctx: Context, on: Boolean) = ctx.getSharedPreferences("backup", Context.MODE_PRIVATE).edit().putBoolean("android_backup", on).apply()
+}

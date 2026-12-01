@@ -48,11 +48,17 @@ object Repo {
         if (initialized) return
         initLock.withLock {
             if (initialized) return
+            var fresh = false
             if (!SettingsRepo.store.sampleRemoved()) {
-                if (dao.count() == 0) seedEssentials() else removeSampleData()   // fresh install vs. early test install that still has demo data
+                if (dao.count() == 0) { seedEssentials(); fresh = true } else removeSampleData()   // fresh install vs. early test install that still has demo data
                 SettingsRepo.store.markSampleRemoved()
             }
-            if (!SettingsRepo.store.v6Upgraded()) { upgradeV6(); SettingsRepo.store.markV6Upgraded() }
+            if (!SettingsRepo.store.v6Upgraded()) {
+                upgradeV6()
+                // someone upgrading from 1.0.x already has a plan: no welcome screens for them
+                if (!fresh) SettingsRepo.store.welcome(true, emptyList())
+                SettingsRepo.store.markV6Upgraded()
+            }
             DayRepo.rollDay(); initialized = true
         }
     }
@@ -80,7 +86,9 @@ object Repo {
     }
     suspend fun resetAll() {
         withContext(Dispatchers.IO) { db.clearAllTables() }  // blocking call; Room forbids it on the main thread
-        SettingsRepo.store.clear(); seedEssentials(); SettingsRepo.store.markSampleRemoved(); touch()
+        SettingsRepo.store.clear(); seedEssentials(); SettingsRepo.store.markSampleRemoved(); SettingsRepo.store.markV6Upgraded()
+        SettingsRepo.store.welcome(true, emptyList())   // Erase everything turns the welcome back on itself
+        touch()
     }
 
     /**

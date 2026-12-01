@@ -136,8 +136,8 @@ fun ChecklistRing(done: Int, total: Int, label: String, onClick: () -> Unit) {
 fun HabitRow(vm: Vm, h: Habit, date: LocalDate, divider: Boolean = true) {
     val v = vm.habitValue(h.id, date); val done = vm.habitDone(h, date)
     val streak = vm.streakOf(h)
-    val sub = (if (h.type == HabitType.Count) stringResource(R.string.habit_count_of, v, h.goal, h.unit) else "") +
-        stringResource(R.string.habit_streak, streak)
+    val sub = if (h.type == HabitType.Count) stringResource(R.string.habit_count_streak, v, h.goal, h.unit, streak)
+        else stringResource(R.string.habit_streak, streak)
     val open = { vm.nav.open(Route.HabitPage(h.id)) }
     if (h.type == HabitType.Tick) {
         DfListRow(h.name, subtitle = sub, divider = divider,
@@ -221,6 +221,8 @@ fun UiSheets(vm: Vm) {
         is UiSheet.Habit -> HabitSheet(vm, s.id, close)
         is UiSheet.TaskView -> TaskViewSheet(vm, s.id, s.canEdit, close)
         UiSheet.FixYesterday -> FixYesterdaySheet(vm, close)
+        is UiSheet.KindEdit -> KindEditSheet(vm, s.id, close)
+        UiSheet.KindPresets -> KindPresetsSheet(vm, close)
     }
 }
 
@@ -274,7 +276,7 @@ private fun KindSheet(vm: Vm, date: LocalDate, close: () -> Unit) {
             Text(stringResource(R.string.kind_how_long), style = Df.type.label, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s, bottom = Space.s))
             DfSegmented(listOf(1 to stringResource(R.string.kind_len_1), 2 to stringResource(R.string.kind_len_2),
                 3 to stringResource(R.string.kind_len_3), 7 to stringResource(R.string.kind_len_7)), len, { len = it })
-            Text((if (len > 1) stringResource(R.string.kind_until, fmtShortDate(date.plusDays(len - 1L))) else "") + stringResource(R.string.kind_after),
+            Text((if (len > 1) stringResource(R.string.kind_until, fmtShortDate(date.plusDays(len - 1L))) + " " else "") + stringResource(R.string.kind_after),
                 style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.xs))
         }
         Spacer(Modifier.height(Space.l))

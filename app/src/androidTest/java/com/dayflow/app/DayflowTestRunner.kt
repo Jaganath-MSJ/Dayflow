@@ -11,6 +11,8 @@ import com.dayflow.app.data.Repo
 class DayflowTestRunner : AndroidJUnitRunner() {
     override fun callApplicationOnCreate(app: Application) {
         Repo.setupForTests(app)
+        // UI tests start on Today, not the welcome screens
+        kotlinx.coroutines.runBlocking { com.dayflow.app.data.SettingsRepo.store.welcome(true, emptyList()) }
         super.callApplicationOnCreate(app)
     }
 }

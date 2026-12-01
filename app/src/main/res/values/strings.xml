@@ -2,10 +2,12 @@
     <string name="app_name">Dayflow</string>
 
     <!-- Widgets -->
-    <string name="w_desc_water">Track glasses of water and add one with a tap</string>
-    <string name="w_desc_moments">Start a daily routine in one tap</string>
-    <string name="w_desc_habits">Tick off today\'s habits</string>
-    <string name="w_desc_today">Today\'s progress, next reminder and open tasks</string>
+    <string name="w_label_water">Dayflow water</string>
+    <string name="w_label_routines">Dayflow routines</string>
+    <string name="w_label_today">Dayflow today</string>
+    <string name="w_desc_water">How much you\'ve drunk, and + to add more</string>
+    <string name="w_desc_moments">Up to 4 routines, started in one tap</string>
+    <string name="w_desc_today">Your score, what\'s next, tasks, habits and water</string>
 
     <!-- Tabs -->
     <string name="tab_today">Today</string>
@@ -34,16 +36,9 @@
     <string name="settings_backup_sub">Export, import, check and erase</string>
     <string name="settings_about">About Dayflow</string>
     <string name="settings_about_sub">Version, privacy and licences</string>
-    <string name="settings_current">Current settings</string>
-    <string name="settings_current_sub">Everything from version 1.0, until the new pages are built</string>
     <string name="settings_design">Design system</string>
-    <string name="settings_design_sub">Debug builds only: every shared component</string>
-    <string name="settings_coming_title">Being rebuilt</string>
-    <string name="settings_coming_body">This page is part of the 1.1.0 redesign. Until it is ready, its settings are in Current settings.</string>
-    <string name="settings_open_current">Open current settings</string>
 
     <!-- Routine runner -->
-    <string name="runner_title">Routine</string>
 
     <!-- Design system: shared component text -->
     <string name="ds_back">Back</string>

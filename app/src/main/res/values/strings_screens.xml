@@ -40,14 +40,13 @@
     <string name="med_snooze">Snooze</string>
     <string name="med_taken">Taken</string>
     <string name="med_taken_toast">%s taken</string>
-    <string name="med_snoozed_toast">Snoozed %d min</string>
     <string name="habits">Habits</string>
     <string name="add_habit">Add habit</string>
     <string name="habits_none">No habits today. Add one to start a streak.</string>
     <string name="habits_none_paused">No habits today.</string>
     <string name="habits_paused_today">Paused today: %s. Streaks are kept.</string>
     <string name="habit_streak">%d-day streak</string>
-    <string name="habit_count_of">%1$d of %2$d %3$s, </string>
+    <string name="habit_count_streak">%1$d of %2$d %3$s, %4$d-day streak</string>
     <string name="habit_done">Done</string>
     <string name="habit_one_less">One less</string>
     <string name="habit_one_more">One more</string>
@@ -78,7 +77,6 @@
     <string name="kind_paused_list">Paused: %s. Streaks are kept.</string>
     <string name="kind_all_on">Everything is on today.</string>
     <string name="kind_back_to">Back to %s</string>
-    <string name="kind_chip_desc">Kind of day: %s. Change it</string>
     <string name="kind_sheet_title_today">What kind of day is today?</string>
     <string name="kind_sheet_title_tomorrow">What kind of day is tomorrow?</string>
     <string name="kind_sheet_title_day">What kind of day is %s?</string>
@@ -91,7 +89,7 @@
     <string name="kind_len_2">2 days</string>
     <string name="kind_len_3">3 days</string>
     <string name="kind_len_7">A week</string>
-    <string name="kind_until">Until %s. </string>
+    <string name="kind_until">Until %s.</string>
     <string name="kind_after">After that, your usual week.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
@@ -130,7 +128,6 @@
     <string name="habit_saved">Habit saved</string>
     <string name="clear_time">Clear time</string>
     <string name="icon_choose">Choose an icon</string>
-    <string name="icon_desc">Icon %s</string>
 
     <!-- Task view -->
     <string name="task_today">Today</string>

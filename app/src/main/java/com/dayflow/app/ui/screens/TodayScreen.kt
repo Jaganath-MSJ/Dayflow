@@ -275,7 +275,7 @@ private fun SleepingLine(vm: Vm) {
 private fun MedicineDue(vm: Vm) {
     if (vm.meds.value.none { it.enabled }) return
     val due = vm.medsDueSoon()
-    SecHead(stringResource(R.string.medicine), stringResource(R.string.manage), { vm.nav.open(Route.LegacySettings) })
+    SecHead(stringResource(R.string.medicine), stringResource(R.string.manage), { vm.nav.open(Route.SettingsPage(com.dayflow.app.ui.nav.SettingsSection.Medicine)) })
     val takenMsg = stringResource(R.string.med_taken_toast, "%s")
     ListCard {
         if (due.isEmpty()) Text(stringResource(R.string.med_none_due), style = Df.type.body, color = Df.colors.mut, modifier = Modifier.padding(vertical = Space.m))

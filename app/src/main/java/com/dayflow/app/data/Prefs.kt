@@ -85,6 +85,8 @@ data class Prefs(
     val quietSleep: Boolean = true,
     /** today's last glass: "yyyy-MM-dd|minutes since midnight" (water reminders count from it, ISS-39) */
     val lastGlass: String? = null,
+    /** when everything was last exported to a file (ms), or 0 */
+    val lastExport: Long = 0L,
 ) {
     /** Minutes since midnight of the last glass on [day], or null. */
     fun lastGlassOn(day: String): Int? = lastGlass?.split('|')?.takeIf { it.size == 2 && it[0] == day }?.get(1)?.toIntOrNull()
@@ -121,6 +123,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         val wrapped = stringPreferencesKey("wrapped_on")
         val quietSleep = booleanPreferencesKey("quiet_sleep")
         val lastGlass = stringPreferencesKey("last_glass")
+        val lastExport = longPreferencesKey("last_export")
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
@@ -137,7 +140,8 @@ class PrefsStore(private val store: DataStore<Preferences>) {
             wrapUpOn = p[K.eOn] ?: true, wrapUpAt = p[K.eAt],
             beforeBedOn = p[K.bOn] ?: true, beforeBedMin = p[K.bMin] ?: 30,
             liveLock = p[K.lLock] ?: true, liveLate = p[K.lLate] ?: true, exactMedAlarms = p[K.exact] ?: false,
-            wrappedOn = p[K.wrapped], quietSleep = p[K.quietSleep] ?: true, lastGlass = p[K.lastGlass])
+            wrappedOn = p[K.wrapped], quietSleep = p[K.quietSleep] ?: true, lastGlass = p[K.lastGlass],
+            lastExport = p[K.lastExport] ?: 0L)
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
@@ -149,6 +153,28 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun lastRollDay(d: String) = set { it[K.roll] = d }
     suspend fun wrappedOn(d: String) = set { it[K.wrapped] = d }
     suspend fun quietSleep(v: Boolean) = set { it[K.quietSleep] = v }
+    suspend fun lastExport(ms: Long) = set { it[K.lastExport] = ms }
+
+    /** Every setting as JSON with its type, for a backup file. */
+    suspend fun toJson(): org.json.JSONObject {
+        val o = org.json.JSONObject()
+        store.data.first().asMap().forEach { (k, v) ->
+            val t = when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is String -> "s"; is Float -> "f"; is Double -> "d"; else -> return@forEach }
+            o.put(k.name, org.json.JSONObject().put("t", t).put("v", v))
+        }
+        return o
+    }
+    /** Replaces every setting with the ones in [o] (from [toJson]). */
+    suspend fun fromJson(o: org.json.JSONObject) = set { p ->
+        p.clear()
+        o.keys().forEach { k -> val e = o.getJSONObject(k)
+            when (e.getString("t")) {
+                "b" -> p[booleanPreferencesKey(k)] = e.getBoolean("v"); "i" -> p[intPreferencesKey(k)] = e.getInt("v")
+                "l" -> p[longPreferencesKey(k)] = e.getLong("v"); "s" -> p[stringPreferencesKey(k)] = e.getString("v")
+                "f" -> p[floatPreferencesKey(k)] = e.getDouble("v").toFloat(); "d" -> p[doublePreferencesKey(k)] = e.getDouble("v")
+            }
+        }
+    }
     suspend fun lastGlass(day: String, minute: Int) = set { it[K.lastGlass] = "$day|$minute" }
     suspend fun name(v: String) = set { it[K.name] = v }
     suspend fun waterGoal(v: Int) = set { it[K.wg] = v }

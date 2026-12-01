@@ -18,6 +18,9 @@ import com.dayflow.app.ui.nav.Route
 import com.dayflow.app.ui.nav.UiSheet
 import com.dayflow.app.notify.runNow
 import com.dayflow.app.notify.schedule
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.dayflow.app.data.Repo
 import com.dayflow.app.ui.Vm
 import com.dayflow.app.ui.design.DfTheme
 import com.dayflow.app.ui.nav.AppShell
@@ -49,6 +52,13 @@ class MainActivity : ComponentActivity() {
             Open.KIND -> { vm.nav.selectTab(Route.Tab.Today); vm.uiSheet = UiSheet.Kind(arg.ifEmpty { com.dayflow.app.data.routineDay() }) }
             Open.TASK -> vm.uiSheet = UiSheet.TaskView(arg, canEdit = false)
             Open.TODAY -> vm.nav.selectTab(Route.Tab.Today)
+            Open.NEW_TASK -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.open(Route.TaskEdit(null)) }
+            // the shortcut can arrive before Vm has loaded, so read the database directly
+            Open.NEXT -> lifecycleScope.launch {
+                Repo.init(applicationContext)
+                val next = com.dayflow.app.widget.nextRoutine()
+                if (next != null) vm.startMoment(next.id) else vm.nav.selectTab(Route.Tab.Today)
+            }
         }
     }
 }

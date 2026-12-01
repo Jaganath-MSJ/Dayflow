@@ -30,6 +30,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.dayflow.app.col
 import com.dayflow.app.ui.*
 import com.dayflow.app.ui.design.*
+import com.dayflow.app.ui.screens.*
 
 /**
  * The 1.1.0 frame around every screen: the four tabs, Settings (from the gear on Today), the full-screen routine
@@ -55,8 +56,7 @@ fun AppShell(vm: Vm) {
             }
             if (showBar) TabBar(nav.tab) { nav.selectTab(it) }
         }
-        DayflowTheme(vm.prefs.value.accent) { Sheets(vm) }   // 1.0 sheets: their own window, no background box
-        com.dayflow.app.ui.screens.UiSheets(vm)
+        UiSheets(vm)
         DfToastHost(vm.toasts, Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .padding(bottom = when { showBar -> Size.tabBar; nav.top == Route.Runner || nav.top == Route.WrapUp -> 84.dp; else -> 0.dp }))
@@ -69,34 +69,36 @@ private fun Page(vm: Vm, route: Route) {
         is Route.Tab -> TabPage(vm, route)
         Route.Settings -> SettingsScreen(vm)
         is Route.SettingsPage -> when (route.page) {
-            SettingsSection.Reminders -> com.dayflow.app.ui.screens.RemindersSettings(vm)
-            else -> SettingsPageScreen(vm, route.page)
+            SettingsSection.Profile -> ProfileSettings(vm)
+            SettingsSection.Reminders -> RemindersSettings(vm)
+            SettingsSection.DayTypes -> DayTypesSettings(vm)
+            SettingsSection.MorningEvening -> MorningEveningSettings(vm)
+            SettingsSection.Water -> WaterSettings(vm)
+            SettingsSection.Medicine -> MedicineSettings(vm)
+            SettingsSection.Look -> LookSettings(vm)
+            SettingsSection.Backup -> BackupSettings(vm)
+            SettingsSection.About -> AboutSettings(vm)
         }
-        Route.LegacySettings -> Column(Modifier.fillMaxSize()) {
-            DfTopBar(stringResource(R.string.settings_current), onBack = { vm.nav.back() })
-            Legacy(vm) { MoreScreen(vm) }
-        }
-        Route.Runner -> com.dayflow.app.ui.screens.RunnerScreen(vm)
+        Route.Runner -> RunnerScreen(vm)
         Route.DesignSample -> DesignSampleScreen(onBack = { vm.nav.back() })
-        is Route.RoutineEdit -> com.dayflow.app.ui.screens.RoutineEditor(vm, route.id)
-        is Route.HabitPage -> com.dayflow.app.ui.screens.HabitPage(vm, route.id)
-        is Route.TaskEdit -> com.dayflow.app.ui.screens.TaskEditor(vm, route.id, route.date)
-        Route.WrapUp -> com.dayflow.app.ui.screens.WrapUpScreen(vm)
+        is Route.HabitPage -> HabitPage(vm, route.id)
+        is Route.RoutineEdit -> RoutineEditor(vm, route.id)
+        is Route.TaskEdit -> TaskEditor(vm, route.id, route.date)
+        Route.WrapUp -> WrapUpScreen(vm)
+        is Route.MedEdit -> MedicineEditor(vm, route.id)
+        Route.Welcome -> WelcomeScreen(vm)
+        Route.Privacy -> PrivacyPage(vm)
+        Route.Licences -> LicencesPage(vm)
     }
 }
 
 @Composable
 private fun TabPage(vm: Vm, tab: Route.Tab) = when (tab) {
-    Route.Tab.Today -> com.dayflow.app.ui.screens.TodayScreen(vm)
-    Route.Tab.Plan -> com.dayflow.app.ui.screens.PlanScreen(vm)
-    Route.Tab.Routines -> com.dayflow.app.ui.screens.RoutinesScreen(vm)
-    Route.Tab.Progress -> com.dayflow.app.ui.screens.ProgressScreen(vm)
+    Route.Tab.Today -> TodayScreen(vm)
+    Route.Tab.Plan -> PlanScreen(vm)
+    Route.Tab.Routines -> RoutinesScreen(vm)
+    Route.Tab.Progress -> ProgressScreen(vm)
 }
-
-/** 1.0 screens keep their old dark theme and background until phase 3 rebuilds them. */
-@Composable
-private fun Legacy(vm: Vm, content: @Composable () -> Unit) =
-    DayflowTheme(vm.prefs.value.accent) { Box(Modifier.fillMaxSize().background(C.bg)) { content() } }
 
 /** The bottom tab bar: icon in an accent pill when selected, text label always shown. */
 @Composable

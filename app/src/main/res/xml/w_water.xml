@@ -8,4 +8,6 @@
     android:previewLayout="@layout/wp_water"
     android:description="@string/w_desc_water"
     android:resizeMode="horizontal|vertical"
+    android:configure="com.dayflow.app.widget.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

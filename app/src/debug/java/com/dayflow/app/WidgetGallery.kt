@@ -14,7 +14,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.dayflow.app.widget.HabitsReceiver
 import com.dayflow.app.widget.MomentsReceiver
 import com.dayflow.app.widget.TodayReceiver
 import com.dayflow.app.widget.WaterReceiver
@@ -31,7 +30,7 @@ class WidgetGallery : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val provider = when (intent.getStringExtra("w")) {
-            "moments" -> MomentsReceiver::class.java; "habits" -> HabitsReceiver::class.java
+            "moments", "routines" -> MomentsReceiver::class.java
             "today" -> TodayReceiver::class.java; else -> WaterReceiver::class.java
         }
         val sizes = (intent.getStringExtra("s") ?: "110x110").split(",").map { s ->

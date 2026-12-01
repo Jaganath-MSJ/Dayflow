@@ -8,93 +8,98 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color as ComposeColor
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.CheckBox
+import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.*
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.dayflow.app.MainActivity
-import com.dayflow.app.data.Habit
-import com.dayflow.app.data.HabitType
-import com.dayflow.app.data.Repo
-import com.dayflow.app.data.DayRepo
-import com.dayflow.app.data.HabitRepo
-import com.dayflow.app.data.RoutineRepo
-import com.dayflow.app.data.SettingsRepo
-import com.dayflow.app.data.TaskRepo
-import com.dayflow.app.data.WaterRepo
-import com.dayflow.app.data.DEFAULT_WATER_GOAL_ML
+import com.dayflow.app.R
+import com.dayflow.app.data.*
+import com.dayflow.app.fmtMin
 import com.dayflow.app.fmtMl
-import com.dayflow.app.litres
-import com.dayflow.app.data.Task
-import com.dayflow.app.data.routineDay
-import com.dayflow.app.data.routineDow
-import com.dayflow.app.fmtT
-import com.dayflow.app.today
+import com.dayflow.app.nowMin
+import com.dayflow.app.notify.Open
+import com.dayflow.app.rules.dowOf
+import com.dayflow.app.rules.habitPlanned
+import com.dayflow.app.rules.kindOf
+import com.dayflow.app.rules.routinePlanned
 import com.dayflow.app.tmin
-import com.dayflow.app.dow
-import java.util.Calendar
+import java.time.LocalDate
+import kotlinx.coroutines.launch
 
-private fun cp(hex: String) = ColorProvider(ComposeColor(android.graphics.Color.parseColor(hex)))
-private val INK = cp("#F4EEDF"); private val MUT = cp("#9AA0C7")
-private val ACC = cp("#FFB347"); private val AQUA = cp("#39D0D8"); private val GRN = cp("#4ADE80")
-private val DARK = cp("#101223"); private val SURF = cp("#20254A")
+/*
+ * Home-screen widgets (RELEASE_1.1.0 §12): Today, Water and Routines. Each is set up when it's added
+ * (WidgetSetupActivity) and again from touch and hold. The background follows Settings › Look and widgets;
+ * below 50% every row sits on its own tile, so text stays readable on any wallpaper (ISS-38).
+ * All use SizeMode.Exact; RemoteViews containers render at most 10 children, so rows are capped.
+ */
+
+private fun cp(c: Long) = ColorProvider(Color(c))
+private val INK = cp(0xFFF3EFE4); private val MUT = cp(0xFFAEB3D6); private val ACC = cp(0xFFFFB347); private val ON_ACC = cp(0xFF2A1600)
+private val WATER = cp(0xFF4FD6DE); private val DONE = cp(0xFF5BE38E); private val SURF2 = cp(0xFF2A2F5C)
+private const val SURF = 0xFF181B36
+
 private val ID = ActionParameters.Key<String>("id")
+private val AMOUNT = ActionParameters.Key<Int>("ml")
 private val DELTA = ActionParameters.Key<Int>("delta")
-/** Delivered as the "moment" intent extra, which MainActivity.handleIntent reads. */
+/** Delivered as intent extras, which MainActivity.handleIntent reads. */
 private val MOMENT = ActionParameters.Key<String>("moment")
+private val OPEN = ActionParameters.Key<String>("open")
+private val ARG = ActionParameters.Key<String>("arg")
 
 suspend fun refreshAll(ctx: Context) {
-    try {
-        WaterWidget().updateAll(ctx); MomentsWidget().updateAll(ctx)
-        HabitsWidget().updateAll(ctx); TodayWidget().updateAll(ctx)
-    } catch (_: Exception) {}
+    try { WaterWidget().updateAll(ctx); MomentsWidget().updateAll(ctx); TodayWidget().updateAll(ctx) } catch (_: Exception) {}
 }
 
 class WaterAdd : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); WaterRepo.addGlasses(parameters[ID]?.toIntOrNull() ?: 1); refreshAll(context)
+        Repo.init(context); val ml = parameters[AMOUNT] ?: 0
+        if (ml > 0) WaterRepo.addMl(ml) else WaterRepo.addGlasses(1)
+        refreshAll(context)
     }
 }
 class HabitTick : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[ID] ?: return
-        Repo.init(context); HabitRepo.tickHabit(id); refreshAll(context)
+        Repo.init(context); HabitRepo.tickHabit(parameters[ID] ?: return); refreshAll(context)
     }
 }
 class HabitBump : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[ID] ?: return
-        Repo.init(context); HabitRepo.bumpHabit(id, parameters[DELTA] ?: 1); refreshAll(context)
+        Repo.init(context); HabitRepo.bumpHabit(parameters[ID] ?: return, parameters[DELTA] ?: 1); refreshAll(context)
     }
 }
 class TaskToggle : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[ID] ?: return
-        Repo.init(context); TaskRepo.toggleTask(id); refreshAll(context)
+        Repo.init(context); TaskRepo.toggleTask(parameters[ID] ?: return); refreshAll(context)
     }
 }
 
@@ -109,270 +114,268 @@ class TaskToggle : ActionCallback {
     return v
 }
 
-/** Widget background at the "Widget background" setting's opacity (More → Sound & look). Text and buttons stay solid. */
-private fun bg(alphaPct: Int) = ColorProvider(ComposeColor(android.graphics.Color.parseColor("#12152B")).copy(alpha = alphaPct / 100f))
+private fun bg(alphaPct: Int) = ColorProvider(Color(SURF).copy(alpha = alphaPct / 100f))
+private val TILE = ColorProvider(Color(SURF).copy(alpha = 0.78f))
+private fun clear(alpha: Int) = alpha < 50
 
-/** compact = single-line widget (< COMPACT_H tall): same look, slimmer vertical padding so text isn't clipped. */
-@Composable private fun Shell(compact: Boolean = false, alpha: Int = 100, content: @Composable ColumnScope.() -> Unit) {
-    Column(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp)
-        .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 12.dp), content = content)
-}
-@Composable private fun Title(t: String, modifier: GlanceModifier = GlanceModifier) {
-    Text(t, modifier = modifier, maxLines = 1, style = TextStyle(color = ACC, fontSize = 12.sp, fontWeight = FontWeight.Bold))
-}
-@Composable private fun Btn(label: String, action: Action, color: ColorProvider = ACC, modifier: GlanceModifier = GlanceModifier,
-                            hPad: Dp = 10.dp, textSize: androidx.compose.ui.unit.TextUnit = 12.sp) {
-    Box(modifier.background(color).cornerRadius(10.dp).padding(horizontal = hPad, vertical = 6.dp).clickable(action),
-        contentAlignment = Alignment.Center) { Text(label, maxLines = 1, style = TextStyle(color = DARK, fontSize = textSize, fontWeight = FontWeight.Bold)) }
-}
+@Composable private fun Shell(alpha: Int, content: @Composable ColumnScope.() -> Unit) =
+    Column(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp).padding(12.dp), content = content)
 
-/*
- * Layout notes (all widgets use SizeMode.Exact so LocalSize is the real size, not the nearest of a few buckets):
- *  - RemoteViews containers render at most 10 children, so rows use padding instead of Spacer siblings.
- *  - Optional rows are dropped as the widget shrinks instead of being clipped.
- *  - List rows keep end padding so the LazyColumn scrollbar never sits on top of the buttons.
- */
-private val COMPACT_H = 80.dp    // single-line layout below this height
-private val NARROW_W = 150.dp    // drop secondary labels below this width
+/** A row; on a see-through background it gets its own tile. */
+@Composable private fun RowTile(alpha: Int, content: @Composable RowScope.() -> Unit) =
+    Row(GlanceModifier.fillMaxWidth().let { if (clear(alpha)) it.background(TILE).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 2.dp) else it },
+        verticalAlignment = Alignment.CenterVertically, content = content)
 
-class WaterWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Repo.init(context)
-        val load = suspend { (WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML) to WaterRepo.ml() }   // ml since DB v6
-        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
-        provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
-            val (goal, c) = live(first, load)
-            val size = LocalSize.current
-            val add = actionRunCallback<WaterAdd>(actionParametersOf(ID to "1"))
-            val sub = actionRunCallback<WaterAdd>(actionParametersOf(ID to "-1"))
-            val narrow = size.width < NARROW_W
-            Shell(compact = size.height < COMPACT_H, alpha = alpha) {
-                if (size.height < COMPACT_H) {
-                    // too small for a button: the whole tile adds a glass
-                    Row(GlanceModifier.fillMaxSize().let { if (narrow) it.clickable(add) else it },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (narrow) "💧${litres(c)}/${litres(goal)}" else "💧 ${litres(c)}/${litres(goal)} L", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
-                            style = TextStyle(color = AQUA, fontSize = if (narrow) 14.sp else 18.sp, fontWeight = FontWeight.Bold))
-                        if (!narrow) Btn("+1", add)
-                    }
-                    return@Shell
-                }
-                Title("💧 WATER")
-                if (size.height < 140.dp) {
-                    // medium: count and the main action side by side
-                    Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${litres(c)}/${litres(goal)} L", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
-                            style = TextStyle(color = AQUA, fontSize = if (narrow) 22.sp else 28.sp, fontWeight = FontWeight.Bold))
-                        Btn("+1", add)
-                    }
-                    return@Shell
-                }
-                Text("${fmtMl(c)} of ${fmtMl(goal)}", modifier = GlanceModifier.padding(top = 4.dp), maxLines = 1,
-                    style = TextStyle(color = AQUA, fontSize = 28.sp, fontWeight = FontWeight.Bold))
-                if (size.height >= 150.dp) {
-                    Text("today", maxLines = 1, style = TextStyle(color = MUT, fontSize = 11.sp))
-                    // bars share the full width; one child per bar (spacing via padding), max 10.
-                    // Narrow widgets use thinner bars/gaps so the whole goal still fits.
-                    val gap = if (narrow) 2.dp else 3.dp
-                    val n = ((size.width.value - 24f) / (if (narrow) 8f else 13f)).toInt().coerceIn(1, 10)
-                    val filled = (c.toLong() * n / maxOf(1, goal)).toInt()   // bars are shares of the goal (ml)
-                    Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
-                        repeat(n) { i ->
-                            Box(GlanceModifier.defaultWeight().padding(end = if (i < n - 1) gap else 0.dp)) {
-                                Box(GlanceModifier.fillMaxWidth().height(16.dp).cornerRadius(3.dp)
-                                    .background(if (i < filled) AQUA else SURF)) {}
-                            }
-                        }
-                    }
-                }
-                // buttons sit right under the bars; the main action stretches to fill the row, "−1" keeps its size
-                Row(GlanceModifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (narrow) Btn("+1", add, modifier = GlanceModifier.fillMaxWidth())   // "−1" doesn't fit; still in the app
-                    else {
-                        Box(GlanceModifier.defaultWeight().padding(end = 6.dp)) { Btn("+1 glass", add, modifier = GlanceModifier.fillMaxWidth()) }
-                        Btn("−1", sub, MUT)
-                    }
-                }
-                if (size.height >= 220.dp) {
-                    Spacer(GlanceModifier.defaultWeight())   // spare height goes here; the link stays at the bottom
-                    Text("Open Dayflow →", maxLines = 1, style = TextStyle(color = MUT, fontSize = 11.sp),
-                        modifier = GlanceModifier.padding(top = 10.dp).clickable(actionStartActivity<MainActivity>()))
-                }
-            }
+@Composable private fun Title(t: String, color: ColorProvider, alpha: Int, modifier: GlanceModifier = GlanceModifier) =
+    Text(t, modifier = modifier.let { if (clear(alpha)) it.background(TILE).cornerRadius(8.dp).padding(horizontal = 6.dp, vertical = 1.dp) else it },
+        maxLines = 1, style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+
+@Composable private fun Pill(label: String, action: Action, color: ColorProvider = ACC, textColor: ColorProvider = ON_ACC, desc: String? = null) =
+    Box(GlanceModifier.background(color).cornerRadius(14.dp).padding(horizontal = 12.dp, vertical = 6.dp).clickable(action)
+        .let { m -> if (desc != null) m.semantics { contentDescription = desc } else m }, contentAlignment = Alignment.Center) {
+        Text(label, maxLines = 1, style = TextStyle(color = textColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)) }
+
+private suspend fun setupOf(ctx: Context, id: GlanceId): WidgetSetup =
+    runCatching { SettingsRepo.store.widgetSetup(GlanceAppWidgetManager(ctx).getAppWidgetId(id)) }.getOrDefault(WidgetSetup())
+
+/** Forgets a widget's setup when it's removed from the home screen. */
+abstract class SetupReceiver : GlanceAppWidgetReceiver() {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        // Glance's onDeleted already holds the broadcast open with goAsync(); a second goAsync() would return null
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { Repo.init(context.applicationContext); appWidgetIds.forEach { SettingsRepo.store.removeWidget(it) } }
         }
     }
 }
-class WaterReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = WaterWidget() }
 
-class MomentsWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Repo.init(context)
-        // same rule as the Today-screen chips: switched on for home and not completed today
-        // routine day: until 4 AM a routine finished after midnight still counts for yesterday (stays hidden)
-        val load = suspend { val ms = Repo.dao.momentsOnce()
-            RoutineRepo.homeMoments(ms, Repo.dao.completedOn(routineDay()).toSet(), routineDow()) to RoutineRepo.anyHomeMoment(ms, routineDow()) }
-        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
-        provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
-            val (all, anyHome) = live(first, load)
-            val size = LocalSize.current
-            val compact = size.height < COMPACT_H
-            // Tiles are at least 28dp wide x 32dp tall with 4dp gaps (the 18sp emoji still fits). Use as many rows
-            // as fit so every routine stays reachable; rows/columns are capped at 10 (RemoteViews container limit).
-            // The title is dropped only when keeping it would push a routine out.
-            val innerW = size.width.value - 24f
-            fun innerH(title: Boolean) = size.height.value - (if (compact) 8f else 24f) - (if (title) 30f else 0f)
-            val cols = ((innerW + 4f) / 32f).toInt().coerceIn(1, 10)
-            fun capacity(title: Boolean) = cols * ((innerH(title) + 4f) / 36f).toInt().coerceIn(1, 10)
-            val showTitle = size.height >= 90.dp && (capacity(true) >= all.size || capacity(false) <= capacity(true))
-            val maxRows = ((innerH(showTitle) + 4f) / 36f).toInt().coerceIn(1, 10)
-            val rows = minOf(maxRows, (all.size + cols - 1) / cols).coerceAtLeast(1)
-            val perRow = minOf(cols, (all.size + rows - 1) / rows).coerceAtLeast(1)
-            val grid = all.take(rows * perRow).chunked(perRow)
-            Shell(compact = compact, alpha = alpha) {
-                if (showTitle) Title("⚡ MOMENTS", GlanceModifier.padding(bottom = 8.dp))
-                if (all.isEmpty()) {   // everything completed today, or nothing switched on for home today
-                    Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
-                        Text(if (anyHome) "✨ All done for today" else "No moments today", maxLines = 1, style = TextStyle(color = MUT, fontSize = 12.sp, fontWeight = FontWeight.Bold)) }
-                    return@Shell
-                }
-                Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    grid.forEachIndexed { r, line ->
-                        Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(bottom = if (r < grid.lastIndex) 4.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            line.forEachIndexed { i, m ->
-                                Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(end = if (i < perRow - 1) 4.dp else 0.dp)) {
-                                    Box(GlanceModifier.fillMaxSize().background(SURF).cornerRadius(10.dp)
-                                        .clickable(actionStartActivity<MainActivity>(actionParametersOf(MOMENT to m.id))),
-                                        contentAlignment = Alignment.Center) { Text(m.icon, style = TextStyle(fontSize = 18.sp)) }
-                                }
-                            }
-                            // keep tile widths equal on a short last row
-                            repeat(perRow - line.size) { i -> Box(GlanceModifier.defaultWeight().fillMaxHeight()
-                                .padding(start = 4.dp)) {} }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-class MomentsReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = MomentsWidget() }
+/** Opens the app at a page (see notify.Open), or starts a routine. */
+private fun openApp(open: String = Open.TODAY, moment: String = "", arg: String = "") =
+    actionStartActivity<MainActivity>(actionParametersOf(OPEN to open, MOMENT to moment, ARG to arg))
 
-class HabitsWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Repo.init(context)
-        val load = suspend {
-            val t = today(); val cal = Calendar.getInstance()
-            Repo.dao.habitsOnce().filter { it.id != "water" && HabitRepo.scheduled(it, cal) }
-                .map { Triple(it, HabitRepo.logVal(t, it.id), HabitRepo.doneHabit(it, t)) }
-        }
-        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
-        provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
-            val rows = live(first, load)
-            val size = LocalSize.current; val narrow = size.width < NARROW_W
-            Shell(compact = size.height < COMPACT_H, alpha = alpha) {
-                if (size.height < COMPACT_H) {
-                    Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        Title(if (narrow) "🔥" else "🔥 HABITS", GlanceModifier.defaultWeight())
-                        Text("${rows.count { it.third }}/${rows.size}", maxLines = 1,
-                            style = TextStyle(color = GRN, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-                    }
-                    return@Shell
-                }
-                Title(if (narrow) "🔥 HABITS" else "🔥 TODAY'S HABITS", GlanceModifier.padding(bottom = 6.dp))
-                val fit = wholeRows(size.height, header = 22.dp, row = 42.dp)
-                // one-column slots (~80dp, e.g. the Android 14 Pixel launcher) clipped the "Done" button
-                val tiny = size.width < 110.dp
-                if (fit != null) Column(GlanceModifier.defaultWeight()) { rows.take(fit).forEach { HabitRow(it, narrow, tiny) } }
-                else LazyColumn(GlanceModifier.defaultWeight()) { items(rows) { HabitRow(it, narrow, tiny) } }
-            }
-        }
-    }
+/** What + adds: the setup's choice, or your glass. */
+private fun addAmount(setup: WidgetSetup, glass: Int) = setup.waterAdd.toIntOrNull()?.takeIf { it > 0 } ?: glass
+
+// ───────────────────────────── Today ─────────────────────────────
+
+private data class TodayData(
+    val pct: Int?, val full: Int, val items: Int, val next: Moment?, val running: Boolean,
+    val tasks: List<Pair<Task, Pair<Int, Int>?>>, val habits: List<Triple<Habit, Int, Boolean>>,
+    val ml: Int, val goal: Int, val glass: Int,
+)
+
+private suspend fun loadToday(): TodayData {
+    val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
+    val kind = kindOf(day, DayRepo.kindSetup())
+    val hs = dao.habitsOnce(); val ms = dao.momentsOnce(); val ts = dao.tasksOnce()
+    val doneRoutines = dao.runsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    val skipped = dao.skipsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    val logs = hs.associate { it.id to HabitRepo.logVal(d, it.id) }
+    val score = dayScore(d, dw, true, hs, { logs[it] ?: 0 }, ts, dao.taskDoneOnce().filter { it.date == d }.map { it.taskId }.toSet(),
+        ms, doneRoutines, kind = kind, skipped = skipped)
+    val active = dao.activeOnce()
+    val open = ms.filter { routinePlanned(it, dw, kind, it.id in skipped) && it.id !in doneRoutines }.sortedBy { it.usualTime ?: 9999 }
+    val now = nowMin().let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
+    val next = open.find { it.id == active?.momentId } ?: open.find { (it.usualTime ?: 9999) >= now - 60 } ?: open.firstOrNull()
+    val items = dao.itemsOnce()
+    val tasks = ts.filter { TaskRepo.onToday(it, d, dw) }.sortedWith(compareBy({ it.date == null || it.date >= d }, { tmin(it.time) ?: 9999 }))
+        .map { t -> t to items.filter { it.taskId == t.id }.takeIf { t.kind == TaskKind.Checklist && it.isNotEmpty() }?.let { l -> l.count { it.done } to l.size } }
+    val habits = hs.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }.sortedBy { it.sortOrder }
+        .map { Triple(it, logs[it.id] ?: 0, HabitRepo.doneHabit(it, d)) }
+    val water = hs.find { it.id == WATER_ID }
+    return TodayData(score.pct, score.full, score.items, next, next != null && active?.momentId == next.id, tasks, habits,
+        logs[WATER_ID] ?: 0, water?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl)
 }
-class HabitsReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = HabitsWidget() }
+
+/** The routine the "Start next routine" shortcut starts (same rule as Today's Up next). */
+suspend fun nextRoutine(): Moment? = loadToday().next
 
 class TodayWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val load = suspend {
-            val t = today()
-            Triple(DayRepo.nextReminder(), DayRepo.todayStats(),
-                Repo.dao.tasksOnce().filter { TaskRepo.onToday(it, t, dow(Calendar.getInstance())) }   // overdue first, like the app
-                    .sortedWith(compareBy({ it.date == null || it.date >= t }, { tmin(it.time) ?: 9999 })))
-        }
-        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
+        val first = loadToday(); val firstAlpha = SettingsRepo.current().widgetAlpha; val firstSetup = setupOf(context, id)
         provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
-            val (next, stats, ts) = live(first, load)
-            val size = LocalSize.current; val narrow = size.width < NARROW_W
-            Shell(compact = size.height < COMPACT_H, alpha = alpha) {
-                Row(GlanceModifier.fillMaxWidth().let { if (size.height < COMPACT_H) it.defaultWeight() else it },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Title(if (narrow) "📋" else "📋 TODAY", GlanceModifier.defaultWeight())
-                    Text(stats.first?.let { "$it%" } ?: "—", maxLines = 1, style = TextStyle(color = GRN, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
+            val setup = live(firstSetup) { setupOf(context, id) }
+            val t = live(first) { loadToday() }
+            val ctx = LocalContext.current; val size = LocalSize.current
+            Shell(alpha) {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Title(ctx.getString(R.string.w_today), ACC, alpha, GlanceModifier.clickable(openApp()))
+                    Spacer(GlanceModifier.defaultWeight())
+                    Title((t.pct?.let { "$it% · " } ?: "") + ctx.getString(R.string.w_score, t.full, t.items), DONE, alpha)
                 }
-                if (size.height < COMPACT_H) return@Shell
-                Text(next?.let { if (narrow) "Next: ${it.second}" else "Next: ${it.first} · ${it.second}" } ?: "All clear ✨",
-                    maxLines = 1, style = TextStyle(color = ACC, fontSize = 11.sp))
-                Spacer(GlanceModifier.height(6.dp))
-                val fit = wholeRows(size.height, header = 46.dp, row = 28.dp)
-                if (fit != null) Column(GlanceModifier.defaultWeight()) { ts.take(fit).forEach { TaskRow(it, inline = true, narrow = narrow) } }
-                else LazyColumn(GlanceModifier.defaultWeight()) { items(ts) { TaskRow(it, inline = false, narrow = narrow) } }
+                val showNext = "next" in setup.show && size.height >= 90.dp
+                if (showNext) Box(GlanceModifier.padding(top = 6.dp)) {
+                    RowTile(alpha) {
+                        val nx = t.next
+                        Text(if (nx == null) ctx.getString(R.string.w_all_done)
+                            else ctx.getString(R.string.w_next, "${nx.icon} ${nx.name}", nx.usualTime?.let { fmtMin(it % 1440) } ?: ""),
+                            modifier = GlanceModifier.defaultWeight(), maxLines = 1, style = TextStyle(color = INK, fontSize = 13.sp))
+                        if (nx != null) Pill(ctx.getString(if (t.running) R.string.up_continue else R.string.w_start), openApp(moment = nx.id))
+                    }
+                }
+                // rows: tasks, then habits, then water; the setup's count, or fewer if they don't fit
+                val rows = mutableListOf<@Composable () -> Unit>()
+                if ("tasks" in setup.show) t.tasks.forEach { (x, list) -> rows += { TaskLine(x, list, alpha) } }
+                if ("habits" in setup.show) t.habits.forEach { h -> rows += { HabitLine(h, alpha) } }
+                if ("water" in setup.show) rows += { WaterLine(ctx, t.ml, t.goal, addAmount(setup, t.glass), alpha) }
+                // measured: 24 padding + 18 header + 40 for Up next + 16 for "+n more"; a row is about 34dp
+                val fits = ((size.height.value - 42f - (if (showNext) 40f else 0f) - 16f) / 34f).toInt().coerceIn(0, 6)
+                val n = minOf(setup.rows, fits, rows.size)
+                Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    if (rows.isEmpty() && size.height >= 90.dp) Box(GlanceModifier.padding(top = 6.dp)) {
+                        RowTile(alpha) { Text(ctx.getString(R.string.w_nothing), style = TextStyle(color = MUT, fontSize = 13.sp)) } }
+                    rows.take(n).forEach { Box(GlanceModifier.padding(top = 4.dp)) { it() } }
+                }
+                if (rows.size > n && size.height >= 90.dp) Title(ctx.getString(R.string.w_more, rows.size - n), MUT, alpha, GlanceModifier.clickable(openApp()))
             }
         }
     }
 }
-class TodayReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = TodayWidget() }
 
-/**
- * Short widgets show only the rows that fit completely (a scrolling list would cut the last row in half).
- * Returns that row count, or null when the widget is tall enough for the normal scrolling list.
- */
-private fun wholeRows(height: Dp, header: Dp, row: Dp): Int? {
-    if (height >= 150.dp) return null
-    return ((height - 24.dp - header) / row).toInt().coerceIn(1, 8)   // 24dp = Shell vertical padding
+@Composable private fun TaskLine(x: Task, list: Pair<Int, Int>?, alpha: Int) = RowTile(alpha) {
+    if (list != null) {
+        // a checklist shows "1/4" and opens its tick-only view in the app
+        val open = openApp(Open.TASK, arg = x.id)
+        Text("${list.first}/${list.second}", modifier = GlanceModifier.padding(horizontal = 6.dp, vertical = 8.dp).clickable(open),
+            style = TextStyle(color = DONE, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+        Text(x.title, modifier = GlanceModifier.defaultWeight().padding(start = 4.dp).clickable(open), maxLines = 1,
+            style = TextStyle(color = INK, fontSize = 14.sp))
+    } else CheckBox(x.done, actionRunCallback<TaskToggle>(actionParametersOf(ID to x.id)), GlanceModifier.defaultWeight(), text = x.title,
+        style = TextStyle(color = INK, fontSize = 14.sp), colors = CheckboxDefaults.colors(checkedColor = DONE, uncheckedColor = MUT), maxLines = 1)
 }
 
-/** tiny (< 110dp wide): no icon and slimmer button padding so the action button always fits. */
-@Composable private fun HabitRow(row: Triple<Habit, Int, Boolean>, narrow: Boolean, tiny: Boolean = false) {
-    val (h, v, done) = row
-    // ~80dp slots leave the button only ~36dp: slimmer padding and 10sp text keep "Done" whole
-    val pad = if (tiny) 4.dp else 10.dp; val ts = if (tiny) 10.sp else 12.sp
-    Row(GlanceModifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp, end = if (tiny) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!tiny) Text(h.icon, modifier = GlanceModifier.padding(end = 8.dp), style = TextStyle(fontSize = 16.sp))
-        Column(GlanceModifier.defaultWeight()) {
-            if (!narrow) Text(h.name, maxLines = 1, style = TextStyle(color = if (done) MUT else INK, fontSize = 13.sp))
-            if (h.type == HabitType.Count) Text(if (narrow) "$v/${h.goal}" else "$v/${h.goal} ${h.unit}", maxLines = 1,
-                style = TextStyle(color = MUT, fontSize = 10.sp))
-        }
-        // a finished count habit shows ✓ like a tick habit; tapping it undoes one step (5/5 -> 4/5)
-        if (h.type == HabitType.Count) {
-            if (done) Btn("✓", actionRunCallback<HabitBump>(actionParametersOf(ID to h.id, DELTA to -1)), GRN, hPad = pad, textSize = ts)
-            else Btn("+1", actionRunCallback<HabitBump>(actionParametersOf(ID to h.id, DELTA to 1)), AQUA, hPad = pad, textSize = ts)
-        } else Btn(if (done) "✓" else "Done", actionRunCallback<HabitTick>(actionParametersOf(ID to h.id)), if (done) GRN else ACC, hPad = pad, textSize = ts)
+@Composable private fun HabitLine(h: Triple<Habit, Int, Boolean>, alpha: Int) = RowTile(alpha) {
+    val (habit, v, done) = h
+    if (habit.type == HabitType.Tick) CheckBox(done, actionRunCallback<HabitTick>(actionParametersOf(ID to habit.id)), GlanceModifier.defaultWeight(),
+        text = "${habit.icon} ${habit.name}", style = TextStyle(color = INK, fontSize = 14.sp),
+        colors = CheckboxDefaults.colors(checkedColor = DONE, uncheckedColor = MUT), maxLines = 1)
+    else {
+        Text("${habit.icon} ${habit.name}", modifier = GlanceModifier.defaultWeight().padding(vertical = 8.dp), maxLines = 1,
+            style = TextStyle(color = if (done) MUT else INK, fontSize = 14.sp))
+        Text("$v/${habit.goal}", modifier = GlanceModifier.padding(horizontal = 8.dp), style = TextStyle(color = if (done) DONE else MUT, fontSize = 12.sp))
+        Pill("+", actionRunCallback<HabitBump>(actionParametersOf(ID to habit.id, DELTA to 1)), SURF2, INK, desc = "+1 ${habit.name}")
     }
 }
 
-/** inline = time on the same line as the title (short widgets), otherwise stacked under it. */
-@Composable private fun TaskRow(x: Task, inline: Boolean, narrow: Boolean) {
-    Row(GlanceModifier.fillMaxWidth().padding(top = if (inline) 3.dp else 5.dp, bottom = if (inline) 3.dp else 5.dp, end = 8.dp)
-        .clickable(actionRunCallback<TaskToggle>(actionParametersOf(ID to x.id))),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text("☐", modifier = GlanceModifier.padding(end = 8.dp), style = TextStyle(color = MUT, fontSize = 15.sp))
-        if (inline) {
-            Text(x.title, modifier = GlanceModifier.defaultWeight(), maxLines = 1, style = TextStyle(color = INK, fontSize = 13.sp))
-            if (x.time != null && !narrow) Text(fmtT(x.time), modifier = GlanceModifier.padding(start = 6.dp), maxLines = 1,
-                style = TextStyle(color = AQUA, fontSize = 10.sp))
-        } else Column(GlanceModifier.defaultWeight()) {
-            Text(x.title, maxLines = 1, style = TextStyle(color = INK, fontSize = 13.sp))
-            if (x.time != null) Text(fmtT(x.time), maxLines = 1, style = TextStyle(color = AQUA, fontSize = 10.sp))
+@Composable private fun WaterLine(ctx: Context, ml: Int, goal: Int, add: Int, alpha: Int) = RowTile(alpha) {
+    Text("💧 ${fmtMl(ml)} " + ctx.getString(R.string.w_of, fmtMl(goal)), modifier = GlanceModifier.defaultWeight().padding(vertical = 8.dp), maxLines = 1,
+        style = TextStyle(color = INK, fontSize = 14.sp))
+    Pill(ctx.getString(R.string.w_add, fmtMl(add)), actionRunCallback<WaterAdd>(actionParametersOf(AMOUNT to add)), WATER, ON_ACC,
+        desc = ctx.getString(R.string.water_add, fmtMl(add)))
+}
+
+class TodayReceiver : SetupReceiver() { override val glanceAppWidget = TodayWidget() }
+
+// ───────────────────────────── Water ─────────────────────────────
+
+class WaterWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Repo.init(context)
+        val load = suspend { Triple(WaterRepo.ml(routineDay()), WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl) }
+        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha; val firstSetup = setupOf(context, id)
+        provideContent {
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
+            val setup = live(firstSetup) { setupOf(context, id) }
+            val (ml, goal, glass) = live(first, load)
+            val ctx = LocalContext.current; val size = LocalSize.current
+            val add = addAmount(setup, glass)
+            val addAction = actionRunCallback<WaterAdd>(actionParametersOf(AMOUNT to add))
+            Shell(alpha) {
+                if (size.height < 110.dp) {
+                    // short: one line, and the + button
+                    val label = if (size.width < 150.dp) "+$add" else ctx.getString(R.string.w_add, fmtMl(add))
+                    val desc = ctx.getString(R.string.water_add, fmtMl(add))
+                    if (size.width < 150.dp) Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Title("💧 ${fmtMl(ml)}", WATER, alpha, GlanceModifier.clickable(openApp()))
+                        Box(GlanceModifier.padding(top = 6.dp)) { Pill(label, addAction, WATER, ON_ACC, desc = desc) }
+                    } else Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(GlanceModifier.defaultWeight()) { Title("💧 ${fmtMl(ml)}", WATER, alpha, GlanceModifier.clickable(openApp())) }
+                        Pill(label, addAction, WATER, ON_ACC, desc = desc)
+                    }
+                    return@Shell
+                }
+                Title(ctx.getString(R.string.w_water), WATER, alpha, GlanceModifier.clickable(openApp()))
+                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 4.dp)
+                    .let { if (clear(alpha)) it.background(TILE).cornerRadius(12.dp).padding(8.dp) else it }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(fmtMl(ml), maxLines = 1, style = TextStyle(color = INK, fontSize = if (size.width < 140.dp) 22.sp else 28.sp, fontWeight = FontWeight.Bold))
+                    Text(ctx.getString(R.string.w_of, fmtMl(goal)), maxLines = 1, style = TextStyle(color = MUT, fontSize = 12.sp))
+                    LinearProgressIndicator((ml.toFloat() / maxOf(1, goal)).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(8.dp).padding(top = 4.dp),
+                        color = WATER, backgroundColor = SURF2)
+                }
+                Box(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Box(GlanceModifier.fillMaxWidth().background(WATER).cornerRadius(14.dp).padding(vertical = 8.dp).clickable(addAction)
+                        .semantics { contentDescription = ctx.getString(R.string.water_add, fmtMl(add)) }, contentAlignment = Alignment.Center) {
+                        Text(ctx.getString(R.string.w_add, fmtMl(add)), maxLines = 1, style = TextStyle(color = ON_ACC, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
         }
     }
 }
+class WaterReceiver : SetupReceiver() { override val glanceAppWidget = WaterWidget() }
+
+// ───────────────────────────── Routines ─────────────────────────────
+
+/** Up to 4 routines: the ones picked in setup, or today's first four. */
+private suspend fun loadRoutines(setup: WidgetSetup): List<Moment> {
+    val ms = Repo.dao.momentsOnce()
+    val picked = setup.routines.mapNotNull { r -> ms.find { it.id == r } }
+    if (picked.isNotEmpty()) return picked.take(4)
+    val day = LocalDate.parse(routineDay()); val kind = kindOf(day, DayRepo.kindSetup())
+    return ms.filter { routinePlanned(it, dowOf(day), kind) }.sortedBy { it.usualTime ?: 9999 }.take(4)
+}
+
+class MomentsWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Repo.init(context)
+        val load = suspend { loadRoutines(setupOf(context, id)) }
+        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
+        provideContent {
+            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
+            val list = live(first, load)
+            val ctx = LocalContext.current; val size = LocalSize.current
+            // one row when wide enough (about 70dp a tile), otherwise two columns
+            val cols = if (list.isEmpty()) 1 else if (size.width.value >= list.size * 64f + 24f) list.size else minOf(2, list.size)
+            val showTitle = size.height >= 120.dp
+            Shell(alpha) {
+                if (showTitle) Title(ctx.getString(R.string.w_routines), ACC, alpha, GlanceModifier.clickable(openApp()))
+                if (list.isEmpty()) { RowTile(alpha) { Text(ctx.getString(R.string.w_no_routines), style = TextStyle(color = MUT, fontSize = 13.sp)) }; return@Shell }
+                val lines = list.chunked(cols)
+                val tileH = (size.height.value - 24f - (if (showTitle) 26f else 0f) - (lines.size - 1) * 6f) / lines.size
+                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (showTitle) 6.dp else 0.dp)) {
+                    lines.forEachIndexed { r, line ->
+                        Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (r > 0) 6.dp else 0.dp)) {
+                            line.forEachIndexed { i, m -> Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = if (i > 0) 6.dp else 0.dp)) { RoutineTile(m, tileH) } }
+                            repeat(cols - line.size) { Box(GlanceModifier.defaultWeight().padding(start = 6.dp)) {} }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Tinted with the routine's colour over a solid base (readable on any wallpaper), with its name (ISS-29). */
+@Composable private fun RoutineTile(m: Moment, height: Float) {
+    val tint = runCatching { Color(android.graphics.Color.parseColor(m.color)) }.getOrDefault(Color(0xFFFFB347))
+    val base = Color(SURF); val mix = Color(base.red * 0.62f + tint.red * 0.38f, base.green * 0.62f + tint.green * 0.38f, base.blue * 0.62f + tint.blue * 0.38f)
+    val mod = GlanceModifier.fillMaxSize().background(ColorProvider(mix)).cornerRadius(14.dp).padding(horizontal = 6.dp, vertical = 2.dp).clickable(openApp(moment = m.id))
+    val name = TextStyle(color = INK, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    // tall tiles: icon above the name; short ones: side by side, so the name is never cut off
+    if (height >= 58f) Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+        Text(m.icon, style = TextStyle(fontSize = if (height >= 80f) 22.sp else 16.sp))
+        Text(m.name, maxLines = if (height >= 80f) 2 else 1, style = name)
+    } else Row(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+        Text(m.icon, modifier = GlanceModifier.padding(end = 4.dp), style = TextStyle(fontSize = 14.sp))
+        Text(m.name, maxLines = 1, style = name.copy(textAlign = TextAlign.Start))
+    }
+}
+
+/** The Routines widget (kept under its 1.0 class name so widgets people already placed keep working). */
+class MomentsReceiver : SetupReceiver() { override val glanceAppWidget = MomentsWidget() }

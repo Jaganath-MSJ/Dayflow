@@ -15,14 +15,14 @@ object WaterRepo {
 
     suspend fun water() = dao.habit(WATER_ID)
     /** ml drunk on [day] */
-    suspend fun ml(day: String = today()) = HabitRepo.logVal(day, WATER_ID)
+    suspend fun ml(day: String = routineDay()) = HabitRepo.logVal(day, WATER_ID)
     /** Adds [n] glasses of the glass size in settings (−n removes). */
     suspend fun addGlasses(n: Int = 1) = addMl(n * SettingsRepo.current().glassMl)
     /** Adds [ml] to today (negative removes), kept between 0 and [MAX_WATER_ML]. */
-    suspend fun addMl(ml: Int, day: String = today()) {
+    suspend fun addMl(ml: Int, day: String = routineDay()) {
         if (water() == null) return
-        // the next water reminder counts from this glass (ISS-39); only a glass added today counts
-        if (ml > 0 && day == today()) SettingsRepo.store.lastGlass(day, nowMin())
+        // water is counted on the routine day (until 4 AM, like Today); the next reminder counts from this glass (ISS-39)
+        if (ml > 0 && day == routineDay()) SettingsRepo.store.lastGlass(today(), nowMin())
         HabitRepo.setLog(day, WATER_ID, (ml(day) + ml).coerceIn(0, MAX_WATER_ML))
     }
     /** The daily goal in ml: 0.5 to 6 L in 250 ml steps. */
