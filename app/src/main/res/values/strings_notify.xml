@@ -1,0 +1,93 @@
+<resources>
+    <!-- Notification channels (people can tune each in Android settings) -->
+    <string name="ch_reminders">Reminders</string>
+    <string name="ch_reminders_desc">Water, habits, tasks and routines at their times</string>
+    <string name="ch_medicine">Medicine</string>
+    <string name="ch_medicine_desc">Medicine doses at their times</string>
+    <string name="ch_running">Running routine</string>
+    <string name="ch_running_desc">The routine you\'re doing now, on the lock screen</string>
+    <string name="ch_summaries">Daily summaries</string>
+    <string name="ch_summaries_desc">Morning briefing, evening wrap-up and habits left before bed</string>
+
+    <!-- Water -->
+    <string name="n_water_title">💧 Time for some water</string>
+    <string name="n_water_body">%1$s of %2$s so far today</string>
+    <string name="n_water_last">Last glass %s</string>
+    <string name="n_add_glass">+%s</string>
+    <string name="n_snooze">Snooze</string>
+
+    <!-- Habit, task, medicine, routine -->
+    <string name="n_habit_body">Planned for %s</string>
+    <string name="n_done">Done</string>
+    <string name="n_task_body">Reminder for %s</string>
+    <string name="n_tomorrow">Tomorrow</string>
+    <string name="n_open">Open</string>
+    <string name="n_taken">Taken</string>
+    <string name="n_start">Start</string>
+    <string name="n_not_today">Not today</string>
+    <plurals name="n_routine_things"><item quantity="one">%d thing to check</item><item quantity="other">%d things to check</item></plurals>
+    <string name="n_routine_min">, about %d min</string>
+    <string name="n_routine_ready">. Ready by %s</string>
+
+    <!-- Running routine -->
+    <string name="n_run_progress">%1$d of %2$d</string>
+    <string name="n_run_now">Now: %1$s</string>
+    <string name="n_run_now_min">Now: %1$s, %2$d min</string>
+    <string name="n_run_late">About %d min late</string>
+    <string name="n_run_on_time">On time, done about %s</string>
+    <string name="n_run_ready_by">Ready by %s</string>
+    <string name="n_run_all_ticked">Everything ticked</string>
+    <string name="n_skip">Skip</string>
+    <string name="n_finish">Finish</string>
+    <string name="n_late_title">%s: running late</string>
+    <string name="n_late_body">About %1$d min behind. Ready by %2$s</string>
+
+    <!-- Morning briefing -->
+    <string name="n_brief_title">☀️ Your day</string>
+    <string name="n_brief_kind">%s day</string>
+    <string name="n_brief_first">First: %1$s at %2$s</string>
+    <string name="n_brief_first_min">First: %1$s at %2$s, about %3$d min</string>
+    <plurals name="n_brief_tasks"><item quantity="one">%d task</item><item quantity="other">%d tasks</item></plurals>
+    <string name="n_brief_overdue">, %d overdue</string>
+    <string name="n_brief_untimed">No time set: %s</string>
+    <plurals name="n_brief_meds"><item quantity="one">%1$d medicine dose, first at %2$s</item><item quantity="other">%1$d medicine doses, first at %2$s</item></plurals>
+    <string name="n_brief_nothing">Nothing planned yet.</string>
+    <string name="n_see_day">See my day</string>
+    <string name="n_change_day">Change day</string>
+
+    <!-- Evening wrap-up and habits left before bed -->
+    <string name="n_wrap_title">🌙 Wrap up your day</string>
+    <plurals name="n_wrap_left"><item quantity="one">%d thing left. Tick or move it, then plan tomorrow</item><item quantity="other">%d things left. Tick or move them, then plan tomorrow</item></plurals>
+    <string name="n_wrap_done">Everything done. Plan tomorrow?</string>
+    <string name="n_wrap_button">Wrap up</string>
+    <string name="n_not_tonight">Not tonight</string>
+    <string name="n_bed_title">🔔 Not done today</string>
+    <string name="n_bed_one">%s is still open. Tick it before bed and keep your streak.</string>
+    <string name="n_bed_many">Still open: %s</string>
+    <string name="n_in_15">In 15 min</string>
+
+    <!-- Settings › Reminders -->
+    <string name="rem_on">Reminders</string>
+    <string name="rem_on_sub">Water, habits, tasks, routines, medicine and daily summaries</string>
+    <string name="rem_blocked">Notifications are turned off for Dayflow in Android settings.</string>
+    <string name="rem_open_android">Open Android settings</string>
+    <string name="rem_quiet">Quiet while you sleep</string>
+    <string name="rem_quiet_sub">From finishing Going to sleep until I woke up; otherwise your sleep and wake-up times. Medicines set to ring through still ring.</string>
+    <string name="rem_running">Running routines</string>
+    <string name="rem_lock">Show on the lock screen</string>
+    <string name="rem_lock_sub">The routine you\'re doing, with Done and Skip</string>
+    <string name="rem_late">Tell me when I\'m running late</string>
+    <string name="rem_late_sub">Against Ready by, when steps have minutes</string>
+    <string name="rem_before_bed">Before bed</string>
+    <string name="rem_bed">Habits left before bed</string>
+    <string name="rem_bed_sub">Only if a habit is still open</string>
+    <string name="rem_bed_min">%d min before</string>
+    <string name="rem_battery">Keep reminders on time</string>
+    <string name="rem_battery_body">Some phones stop apps in the background to save battery, which delays reminders. Let Dayflow run in the background.</string>
+    <string name="rem_battery_xiaomi">On Xiaomi, Redmi and Poco: Settings › Apps › Dayflow › Battery saver › No restrictions, and turn on Autostart.</string>
+    <string name="rem_battery_samsung">On Samsung: Settings › Battery › Background usage limits › Never sleeping apps › add Dayflow.</string>
+    <string name="rem_battery_oppo">On Oppo, Realme and OnePlus: Settings › Battery › Dayflow › Allow background activity.</string>
+    <string name="rem_battery_vivo">On Vivo and iQOO: Settings › Battery › Background power consumption › Dayflow › Allow.</string>
+    <string name="rem_battery_other">Settings › Apps › Dayflow › Battery › Unrestricted.</string>
+    <string name="rem_open_battery">Open battery settings</string>
+</resources>

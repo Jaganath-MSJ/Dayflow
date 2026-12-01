@@ -57,8 +57,7 @@ import java.util.Locale
             if (p.quietEnabled) SetRow("Quiet from / to") { Row {
                 TimeBtn(p.quietStart) { scope.launch { SettingsRepo.store.quietStart(it) } }; Spacer(Modifier.width(6.dp))
                 TimeBtn(p.quietEnd) { scope.launch { SettingsRepo.store.quietEnd(it) } } } }
-            Btn("Send test", true, true, Modifier.padding(top = 12.dp)) {
-                com.dayflow.app.notify.Notifier.post(vm.getApplication(), "test", "🔔 Dayflow test", "Notifications are working!", "water", "water") } } }
+ } }
         item { Sec("🎙️ Voice & focus") }
         item { DCard {
             SetRow("Voice input", "Inline recognizer + system dialog fallback.") { Tag("ready", C.grn) }

@@ -13,6 +13,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import com.dayflow.app.data.Theme
 import androidx.core.content.ContextCompat
 import com.dayflow.app.notify.Notifier
+import com.dayflow.app.notify.Open
+import com.dayflow.app.ui.nav.Route
+import com.dayflow.app.ui.nav.UiSheet
 import com.dayflow.app.notify.runNow
 import com.dayflow.app.notify.schedule
 import com.dayflow.app.ui.Vm
@@ -21,26 +24,31 @@ import com.dayflow.app.ui.nav.AppShell
 
 class MainActivity : ComponentActivity() {
     private val vm: Vm by viewModels()
-    private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Notification permission is asked only from "Turn on reminders" (Settings › Reminders, the welcome screens)
         Notifier.init(this); schedule(this); runNow(this)
-        // POST_NOTIFICATIONS only exists on Android 13+; on Android 12 notifications are allowed without asking.
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-        if (savedInstanceState == null) handleIntent(intent)  // don't restart the moment on recreation
+        if (savedInstanceState == null) handleIntent(intent)  // don't repeat the action on recreation
         setContent {
             val dark = when (vm.prefs.value.theme) { Theme.Light -> false; Theme.Dark -> true; Theme.Follow -> isSystemInDarkTheme() }
             DfTheme(dark) { AppShell(vm) }
         }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
+
+    /** A notification, widget or shortcut opened the app: start a routine, or open a page (see notify.Open). */
     private fun handleIntent(i: Intent) {
-        val id = i.getStringExtra("moment")
-        i.removeExtra("moment")
-        if (!id.isNullOrBlank()) vm.startMoment(id)
+        val id = i.getStringExtra("moment"); val open = i.getStringExtra("open"); val arg = i.getStringExtra("arg").orEmpty()
+        i.removeExtra("moment"); i.removeExtra("open")
+        if (!id.isNullOrBlank()) { vm.startMoment(id); return }
+        when (open) {
+            Open.WRAP -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.open(Route.WrapUp) }
+            Open.RUNNER -> vm.runner = true
+            Open.KIND -> { vm.nav.selectTab(Route.Tab.Today); vm.uiSheet = UiSheet.Kind(arg.ifEmpty { com.dayflow.app.data.routineDay() }) }
+            Open.TASK -> vm.uiSheet = UiSheet.TaskView(arg, canEdit = false)
+            Open.TODAY -> vm.nav.selectTab(Route.Tab.Today)
+        }
     }
 }

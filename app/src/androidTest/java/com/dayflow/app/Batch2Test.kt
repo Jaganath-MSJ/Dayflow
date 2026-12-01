@@ -7,6 +7,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.dayflow.app.data.*
 import com.dayflow.app.notify.runReminders
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import com.dayflow.app.notify.schedule
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -27,19 +30,19 @@ class Batch2Test {
     // ---- #6 ----
     @Test fun movingTaskTimeAfterItsReminderRemindsAgain() = runBlocking {
         dao.putTask(task("t1", time = "00:00"))
-        runReminders(ctx)
+        runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         assertTrue(dao.notified().any { it.key == "t:t1:${today()}:00:00" })
         dao.putTask(dao.task("t1")!!.copy(time = "00:01"))   // user edits the time
-        runReminders(ctx)
+        runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         assertTrue("fires again for the new time", dao.notified().any { it.key == "t:t1:${today()}:00:01" })
     }
 
     @Test fun movingHabitTimeAfterItsReminderRemindsAgain() = runBlocking {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#FFB347", HabitType.Tick, 1, "", "0|1|2|3|4|5|6", "00:00", true, 1))
-        runReminders(ctx)
+        runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         assertTrue(dao.notified().any { it.key == "h:h1:${today()}:00:00" })
         dao.putHabit(dao.habit("h1")!!.copy(time = "00:02"))
-        runReminders(ctx)
+        runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         assertTrue(dao.notified().any { it.key == "h:h1:${today()}:00:02" })
     }
 

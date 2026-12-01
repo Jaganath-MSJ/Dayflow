@@ -76,7 +76,7 @@ object Repo {
     suspend fun touch() {
         _changes.value = _changes.value + 1
         com.dayflow.app.widget.refreshAll(app)
-        com.dayflow.app.notify.schedule(app)
+        com.dayflow.app.notify.refresh(app)
     }
     suspend fun resetAll() {
         withContext(Dispatchers.IO) { db.clearAllTables() }  // blocking call; Room forbids it on the main thread

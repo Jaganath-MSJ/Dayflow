@@ -1,0 +1,87 @@
+package com.dayflow.app.notify
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.work.*
+import com.dayflow.app.data.Repo
+import com.dayflow.app.data.SettingsRepo
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
+
+/*
+ * When reminder passes run (RELEASE_1.1.0 §9, phase 4.3):
+ *  - a WorkManager pass every 15 minutes as a safety net, and one just after midnight;
+ *  - a one-off pass at the next planned reminder, re-planned after every change in the app (Repo.touch);
+ *  - for medicine, an exact AlarmManager alarm, only when the person allowed "Alarms and reminders"
+ *    (off by default on Android 14) and turned on exact medicine alarms.
+ */
+
+class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        Repo.init(applicationContext); Notifier.init(applicationContext)
+        runReminders(applicationContext); return Result.success()
+    }
+}
+
+/** The periodic safety net and the after-midnight pass. Cheap; called on every start and change. */
+fun schedule(ctx: Context) {
+    val wm = WorkManager.getInstance(ctx)
+    wm.enqueueUniquePeriodicWork("dayflow-reminders", ExistingPeriodicWorkPolicy.KEEP,
+        PeriodicWorkRequestBuilder<ReminderWorker>(15, TimeUnit.MINUTES).build())
+    // A pass just after midnight rolls the day over instead of waiting for the next periodic run. KEEP leaves an
+    // already-queued one alone; once it has run, the next schedule() call queues the following night.
+    wm.enqueueUniqueWork("dayflow-midnight", ExistingWorkPolicy.KEEP,
+        OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(msUntilAfterMidnight(), TimeUnit.MILLISECONDS).build())
+}
+
+/** Milliseconds from now until 00:01 tomorrow (local time). */
+fun msUntilAfterMidnight(now: Calendar = Calendar.getInstance()): Long {
+    val next = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 1)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    return next.timeInMillis - now.timeInMillis
+}
+
+/** A reminder pass after a snooze (a snooze is shorter than the 15-minute safety net). */
+fun runAfter(ctx: Context, key: String, minutes: Int) {
+    WorkManager.getInstance(ctx).enqueueUniqueWork("dayflow-snooze-$key", ExistingWorkPolicy.REPLACE,
+        OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(minutes.toLong(), TimeUnit.MINUTES).build())
+}
+
+fun runNow(ctx: Context) {
+    WorkManager.getInstance(ctx).enqueueUniqueWork("dayflow-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ReminderWorker>().build())
+}
+
+/**
+ * After any change: re-plans the next reminder pass and the next exact medicine alarm, and refreshes the running
+ * routine on the lock screen. Called from Repo.touch().
+ */
+suspend fun refresh(ctx: Context) {
+    schedule(ctx)
+    val now = LocalDateTime.now()
+    val minute = now.hour * 60 + now.minute
+    val shown = Repo.dao.notified().map { it.key }.toSet()
+    val upcoming = planDay(ctx, now).filter { it.at > minute && it.key !in shown }
+    upcoming.minOfOrNull { it.at }?.let { at ->
+        val delay = java.time.Duration.between(now, now.toLocalDate().atStartOfDay().plusMinutes(at.toLong())).toMillis().coerceAtLeast(0)
+        WorkManager.getInstance(ctx).enqueueUniqueWork("dayflow-next", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).build())
+    }
+    scheduleExactMedicine(ctx, upcoming.filter { it.kind == Kind.Med }.minOfOrNull { it.at }?.let { now.toLocalDate().atStartOfDay().plusMinutes(it.toLong()) })
+    Notifier.updateRunning(ctx)
+}
+
+/** Sets (or clears) the one exact alarm for the next medicine dose. */
+private suspend fun scheduleExactMedicine(ctx: Context, at: LocalDateTime?) {
+    val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+    val pi = PendingIntent.getBroadcast(ctx, 77, Intent(ctx, AlarmReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val allowed = SettingsRepo.current().exactMedAlarms && am.canScheduleExactAlarms()
+    if (at == null || !allowed) { am.cancel(pi); return }
+    try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi) }
+    catch (_: SecurityException) { am.cancel(pi) }
+}

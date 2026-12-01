@@ -81,7 +81,14 @@ data class Prefs(
     val exactMedAlarms: Boolean = false,
     /** the day the evening wrap-up was last finished (yyyy-MM-dd) */
     val wrappedOn: String? = null,
-)
+    /** reminders stay quiet while you sleep (Settings › Reminders) */
+    val quietSleep: Boolean = true,
+    /** today's last glass: "yyyy-MM-dd|minutes since midnight" (water reminders count from it, ISS-39) */
+    val lastGlass: String? = null,
+) {
+    /** Minutes since midnight of the last glass on [day], or null. */
+    fun lastGlassOn(day: String): Int? = lastGlass?.split('|')?.takeIf { it.size == 2 && it[0] == day }?.get(1)?.toIntOrNull()
+}
 
 class PrefsStore(private val store: DataStore<Preferences>) {
     private object K {
@@ -112,6 +119,8 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         val roll = stringPreferencesKey("last_roll_day")
         /** the day the evening wrap-up was finished */
         val wrapped = stringPreferencesKey("wrapped_on")
+        val quietSleep = booleanPreferencesKey("quiet_sleep")
+        val lastGlass = stringPreferencesKey("last_glass")
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
@@ -128,7 +137,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
             wrapUpOn = p[K.eOn] ?: true, wrapUpAt = p[K.eAt],
             beforeBedOn = p[K.bOn] ?: true, beforeBedMin = p[K.bMin] ?: 30,
             liveLock = p[K.lLock] ?: true, liveLate = p[K.lLate] ?: true, exactMedAlarms = p[K.exact] ?: false,
-            wrappedOn = p[K.wrapped])
+            wrappedOn = p[K.wrapped], quietSleep = p[K.quietSleep] ?: true, lastGlass = p[K.lastGlass])
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
@@ -139,6 +148,8 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun lastRollDay(): String? = store.data.first()[K.roll]
     suspend fun lastRollDay(d: String) = set { it[K.roll] = d }
     suspend fun wrappedOn(d: String) = set { it[K.wrapped] = d }
+    suspend fun quietSleep(v: Boolean) = set { it[K.quietSleep] = v }
+    suspend fun lastGlass(day: String, minute: Int) = set { it[K.lastGlass] = "$day|$minute" }
     suspend fun name(v: String) = set { it[K.name] = v }
     suspend fun waterGoal(v: Int) = set { it[K.wg] = v }
     suspend fun waterInterval(v: Int) = set { it[K.wi] = v }

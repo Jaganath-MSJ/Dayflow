@@ -68,7 +68,10 @@ private fun Page(vm: Vm, route: Route) {
     when (route) {
         is Route.Tab -> TabPage(vm, route)
         Route.Settings -> SettingsScreen(vm)
-        is Route.SettingsPage -> SettingsPageScreen(vm, route.page)
+        is Route.SettingsPage -> when (route.page) {
+            SettingsSection.Reminders -> com.dayflow.app.ui.screens.RemindersSettings(vm)
+            else -> SettingsPageScreen(vm, route.page)
+        }
         Route.LegacySettings -> Column(Modifier.fillMaxSize()) {
             DfTopBar(stringResource(R.string.settings_current), onBack = { vm.nav.back() })
             Legacy(vm) { MoreScreen(vm) }

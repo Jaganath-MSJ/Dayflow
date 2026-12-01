@@ -23,7 +23,9 @@ object HabitRepo {
         dao.putLog(HabitLog(d, h, v))
         // done in the Repo.app / a widget / a notification → its reminder is no longer needed (#11)
         if (h == "water") { if (v > old) Repo.clearReminders("w:$d:") }
-        else dao.habit(h)?.let { if (doneHabit(it, d)) Repo.clearReminders("h:$h:$d") }
+        else dao.habit(h)?.let { if (doneHabit(it, d)) { Repo.clearReminders("h:$h:$d")
+            // "Habits left before bed" disappears once the last one is ticked
+            if (dao.habitsOnce().none { x -> x.id != WATER_ID && scheduled(x, calOf(d)) && !doneHabit(x, d) }) Repo.clearReminders("bed:$d") } }
         Repo.touch()
     }
     suspend fun tickHabit(id: String) {
