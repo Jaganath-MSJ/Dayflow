@@ -44,6 +44,13 @@ android {
             // The upload key when keystore.properties exists; otherwise the debug key (side-loading only).
             signingConfig = signingConfigs.getByName(if (hasUploadKey) "upload" else "debug")
         }
+        // Release code (R8, not debuggable) signed with the debug key: for measuring start-up and checking a
+        // release-like build on a test phone. Never uploaded.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -123,5 +130,6 @@ dependencies {
     androidTestImplementation("androidx.room:room-testing:2.8.5")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.11.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4-accessibility")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

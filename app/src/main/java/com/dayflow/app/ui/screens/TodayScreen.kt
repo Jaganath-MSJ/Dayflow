@@ -78,14 +78,14 @@ private fun Header(vm: Vm, date: LocalDate) {
 
 @Composable
 fun KindChip(k: DayKind, onClick: (() -> Unit)?) {
-    val c = Df.colors
+    val c = Df.colors; val label = stringResource(R.string.kind_day, k.name)
     Row(Modifier.heightIn(min = Size.touch).clip(RoundedCornerShape(Radius.pill))
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-        .semantics(mergeDescendants = true) {}.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // TalkBack: "Office day" (an empty description here used to make the chip silent)
+        .semantics(mergeDescendants = true) { contentDescription = label }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(Radius.pill)).background(c.surf2).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("${k.icon} ${k.name}", style = Df.type.label, color = c.ink,
-                modifier = Modifier.semantics { contentDescription = "" })
+            Text("${k.icon} ${k.name}", style = Df.type.label, color = c.ink, modifier = Modifier.clearAndSetSemantics { })
             if (onClick != null) Icon(Icons.Filled.KeyboardArrowDown, null, tint = c.mut, modifier = Modifier.size(18.dp))
         }
     }
@@ -127,7 +127,8 @@ private fun DayArc(vm: Vm, date: LocalDate) {
                 val (x, y) = bez(tOf(r.usualTime ?: wake)); val o = pt(x, y); val done = vm.routineDone(r.id, date)
                 val col = runCatching { col(r.color) }.getOrDefault(c.acc)
                 val label = if (done) stringResource(R.string.arc_marker_done, r.name) else stringResource(R.string.arc_marker_at, r.name, fmtMinute(r.usualTime))
-                val d = 36.dp; val half = with(density) { (d / 2).toPx() }
+                // 48 dp to tap; the dot inside stays 28 dp
+                val d = Size.touch; val half = with(density) { (d / 2).toPx() }
                 Box(Modifier.offset(with(density) { (o.x - half).toDp() }, with(density) { (o.y - half).toDp() }).size(d)
                     .clip(CircleShape).clickable(role = Role.Button) { vm.startMoment(r.id) }.semantics { contentDescription = label },
                     contentAlignment = Alignment.Center) {

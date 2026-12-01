@@ -116,8 +116,12 @@ fun suggestedPreset(answers: List<String>) = answers.firstOrNull()?.let { ANSWER
 @Composable
 private fun GridRow(vm: Vm, name: String, stored: String?, kinds: List<DayKind>, onToggle: (String) -> Unit) {
     val on = parseKinds(stored)
+    // with large text the name gets its own line, so it isn't cut to "I wo…" (the boxes stay under their icons)
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    if (stacked) Text(name, style = Df.type.body, color = Df.colors.ink, modifier = Modifier.padding(top = Space.s))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = Df.type.body, color = Df.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (stacked) Spacer(Modifier.weight(1f))
+        else Text(name, style = Df.type.body, color = Df.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         kinds.forEach { k ->
             val checked = onKind(on, k.id)
             val desc = stringResource(R.string.dt_grid_cell, name, k.name)
@@ -133,7 +137,7 @@ private fun GridRow(vm: Vm, name: String, stored: String?, kinds: List<DayKind>,
 /** The four suggested lists; choosing one replaces the kinds and the usual week (routines and habits stay). */
 @Composable
 private fun PresetList(vm: Vm, title: String, after: () -> Unit = {}) {
-    SecHead(title)
+    if (title.isNotEmpty()) SecHead(title)
     KIND_PRESETS.values.forEach { pr ->
         DfCard(Modifier.padding(bottom = Space.s), onClick = { vm.run { DayTypesRepo.applyPreset(pr.key) }; after() }) {
             Text(pr.name, style = Df.type.bodyStrong, color = Df.colors.ink)
@@ -166,9 +170,10 @@ fun KindEditSheet(vm: Vm, id: String?, close: () -> Unit) {
             DfTextField(stringResource(R.string.dt_name), name, { name = it.take(20) }, Modifier.weight(1f), stringResource(R.string.dt_name_hint))
         }
         Label(stringResource(R.string.dt_icon))
-        LazyVerticalGrid(GridCells.Fixed(8), Modifier.fillMaxWidth().heightIn(max = 120.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(Size.touch), Modifier.fillMaxWidth().heightIn(max = 160.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(KIND_EMOJIS) { e ->
                 Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(Radius.check)).background(if (e == icon) Df.colors.acc.copy(alpha = .3f) else Df.colors.surf2)
+                    .then(if (e == icon) Modifier.border(2.dp, Df.colors.accText, RoundedCornerShape(Radius.check)) else Modifier)
                     .selectable(e == icon, role = Role.RadioButton) { icon = e }.semantics { contentDescription = e }, contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) }
             }
         }

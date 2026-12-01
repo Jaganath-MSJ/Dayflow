@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -154,11 +155,13 @@ fun DfButton(
         modifier.heightIn(min = Size.touch).clip(RoundedCornerShape(Radius.pill))
             .background(if (enabled) bg else c.surf2)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 18.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, tint = if (enabled) fg else c.mut, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, style = Df.type.label.copy(fontSize = Df.type.body.fontSize), color = if (enabled) fg else c.mut, maxLines = 1)
+        // up to two lines: with large text "Finish later" was cut to "Finish" (one line drops whole words silently)
+        Text(text, style = Df.type.label.copy(fontSize = Df.type.body.fontSize), color = if (enabled) fg else c.mut, maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -304,7 +307,10 @@ fun DfBottomSheet(onDismissRequest: () -> Unit, title: String? = null, content: 
         onDismissRequest = onDismissRequest, sheetState = state,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         containerColor = Df.colors.surf, contentColor = Df.colors.ink, scrimColor = Df.colors.scrim,
-        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = Space.m).size(44.dp, 5.dp).clip(CircleShape).background(Df.colors.line)) },
+        // M3 makes the handle area tappable (collapse/close), so it needs a name and a 48 dp target (ISS-27/28)
+        dragHandle = { val label = stringResource(R.string.sheet_handle)
+            Box(Modifier.size(64.dp, Size.touch).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(Df.colors.line)) } },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = Space.xl)) {
             if (title != null) Text(title, style = Df.type.title, color = Df.colors.ink,
@@ -419,10 +425,12 @@ fun <T> DfSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -
             val on = v == selected
             Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(Radius.pill))
                 .background(if (on) c.surf2 else Color.Transparent)
+                // not by colour alone: the chosen one also gets an outline and bold text
+                .then(if (on) Modifier.border(1.5.dp, c.ink.copy(alpha = .55f), RoundedCornerShape(Radius.pill)) else Modifier)
                 .clickable(role = Role.RadioButton) { onSelect(v) }
                 .semantics { this.selected = on }.padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center) {
-                Text(label, style = Df.type.label, color = if (on) c.ink else c.mut, maxLines = 2,
+                Text(label, style = if (on) Df.type.label.copy(fontWeight = FontWeight.Bold) else Df.type.label, color = if (on) c.ink else c.mut, maxLines = 2,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -468,7 +476,7 @@ fun DfDayPills(days: Set<Int>, onToggle: (Int) -> Unit, short: List<String>, lon
                 .background(if (on) Df.colors.acc else Df.colors.surf2)
                 .toggleable(on, role = Role.Checkbox) { onToggle(d) }
                 .semantics { contentDescription = long[d] }, contentAlignment = Alignment.Center) {
-                Text(short[d], style = Df.type.label, color = if (on) Df.colors.accInk else Df.colors.mut)
+                Text(short[d], style = if (on) Df.type.label.copy(fontWeight = FontWeight.Bold) else Df.type.label, color = if (on) Df.colors.accInk else Df.colors.mut)
             }
         }
     }

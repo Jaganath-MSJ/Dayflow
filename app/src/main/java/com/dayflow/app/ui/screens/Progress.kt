@@ -35,8 +35,11 @@ import java.util.Locale
 private enum class View { Day, Week, Month }
 
 /** The first day there is anything recorded (Progress › Day goes back to it). */
+/** The earliest day to show: the first with any history, and always at least yesterday so Fix yesterday is reachable
+ *  even when nothing was logged yesterday. */
 private fun Vm.firstDay(today: LocalDate): LocalDate =
-    (logs.value.map { it.date } + runs.value.map { it.date } + taskDone.value.map { it.date }).minOrNull()?.let { LocalDate.parse(it) }?.coerceAtMost(today) ?: today
+    ((logs.value.map { it.date } + runs.value.map { it.date } + taskDone.value.map { it.date }).minOrNull()?.let { LocalDate.parse(it) } ?: today)
+        .coerceAtMost(today.minusDays(1))
 
 /** Progress (RELEASE_1.1.0 §7): Day (today and every past day, Fix yesterday), Week, Month, sleep and work, habits. */
 @Composable

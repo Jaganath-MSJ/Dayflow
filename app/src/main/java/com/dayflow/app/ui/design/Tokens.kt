@@ -54,8 +54,8 @@ val LightColors = DfColors(
     isDark = false,
     bg = Color(0xFFF4F6FC), surf = Color(0xFFFFFFFF), surf2 = Color(0xFFE9EDF8),
     ink = Color(0xFF181A33), mut = Color(0xFF555B7E), line = Color(0xFFDCE1F0),
-    acc = Color(0xFFE8901A), accInk = Color(0xFF2A1600), accText = Color(0xFFA65C00),
-    water = Color(0xFF0E8793), night = Color(0xFF5B4BD6), done = Color(0xFF21864B), alert = Color(0xFFC92E45),
+    acc = Color(0xFFE8901A), accInk = Color(0xFF2A1600), accText = Color(0xFF9E5700),
+    water = Color(0xFF0B7782), night = Color(0xFF5B4BD6), done = Color(0xFF1E7B45), alert = Color(0xFFC92E45),
     arcFuture = Color(0xFFC9D0E6), sky1 = Color(0xFFFFF3DF), sky2 = Color(0xFFF4F6FC),
     scrim = Color(0x73181A33),
 )

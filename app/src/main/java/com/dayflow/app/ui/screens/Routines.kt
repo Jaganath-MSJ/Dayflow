@@ -25,6 +25,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayflow.app.*
@@ -79,7 +80,7 @@ fun SearchField(q: String, onChange: (String) -> Unit, hint: String) {
 
 /** A borderless text input (search, checklist items). */
 @Composable
-fun PlainField(value: String, onChange: (String) -> Unit, hint: String, number: Boolean = false, modifier: Modifier = Modifier) {
+fun PlainField(value: String, onChange: (String) -> Unit, hint: String, number: Boolean = false, modifier: Modifier = Modifier, padH: Dp = 0.dp) {
     val c = Df.colors
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
     val change by rememberUpdatedState(onChange)
@@ -90,7 +91,7 @@ fun PlainField(value: String, onChange: (String) -> Unit, hint: String, number: 
         textStyle = Df.type.body.copy(color = c.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.acc),
         keyboardOptions = if (number) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
             else androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
-        decorator = { inner -> Box { if (state.text.isEmpty()) Text(hint, style = Df.type.body, color = c.mut); inner() } })
+        decorator = { inner -> Box(Modifier.padding(horizontal = padH)) { if (state.text.isEmpty()) Text(hint, style = Df.type.body, color = c.mut); inner() } })
 }
 
 /** The prototype's floating "+ New …" button. */
@@ -209,11 +210,12 @@ fun RoutineEditor(vm: Vm, id: String?) {
                 if (ks.on) KindPills(vm, parseKinds(m.kinds)) { m = m.copy(kinds = storeKinds(it)) }
             }
             Label(stringResource(R.string.routine_colour))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            // wraps: eight 48 dp targets don't fit one line on a typical phone (the last ones were cut off)
+            FlowRowCompat {
                 PALETTE.forEachIndexed { i, hex ->
-                    val on = m.color == hex
+                    val on = m.color == hex; val name = stringResource(R.string.routine_colour_n, i + 1, PALETTE.size)
                     Box(Modifier.size(Size.touch).clip(CircleShape).clickable(role = Role.RadioButton) { m = m.copy(color = hex) }
-                        .semantics { contentDescription = "${i + 1}"; selected = on }, contentAlignment = Alignment.Center) {
+                        .semantics { contentDescription = name; selected = on }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(34.dp).clip(CircleShape).background(col(hex))
                             .border(if (on) 3.dp else 0.dp, Df.colors.ink, CircleShape))
                     }
@@ -243,9 +245,9 @@ fun RoutineEditor(vm: Vm, id: String?) {
                                     tint = Df.colors.mut, modifier = Modifier.draggableHandle().size(Size.touch).padding(12.dp))
                                 Box(Modifier.weight(1f)) { PlainField(s.text, { t -> steps = steps.map { if (it.id == s.id) it.copy(text = t) else it } },
                                     stringResource(R.string.routine_item_n, i + 1)) }
-                                Box(Modifier.width(56.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(Radius.check)).background(Df.colors.surf2).padding(horizontal = 6.dp)) {
+                                Box(Modifier.width(56.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(Radius.check)).background(Df.colors.surf2)) {
                                     PlainField(s.minutes, { t -> steps = steps.map { if (it.id == s.id) it.copy(minutes = t.filter(Char::isDigit).take(3)) else it } },
-                                        stringResource(R.string.routine_min), number = true)
+                                        stringResource(R.string.routine_min), number = true, padH = 6.dp)
                                 }
                                 DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, s.text), { steps = steps.filter { it.id != s.id } }, tint = Df.colors.mut)
                             }

@@ -95,6 +95,9 @@ fun HabitPage(vm: Vm, id: String) {
                             val r = CornerRadius(5.dp.toPx())
                             if (pz) drawRoundRect(c.mut, cornerRadius = r, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
                             else drawRoundRect(if (ok) c.done else c.surf2, cornerRadius = r)
+                            // a tick too, so done days don't rely on colour alone
+                            if (ok) { val w = size.width; drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .26f, w * .52f); lineTo(w * .43f, w * .68f); lineTo(w * .74f, w * .34f) },
+                                if (c.isDark) c.bg else androidx.compose.ui.graphics.Color.White, style = Stroke(w * .1f, cap = androidx.compose.ui.graphics.StrokeCap.Round)) }
                         }
                     }
                 }

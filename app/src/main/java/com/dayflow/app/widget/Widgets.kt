@@ -115,7 +115,8 @@ class TaskToggle : ActionCallback {
 }
 
 private fun bg(alphaPct: Int) = ColorProvider(Color(SURF).copy(alpha = alphaPct / 100f))
-private val TILE = ColorProvider(Color(SURF).copy(alpha = 0.78f))
+// 85%: secondary text on a tile over a white wallpaper stays above 4.5:1 (ContrastTest)
+private val TILE = ColorProvider(Color(SURF).copy(alpha = 0.85f))
 private fun clear(alpha: Int) = alpha < 50
 
 @Composable private fun Shell(alpha: Int, content: @Composable ColumnScope.() -> Unit) =

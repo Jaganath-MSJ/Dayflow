@@ -171,6 +171,7 @@
     <string name="routine_usual_time_hint">Sets its place in the list and on the day arc. Without a time it\'s an Any time routine and isn\'t on Today.</string>
     <string name="routine_ready_by">Ready by (optional)</string>
     <string name="routine_colour">Colour</string>
+    <string name="routine_colour_n">Colour %1$d of %2$d</string>
     <string name="routine_optional">Checklist is optional</string>
     <string name="routine_optional_sub">Finish without ticking every item</string>
     <string name="routine_checklist">Checklist</string>
@@ -358,4 +359,5 @@
     <string name="wrap_done_today">Done for today</string>
     <string name="wrap_moved">Moved to tomorrow</string>
     <string name="wrap_wrapped">Day wrapped up. Good night</string>
+    <string name="sheet_handle">Sheet handle</string>
 </resources>
