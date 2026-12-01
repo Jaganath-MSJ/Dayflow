@@ -35,6 +35,10 @@ fun fmtT(t: String?): String {
     val ap = if (h >= 12) "PM" else "AM"; h %= 12; if (h == 0) h = 12
     return "$h:${pad(m)} $ap"
 }
+/** "750 ml", or "1.25 L" from 1 L up. */
+fun fmtMl(ml: Int): String = if (ml >= 1000) litres(ml) + " L" else "$ml ml"
+/** ml as litres without trailing zeros: 1250 → "1.25", 2000 → "2", 750 → "0.75". */
+fun litres(ml: Int): String = String.format(Locale.US, "%.2f", ml / 1000.0).trimEnd('0').trimEnd('.')
 fun fmtDur(min: Int) = "${min/60}h ${pad(min%60)}m"
 fun dow(c: Calendar) = c.get(Calendar.DAY_OF_WEEK) - 1
 fun last7(): List<String> = (6 downTo 0).map { dstr(addDays(-it)) }

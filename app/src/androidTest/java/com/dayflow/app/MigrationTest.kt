@@ -10,6 +10,7 @@ import com.dayflow.app.data.MIGRATION_1_2
 import com.dayflow.app.data.MIGRATION_2_3
 import com.dayflow.app.data.MIGRATION_3_4
 import com.dayflow.app.data.MIGRATION_4_5
+import com.dayflow.app.data.MIGRATION_5_6
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -106,5 +107,84 @@ class MigrationTest {
             assertEquals(1, room.dao().mitemsOnce().size)
             assertTrue("v1 -> v3 chain created the history table", room.dao().taskDoneOnce().isEmpty())
         } finally { room.close(); ctx.deleteDatabase(name) }
+    }
+
+    /** v5 → v6 on a schema-built database: water to ml, medicine times and missed steps to rows, routine times. */
+    @Test fun v5ToV6MovesListsToRowsAndWaterToMl() {
+        helper.createDatabase(name, 5).apply {
+            execSQL("INSERT INTO habits VALUES ('water','Drink water','💧','#39D0D8','count',8,'glasses','0|1|2|3|4|5|6',NULL,1,0)")
+            execSQL("INSERT INTO habit_logs VALUES ('2026-11-20','water',6)")
+            execSQL("INSERT INTO habits VALUES ('walk','Walk','🚶','#4ADE80','tick',1,'','0|1|2|3|4|5|6',NULL,1,1)")
+            execSQL("INSERT INTO habit_logs VALUES ('2026-11-20','walk',1)")
+            execSQL("INSERT INTO moments (id, mkey, type, name, icon, color, aliases, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days) " +
+                "VALUES ('m-office','office','routine','Before office','🏢','#5EA8FF','',2,NULL,1,1,0,'1|2|3|4|5')")
+            execSQL("INSERT INTO moments (id, mkey, type, name, icon, color, aliases, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days) " +
+                "VALUES ('p1',NULL,'place','Market','🛒','#F472B6','',0,NULL,2,0,1,'0|1|2|3|4|5|6')")
+            execSQL("INSERT INTO moment_items VALUES ('i1','m-office','ID card',0)")
+            execSQL("INSERT INTO medicines VALUES ('med1','Vitamin D','1 tablet','09:00|21:00|9:5',10,0,1,0)")
+            execSQL("INSERT INTO moment_runs VALUES ('r1','m-office','2026-11-20',0,3,5,'ID card|Laptop','late')")
+            execSQL("INSERT INTO moment_runs VALUES ('r2','m-office','2026-11-21',0,5,5,'','')")
+            execSQL("INSERT INTO active VALUES ('active','m-office',0,'i1','')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(name, 6, true, MIGRATION_5_6)
+        db.query("SELECT goal, unit FROM habits WHERE id = 'water'").use { c -> c.moveToNext(); assertEquals(2000, c.getInt(0)); assertEquals("ml", c.getString(1)) }
+        db.query("SELECT value FROM habit_logs WHERE habitId = 'water'").use { c -> c.moveToNext(); assertEquals("6 glasses = 1500 ml", 1500, c.getInt(0)) }
+        db.query("SELECT value FROM habit_logs WHERE habitId = 'walk'").use { c -> c.moveToNext(); assertEquals("other habits unchanged", 1, c.getInt(0)) }
+        db.query("SELECT kinds FROM habits").use { c -> while (c.moveToNext()) assertTrue("every kind", c.isNull(0)) }
+        db.query("SELECT time FROM med_times WHERE medId = 'med1' ORDER BY time").use { c ->
+            val t = mutableListOf<String>(); while (c.moveToNext()) t += c.getString(0)
+            assertEquals(listOf("09:00", "09:05", "21:00"), t)
+        }
+        db.query("SELECT name, dose, snoozeMin, enabled FROM medicines").use { c ->
+            c.moveToNext(); assertEquals("Vitamin D", c.getString(0)); assertEquals("1 tablet", c.getString(1)); assertEquals(10, c.getInt(2)); assertEquals(1, c.getInt(3))
+        }
+        db.query("SELECT runId, sortOrder, text FROM run_missed ORDER BY runId, sortOrder").use { c ->
+            val t = mutableListOf<String>(); while (c.moveToNext()) t += "${c.getString(0)}:${c.getInt(1)}:${c.getString(2)}"
+            assertEquals(listOf("r1:0:ID card", "r1:1:Laptop"), t)
+        }
+        db.query("SELECT COUNT(*), MAX(note) FROM moment_runs").use { c -> c.moveToNext(); assertEquals(2, c.getInt(0)); assertEquals("late", c.getString(1)) }
+        db.query("SELECT id, usualTime, readyBy, kinds, days, showOnHome FROM moments ORDER BY sortOrder").use { c ->
+            c.moveToNext(); assertEquals(540, c.getInt(1)); assertTrue(c.isNull(2)); assertTrue(c.isNull(3)); assertEquals("1|2|3|4|5", c.getString(4))
+            c.moveToNext(); assertTrue("a place has no time", c.isNull(1)); assertEquals(0, c.getInt(5))
+        }
+        db.query("SELECT minutes FROM moment_items").use { c -> c.moveToNext(); assertTrue(c.isNull(0)) }
+        db.query("SELECT checked, skipped FROM active").use { c -> c.moveToNext(); assertEquals("i1", c.getString(0)); assertEquals("", c.getString(1)) }
+    }
+
+    /**
+     * A real database file written by Dayflow 1.0.4's own code (androidTest/assets/dayflow-1.0.4.db: water in
+     * glasses with a goal of 10, a medicine at "08:00|20:30", a routine run with two steps left, a paused routine,
+     * a weekdays routine, tasks with history). Opened with the app's builder, it must come through complete.
+     */
+    @Test fun realV104DatabaseUpgrades() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = ctx.getDatabasePath("real-1.0.4.db").apply { parentFile?.mkdirs(); delete() }
+        InstrumentationRegistry.getInstrumentation().context.assets.open("dayflow-1.0.4.db").use { i -> file.outputStream().use { i.copyTo(it) } }
+        val room = Room.databaseBuilder(ctx, Db::class.java, file.name).addMigrations(*ALL_MIGRATIONS).build()
+        try {
+            val dao = room.dao()
+            val water = dao.habit("water")!!
+            assertEquals(2500, water.goal); assertEquals("ml", water.unit)
+            assertEquals(listOf(1500, 2500, 750), listOf("2026-11-20", "2026-11-21", "2026-11-22").map { dao.log(it, "water")!!.value })
+            assertEquals(20, dao.log("2026-11-22", "h-read")!!.value)
+            assertEquals(listOf("08:00", "20:30"), dao.timesOf("med-bp"))
+            assertEquals("Amlodipine", dao.medsOnce().single().name)
+            assertNotNull(dao.medLog("2026-11-21", "med-bp@08:00")!!.takenAt)
+            val missed = dao.missedOnce().filter { it.runId == "r2" }.sortedBy { it.sortOrder }.map { it.text }
+            assertEquals(listOf("ID card", "Laptop + charger"), missed)
+            assertEquals("late bus", dao.runsOnce().first { it.id == "r2" }.note)
+            val ms = dao.momentsOnce().associateBy { it.id }
+            assertEquals(390, ms["m-wake"]!!.usualTime); assertEquals(540, ms["m-office"]!!.usualTime)
+            assertEquals(1110, ms["m-home"]!!.usualTime); assertEquals(1380, ms["m-sleep"]!!.usualTime)
+            assertNull(ms["p-market"]!!.usualTime)
+            assertEquals("1|2|3|4|5", ms["m-office"]!!.days)
+            assertFalse("still paused", ms["m-home"]!!.showOnHome)
+            assertTrue(ms.values.all { it.kinds == null && it.readyBy == null })
+            assertEquals(2, dao.mitemsOnce().count { it.momentId == "p-market" })
+            assertEquals(2, dao.tasksOnce().size); assertEquals(2, dao.itemsOnce().size)
+            assertEquals(1, dao.taskDoneOnce().size); assertEquals(1, dao.sleepsOnce().size)
+            assertTrue(dao.kindsOnce().isEmpty() && dao.kindChangesOnce().isEmpty() && dao.skipsOnce().isEmpty())
+        } finally { room.close(); ctx.deleteDatabase(file.name) }
     }
 }

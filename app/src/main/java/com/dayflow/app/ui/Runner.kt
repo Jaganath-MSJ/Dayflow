@@ -153,7 +153,7 @@ import java.util.Calendar
                     Row { StatTile("🎯", "${r.pct}%", "habits", LocalAcc.current.first, Modifier.weight(1f))
                         Spacer(Modifier.width(8.dp)); StatTile("🗒️", "${r.tasksDone}", "tasks", C.grn, Modifier.weight(1f)) }
                     Spacer(Modifier.height(8.dp))
-                    Row { StatTile("💧", r.waterAvg, "glasses/day", C.aqua, Modifier.weight(1f))
+                    Row { StatTile("💧", r.waterAvg, "water/day", C.aqua, Modifier.weight(1f))
                         Spacer(Modifier.width(8.dp)); StatTile("😴", fmtDur(r.sleepAvg), "avg sleep", C.vio, Modifier.weight(1f)) }
                     Text(r.headline, color = C.mut, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
                     Btn("Regenerate", true, false, Modifier.fillMaxWidth()) { vm.run { vm.review = DayRepo.generateReview() } } }
@@ -315,7 +315,7 @@ import java.util.Calendar
     Head(if (vm.editId == null) "Add medicine" else "Edit medicine", vm)
     Field("Name", d.name, { vm.draft = d.copy(name = it) }, "e.g. Vitamin D")
     Field("Dose / note", d.dose, { vm.draft = d.copy(dose = it) }, "1 tablet after food")
-    Field("Times (| separated)", d.times, { vm.draft = d.copy(times = it) }, "09:00|21:00")
+    Field("Times (| separated)", vm.medTimesText, { vm.medTimesText = it }, "09:00|21:00")
     Text("SNOOZE", color = C.mut, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(5,10,15,30).forEach { m ->
         Btn("${m}m", d.snoozeMin == m, true, Modifier.weight(1f)) { vm.draft = d.copy(snoozeMin = m) } } }

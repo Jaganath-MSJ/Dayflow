@@ -29,7 +29,7 @@ class MomentsTest {
         assertFalse("hidden after completing today", "m-office" in home())
         // a run from yesterday doesn't hide it today
         dao.delRunsBefore("9999")
-        dao.putRun(MomentRun("r1", "m-office", dstr(calOf(routineDay()).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }), nowMs(), 5, 5, "", ""))
+        dao.putRun(MomentRun("r1", "m-office", dstr(calOf(routineDay()).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }), nowMs(), 5, 5, ""))
         assertTrue("back the next day", "m-office" in home())
     }
 

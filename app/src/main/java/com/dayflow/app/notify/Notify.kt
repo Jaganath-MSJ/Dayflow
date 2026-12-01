@@ -53,7 +53,7 @@ object Notifier {
             .setContentTitle(title).setContentText(body).setAutoCancel(true)
             .setContentIntent(open(ctx, if (kind == "moment") id else ""))
         when (kind) {
-            "water" -> { b.addAction(0, "+1 Glass", pi(ctx, A.WATER, key)); b.addAction(0, "Snooze", pi(ctx, A.MENU, key, title)) }
+            "water" -> { b.addAction(0, "+1 glass", pi(ctx, A.WATER, key)); b.addAction(0, "Snooze", pi(ctx, A.MENU, key, title)) }
             "habit" -> { b.addAction(0, "Done", pi(ctx, A.HABIT, key, id)); b.addAction(0, "Snooze", pi(ctx, A.MENU, key, title)) }
             "task" -> { b.addAction(0, "Done", pi(ctx, A.TASK, key, id)); b.addAction(0, "Snooze", pi(ctx, A.MENU, key, title)); b.addAction(0, "Open", open(ctx)) }
             "med" -> { b.addAction(0, "Taken", pi(ctx, A.MED, key, id)); b.addAction(0, "Snooze", pi(ctx, A.MENU, key, title)) }
@@ -86,7 +86,7 @@ class ActionReceiver : BroadcastReceiver() {
             try {
                 Repo.init(ctx)
                 when (intent.action) {
-                    A.WATER -> { WaterRepo.addWater(1); Notifier.cancel(ctx, key) }
+                    A.WATER -> { WaterRepo.addGlasses(1); Notifier.cancel(ctx, key) }
                     // notification buttons may be stale, so they set state rather than toggle it
                     A.HABIT -> { HabitRepo.completeHabit(extra); Notifier.cancel(ctx, key) }
                     A.TASK -> { TaskRepo.completeTask(extra); Notifier.cancel(ctx, key) }
@@ -166,7 +166,7 @@ suspend fun runReminders(ctx: Context) {
         val cnt = HabitRepo.logVal(t, "water"); val st = tmin(p.waterStart); val en = tmin(p.waterEnd)
         if (st != null && en != null && p.waterInterval > 0 && cnt < w.goal && nm in st..en) {
             val k = (nm - st) / p.waterInterval
-            fire("w:$t:$k", "💧 Water time", "Glass ${cnt + 1} of ${w.goal}", "water", "water")
+            fire("w:$t:$k", "💧 Water time", "${fmtMl(cnt)} of ${fmtMl(w.goal)} so far today", "water", "water")
         }
     }
     Repo.dao.habitsOnce().forEach { h ->
@@ -181,7 +181,7 @@ suspend fun runReminders(ctx: Context) {
         if (nm >= at) fire("t:${x.id}:$t:${x.time}", "⏰ ${x.title}", "Reminder", "task", x.id)
     }
     Repo.dao.medsOnce().filter { it.enabled }.forEach { m ->
-        uncsv(m.times).forEach { tm ->
+        Repo.dao.timesOf(m.id).forEach { tm ->
             val at = tmin(tm) ?: return@forEach
             if (nm >= at && !MedicineRepo.doseTaken(m.id, tm))
                 fire(MedicineRepo.medNotifKey(m.id, t, tm), "💊 ${m.name}", "${m.dose} · ${fmtT(tm)}", "med", MedicineRepo.doseKey(m.id, tm), m.overrideQuiet)

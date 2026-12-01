@@ -36,7 +36,7 @@ class Batch3Test {
     @Test fun waterReminderClearsWhenAGlassIsAdded() = runBlocking {
         runReminders(ctx)
         assertTrue("water reminder posted", WATER_NOTIF_ID in shown())
-        WaterRepo.addWater(1)                                    // e.g. "+1 glass" on the widget or in the app
+        WaterRepo.addGlasses(1)                                    // e.g. "+1 glass" on the widget or in the app
         assertFalse("water reminder gone", WATER_NOTIF_ID in shown())
     }
 
@@ -64,7 +64,7 @@ class Batch3Test {
     }
 
     @Test fun medicineReminderClearsWhenTaken() = runBlocking {
-        dao.putMed(Medicine("m1", "Vit D", "1", "00:00", 10, false, true, nowMs()))
+        TestData.putMed("m1", "Vit D", "00:00")
         runReminders(ctx)
         val id = Notifier.nid(MedicineRepo.medNotifKey("m1", today(), "00:00")); assertTrue(id in shown())
         MedicineRepo.markTaken("m1", "00:00")                       // "Taken" on the Medicine card

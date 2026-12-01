@@ -1,29 +1,37 @@
 package com.dayflow.app.data
 
-import android.content.Context
 import com.dayflow.app.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import java.util.Calendar
 
-/** Water: the built-in "water" habit (glasses today) and when the next water reminder is due. */
+/** The water habit's id; water, the widget and reminders look it up by this. */
+const val WATER_ID = "water"
+/** A new install's goal: 2 L. */
+const val DEFAULT_WATER_GOAL_ML = 2000
+/** The most one day can hold, so a slip of the finger can't log 50 L. */
+const val MAX_WATER_ML = 10_000
+
+/** Water, in ml (DB v6): the built-in water habit, adding glasses or any amount, and the goal. */
 object WaterRepo {
     private val dao get() = Repo.dao
 
-    suspend fun water() = dao.habit("water")
-    suspend fun addWater(delta: Int) {
-        val h = water() ?: return
-        HabitRepo.setLog(today(), "water", (HabitRepo.logVal(today(), "water") + delta).coerceIn(0, h.goal))
+    suspend fun water() = dao.habit(WATER_ID)
+    /** ml drunk on [day] */
+    suspend fun ml(day: String = today()) = HabitRepo.logVal(day, WATER_ID)
+    /** Adds [n] glasses of the glass size in settings (−n removes). */
+    suspend fun addGlasses(n: Int = 1) = addMl(n * SettingsRepo.current().glassMl)
+    /** Adds [ml] to today (negative removes), kept between 0 and [MAX_WATER_ML]. */
+    suspend fun addMl(ml: Int, day: String = today()) {
+        if (water() == null) return
+        HabitRepo.setLog(day, WATER_ID, (ml(day) + ml).coerceIn(0, MAX_WATER_ML))
     }
-    suspend fun setWater(n: Int) { val h = water() ?: return; HabitRepo.setLog(today(), "water", n.coerceIn(0, h.goal)) }
+    /** The daily goal in ml: 0.5 to 6 L in 250 ml steps. */
+    suspend fun setGoal(ml: Int) {
+        val h = water() ?: return
+        dao.putHabit(h.copy(goal = (ml / 250 * 250).coerceIn(500, 6000))); Repo.touch()
+    }
+    /** 1.0.4 timetable for water reminders; phase 4 replaces it with [nextWaterSlot] (counted from the last glass). */
     suspend fun nextWater(): Int? {
         val h = water() ?: return null
-        if (HabitRepo.logVal(today(), "water") >= h.goal) return null
+        if (ml() >= h.goal) return null
         val pp = SettingsRepo.current(); val st = tmin(pp.waterStart) ?: return null; val en = tmin(pp.waterEnd) ?: return null
         if (pp.waterInterval <= 0) return null
         val nm = nowMin()

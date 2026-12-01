@@ -35,7 +35,7 @@ class SampleDataTest {
         Repo.dao.run { clearForTest() }
         TestData.legacySeed(installOffset = 0)
         // what the user did after install
-        WaterRepo.addWater(2)                                     // 3 demo + 2 real = 5
+        WaterRepo.addGlasses(2)                                   // 3 demo + 2 real glasses
         dao.putLog(HabitLog(today(), "read", 4))             // used a demo habit -> keep it
         dao.putTask(Task("u1", "My task", TaskKind.Note, null, null, null, Repeat.None, true, false, null, nowMs(), 9))
 
@@ -43,7 +43,7 @@ class SampleDataTest {
 
         assertTrue("no fake history", dao.logsOnce().none { it.date < today() })
         assertTrue(dao.sleepsOnce().isEmpty()); assertTrue(dao.runsOnce().isEmpty())
-        assertEquals("only the user's 2 glasses remain", 2, HabitRepo.logVal(today(), "water"))
+        assertEquals("only the user's 2 glasses remain", 500, WaterRepo.ml())
         assertEquals(0, HabitRepo.logVal(today(), "walk")); assertEquals(0, HabitRepo.logVal(today(), "meditate"))
         assertEquals(setOf("water", "read"), dao.habitsOnce().map { it.id }.toSet())
         assertEquals(listOf("My task"), dao.tasksOnce().map { it.title })

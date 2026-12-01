@@ -25,13 +25,19 @@ class RepoTest {
         assertEquals(6, Repo.dao.habitsOnce().size)
         assertEquals(7, Repo.dao.momentsOnce().size)
         assertEquals(5, Repo.dao.tasksOnce().size)
-        assertEquals(3, HabitRepo.logVal(today(), "water"))
+        assertEquals(750, WaterRepo.ml())
     }
 
     // ---- water / habits ----
-    @Test fun waterIsClampedToGoal() = runBlocking {
-        WaterRepo.setWater(100); assertEquals(8, HabitRepo.logVal(today(), "water"))
-        WaterRepo.addWater(-50); assertEquals(0, HabitRepo.logVal(today(), "water"))
+    @Test fun waterIsKeptBetweenZeroAndTenLitres() = runBlocking {
+        WaterRepo.addMl(50_000); assertEquals(MAX_WATER_ML, WaterRepo.ml())
+        WaterRepo.addMl(-60_000); assertEquals(0, WaterRepo.ml())
+    }
+
+    @Test fun aGlassUsesTheGlassSize() = runBlocking {
+        val before = WaterRepo.ml()
+        SettingsRepo.store.glassMl(300); WaterRepo.addGlasses(2)
+        assertEquals(before + 600, WaterRepo.ml())
     }
 
     @Test fun tickHabitToggles() = runBlocking {
@@ -82,7 +88,8 @@ class RepoTest {
 
     // ---- medicine ----
     @Test fun medDueSkipsTakenAndToleratesMalformedTimes() = runBlocking {
-        Repo.dao.putMed(Medicine("m1", "Vit", "1", "00:00|9am|7", 10, false, true, nowMs()))
+        TestData.putMed("m1", "Vit", "00:00")
+        Repo.dao.putMedTime(MedTime("m1", "9am")); Repo.dao.putMedTime(MedTime("m1", "7"))   // bad rows written behind the editor's back
         val due = MedicineRepo.medDue()   // must not throw
         assertEquals(listOf("00:00"), due.filter { it.first.id == "m1" }.map { it.second })
         MedicineRepo.markTaken("m1", "00:00")
@@ -90,7 +97,7 @@ class RepoTest {
     }
 
     @Test fun runRemindersToleratesMalformedTimes() = runBlocking {
-        Repo.dao.putMed(Medicine("m2", "Bad", "1", "9am", 10, false, true, nowMs()))
+        TestData.putMed("m2", "Bad", ""); Repo.dao.putMedTime(MedTime("m2", "9am"))
         Repo.dao.putTask(Task("bt", "bad", TaskKind.Note, null, "noon", null, Repeat.None, true, false, null, nowMs(), 50))
         runReminders(ctx)  // must not throw
     }
@@ -145,7 +152,7 @@ class RepoTest {
         assertNull(Repo.dao.activeOnce())
         val run = Repo.dao.runsOnce().first { it.momentId == "m-gym" }
         assertEquals(1, run.done); assertEquals(4, run.total)
-        assertEquals(3, uncsv(run.unchecked).size)
+        assertEquals(3, Repo.dao.missedOnce().count { it.runId == run.id })
     }
 
     @Test fun sleepThenWakeRecordsSleep() = runBlocking {
@@ -168,20 +175,21 @@ class RepoTest {
     }
 
     @Test fun resetAllAlsoResetsPrefs() = runBlocking {
-        SettingsRepo.store.waterGoal(12); SettingsRepo.store.sleeping(true, nowMs())
+        SettingsRepo.store.glassMl(500); SettingsRepo.store.sleeping(true, nowMs())
         Repo.resetAll()
-        assertEquals(8, SettingsRepo.current().waterGoal); assertFalse(SettingsRepo.current().sleeping)
+        assertEquals(250, SettingsRepo.current().glassMl); assertFalse(SettingsRepo.current().sleeping)
+        assertEquals(DEFAULT_WATER_GOAL_ML, WaterRepo.water()!!.goal)
     }
 
     @Test fun takingOneDoseKeepsOtherDosesDue() = runBlocking {
-        Repo.dao.putMed(Medicine("m3", "Twice", "1", "00:00|00:01", 10, false, true, nowMs()))
+        TestData.putMed("m3", "Twice", "00:00|00:01")
         MedicineRepo.markTaken("m3", "00:00")
         val due = MedicineRepo.medDue().filter { it.first.id == "m3" }.map { it.second }
         if (nowMin() >= 1) assertEquals(listOf("00:01"), due)
     }
 
     @Test fun snoozedDoseIsNotDue() = runBlocking {
-        Repo.dao.putMed(Medicine("m4", "Snz", "1", "00:00", 10, false, true, nowMs()))
+        TestData.putMed("m4", "Snz", "00:00")
         MedicineRepo.snooze(MedicineRepo.medNotifKey("m4", today(), "00:00"), 10)
         assertTrue(MedicineRepo.medDue().none { it.first.id == "m4" })
     }

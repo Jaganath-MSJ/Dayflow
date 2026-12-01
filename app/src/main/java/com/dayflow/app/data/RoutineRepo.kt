@@ -62,14 +62,16 @@ object RoutineRepo {
     suspend fun finishMoment() {
         val a = dao.activeOnce() ?: return; val m = dao.moment(a.momentId) ?: return
         val its = dao.mitemsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked)
-        dao.putRun(MomentRun(uid(), m.id, routineDay(), nowMs(), ck.size, its.size,
-            csv(its.filter { !ck.contains(it.id) }.map { it.text }), a.note))
+        val run = MomentRun(uid(), m.id, routineDay(), nowMs(), ck.size, its.size, a.note)
+        dao.putRun(run)
+        its.filter { !ck.contains(it.id) }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
         dao.putMoment(m.copy(runs = m.runs + 1, lastRun = nowMs()))
         dao.clearActive(); Repo.touch()
     }
     suspend fun forgotten(momentId: String): List<Pair<String, Int>> {
         val counts = mutableMapOf<String, Int>()
-        dao.runsOnce().filter { it.momentId == momentId }.forEach { r -> uncsv(r.unchecked).forEach { counts[it] = (counts[it] ?: 0) + 1 } }
+        val runs = dao.runsOnce().filter { it.momentId == momentId }.map { it.id }.toSet()
+        dao.missedOnce().filter { it.runId in runs }.forEach { counts[it.text] = (counts[it.text] ?: 0) + 1 }
         return counts.entries.sortedByDescending { it.value }.take(3).map { it.key to it.value }
     }
 }

@@ -4,6 +4,8 @@ import com.dayflow.app.calOfMs
 import com.dayflow.app.dow
 import com.dayflow.app.dstr
 import com.dayflow.app.nowMs
+import com.dayflow.app.rules.habitPlanned
+import com.dayflow.app.rules.routinePlanned
 import com.dayflow.app.uncsv
 
 /** Every weekday, in the same "0|1|…|6" format as Habit.days (0 = Sunday). */
@@ -23,8 +25,8 @@ fun routineDay(ms: Long = nowMs()): String = dstr(calOfMs(ms - ROUTINE_SHIFT_MS)
 /** Weekday (0 = Sunday) of [routineDay]. */
 fun routineDow(ms: Long = nowMs()): Int = dow(calOfMs(ms - ROUTINE_SHIFT_MS))
 
-/** Progress for one day: [credit] earned out of [items]. Every item is worth 1. */
-data class DayScore(val credit: Double, val items: Int) {
+/** Progress for one day: [credit] earned out of [items]; [full] items fully done ("x of y done"). Every item is worth 1. */
+data class DayScore(val credit: Double, val items: Int, val full: Int = 0) {
     /** Whole percent, rounded down (so 100% only when everything is done); null when nothing was planned. */
     val pct: Int? get() = if (items == 0) null else (credit * 100 / items + 1e-9).toInt()
 }
@@ -41,13 +43,15 @@ fun plannedOpen(x: Task, day: String, dow: Int, isToday: Boolean): Boolean = whe
 }
 
 /**
- * The day's completion percentage — one rule for the Today ring, the Today widget and the Stats chart.
- * Each item is worth 1:
- *  - habits scheduled that weekday (water included): a tick habit 0 or 1, a count habit its share of the goal
- *    (6 of 8 glasses = 0.75, capped at 1);
+ * The day score (RELEASE_1.1.0 §3) — one rule for Today, the widget and Progress. Each item is worth 1:
+ *  - water and habits planned that day ([habitPlanned]: weekday and kind of day): a tick habit 0 or 1, a count
+ *    habit its share of the goal (750 of 2000 ml = 0.375, capped at 1);
  *  - tasks: open ones planned for the day ([plannedOpen]) earn 0, each completion that day earns 1;
- *  - routines switched on for home and scheduled that weekday: 1 once completed that (routine) day.
- * Places, medicine and sleep are not counted.
+ *  - routines planned that day ([routinePlanned]: not paused, not skipped, weekday and kind): 1 once finished.
+ * Paused items, places, medicine and sleep are not counted.
+ *
+ * @param kind the day's kind (null = day types off)
+ * @param skipped routines put off with "Not today" on that day
  *
  * @param logOf the day's logged value for a habit id
  * @param doneTaskIds tasks completed on [day] (task_done history, so deleted tasks still count)
@@ -58,17 +62,17 @@ fun dayScore(
     habits: List<Habit>, logOf: (String) -> Int,
     tasks: List<Task>, doneTaskIds: Set<String>,
     moments: List<Moment>, doneMomentIds: Set<String>,
+    kind: String? = null, skipped: Set<String> = emptySet(),
 ): DayScore {
-    var credit = 0.0; var items = 0
-    habits.filter { onDays(it.days, dow) }.forEach { h ->
-        items++; val v = logOf(h.id)
-        credit += if (h.type == HabitType.Count) (v.toDouble() / maxOf(1, h.goal)).coerceIn(0.0, 1.0) else if (v > 0) 1.0 else 0.0
+    var credit = 0.0; var items = 0; var full = 0
+    fun add(c: Double) { items++; credit += c; if (c >= 1.0) full++ }
+    habits.filter { habitPlanned(it, dow, kind) }.forEach { h ->
+        val v = logOf(h.id)
+        add(if (h.type == HabitType.Count) (v.toDouble() / maxOf(1, h.goal)).coerceIn(0.0, 1.0) else if (v > 0) 1.0 else 0.0)
     }
-    // a task created after that day wasn't part of its plan (matters for past days in Stats)
-    items += tasks.count { !it.done && it.id !in doneTaskIds && dstr(calOfMs(it.createdAt)) <= day && plannedOpen(it, day, dow, isToday) }
-    items += doneTaskIds.size; credit += doneTaskIds.size
-    moments.filter { it.type == MomentType.Routine && it.showOnHome && onDays(it.days, dow) }.forEach { m ->
-        items++; if (m.id in doneMomentIds) credit += 1.0
-    }
-    return DayScore(credit, items)
+    // a task created after that day wasn't part of its plan (matters for past days in Progress)
+    repeat(tasks.count { !it.done && it.id !in doneTaskIds && dstr(calOfMs(it.createdAt)) <= day && plannedOpen(it, day, dow, isToday) }) { add(0.0) }
+    repeat(doneTaskIds.size) { add(1.0) }
+    moments.filter { routinePlanned(it, dow, kind, it.id in skipped) }.forEach { m -> add(if (m.id in doneMomentIds) 1.0 else 0.0) }
+    return DayScore(credit, items, full)
 }

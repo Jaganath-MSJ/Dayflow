@@ -52,7 +52,21 @@ object Repo {
                 if (dao.count() == 0) seedEssentials() else removeSampleData()   // fresh install vs. early test install that still has demo data
                 SettingsRepo.store.markSampleRemoved()
             }
+            if (!SettingsRepo.store.v6Upgraded()) { upgradeV6(); SettingsRepo.store.markV6Upgraded() }
             DayRepo.rollDay(); initialized = true
+        }
+    }
+
+    /**
+     * The half of the 1.1.0 upgrade that needs settings (MIGRATION_5_6 does the database half): "I woke up" and
+     * "Going to sleep" take their usual time from the Profile wake-up and sleep times. Runs once; harmless on a
+     * fresh install (the seeded routines already match).
+     */
+    internal suspend fun upgradeV6() {
+        val p = SettingsRepo.current()
+        dao.momentsOnce().forEach { m ->
+            val t = when (m.mkey) { "wake" -> tmin(p.wake); "sleep" -> tmin(p.sleep); else -> null } ?: return@forEach
+            if (m.usualTime != t) dao.putMoment(m.copy(usualTime = t))
         }
     }
 
@@ -75,12 +89,13 @@ object Repo {
      * quick-start chips depend on their mkeys). Everything else is created by the user.
      */
     private suspend fun seedEssentials() {
-        dao.putHabit(Habit("water","Drink water","💧","#39D0D8",HabitType.Count,SettingsRepo.current().waterGoal,"glasses","0|1|2|3|4|5|6",null,true,0))
+        val p = SettingsRepo.current()
+        dao.putHabit(Habit(WATER_ID,"Drink water","💧","#39D0D8",HabitType.Count,DEFAULT_WATER_GOAL_ML,"ml","0|1|2|3|4|5|6",null,true,0))
         listOf(
-            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347","wake|wake up|woke up|walk up|good morning|morning",0,null,0),
-            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF","office|work|leaving for office|going to office",0,null,1),
-            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80","home|back home|reached home|returned",0,null,2),
-            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF","sleep|night|bed|going to bed|good night",0,null,3)
+            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347","wake|wake up|woke up|walk up|good morning|morning",0,null,0, usualTime = tmin(p.wake)),
+            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF","office|work|leaving for office|going to office",0,null,1, usualTime = 540),
+            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80","home|back home|reached home|returned",0,null,2, usualTime = 1110),
+            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF","sleep|night|bed|going to bed|good night",0,null,3, usualTime = tmin(p.sleep))
         ).forEach { dao.putMoment(it) }
         mapOf(
             "m-wake" to listOf("Drink a glass of water","Brush & freshen up","5-minute stretch","Make the bed","Check today's plan"),
@@ -99,14 +114,16 @@ object Repo {
         // 1) Install day. The demo sleep entries have these exact durations with start/end exactly that far apart
         //    (a real tracked sleep is measured in ms, so an exact match is practically impossible).
         val demoSleeps = dao.sleepsOnce().filter { it.minutes in LEGACY_SLEEP_MINUTES && it.end - it.start == it.minutes * 60_000L }
-        val demoRuns = dao.runsOnce().filter { r -> LEGACY_RUNS.any { it == listOf(r.momentId, r.done, r.total, r.unchecked) } && r.note.isEmpty() }
+        val missed = dao.missedOnce().groupBy { it.runId }.mapValues { (_, l) -> csv(l.sortedBy { it.sortOrder }.map { it.text }) }
+        val demoRuns = dao.runsOnce().filter { r -> LEGACY_RUNS.any { it == listOf(r.momentId, r.done, r.total, missed[r.id] ?: "") } && r.note.isEmpty() }
         val lastFakeDay = (demoSleeps.map { it.date } + demoRuns.map { it.date }).maxOrNull()
         if (lastFakeDay != null && demoSleeps.size + demoRuns.size >= 3) {
             val installDay = dstr(calOf(lastFakeDay).apply { add(Calendar.DAY_OF_YEAR, 1) })
             // The app only ever records *today*, so nothing real can be dated before the install day.
             dao.delLogsBefore(installDay); dao.delSleepsBefore(installDay); dao.delRunsBefore(installDay)
             // Install day: the demo pre-filled 3 glasses and ticked walk + meditate; keep only what the user added.
-            dao.log(installDay, "water")?.let { if (it.value <= 3) dao.delLog(installDay, "water") else dao.putLog(it.copy(value = it.value - 3)) }
+            val demo = 3 * V6_GLASS_ML   // 3 glasses, in ml since DB v6
+            dao.log(installDay, "water")?.let { if (it.value <= demo) dao.delLog(installDay, "water") else dao.putLog(it.copy(value = it.value - demo)) }
             dao.delLog(installDay, "walk"); dao.delLog(installDay, "meditate")
         }
         // 2) Demo tasks, matched on every seeded field the user could have edited (done/date may have changed).

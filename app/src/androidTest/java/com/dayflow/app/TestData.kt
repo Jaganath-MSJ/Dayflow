@@ -10,11 +10,21 @@ import java.util.Calendar
 object TestData {
     private fun day(base: Int, n: Int): Calendar = addDays(base + n)
 
+    /** A finished routine as the app stores it since DB v6: the run, plus one row per step left unticked. */
+    private suspend fun run(momentId: String, d: String, ts: Long, done: Int, total: Int, unchecked: String) {
+        val r = MomentRun(uid(), momentId, d, ts, done, total, ""); Repo.dao.putRun(r)
+        uncsv(unchecked).forEachIndexed { i, t -> Repo.dao.putMissed(RunMissed(r.id, i, t)) }
+    }
+
+    /** Medicine as stored since DB v6: the medicine plus its dose times as rows ("|"-separated here for brevity). */
+    suspend fun putMed(id: String, name: String, times: String) =
+        MedicineRepo.save(Medicine(id, name, "1", 10, false, true, nowMs()), uncsv(times))
+
     suspend fun legacySeed(installOffset: Int = 0) {
         val dao = Repo.dao
         val inst = dstr(day(installOffset, 0)); val now = day(installOffset, 0).timeInMillis
         listOf(
-            Habit("water","Drink water","💧","#39D0D8",HabitType.Count,8,"glasses","0|1|2|3|4|5|6",null,true,0),
+            Habit("water","Drink water","💧","#39D0D8",HabitType.Count,8 * V6_GLASS_ML,"ml","0|1|2|3|4|5|6",null,true,0),
             Habit("walk","Morning walk","🚶","#4ADE80",HabitType.Tick,1,"","0|1|2|3|4|5|6","06:45",true,1),
             Habit("meditate","Meditate 10 min","🧘","#5EA8FF",HabitType.Tick,1,"","0|1|2|3|4|5|6","07:15",true,2),
             Habit("gym","Gym workout","🏋️","#FF8A5C",HabitType.Tick,1,"","1|3|5|6","18:00",true,3),
@@ -23,19 +33,19 @@ object TestData {
         ).forEach { dao.putHabit(it) }
         for (i in 6 downTo 1) {
             val c = day(installOffset, -i); val d = dstr(c); val dw = dow(c)
-            dao.putLog(HabitLog(d,"water",5 + i % 4))
+            dao.putLog(HabitLog(d,"water",(5 + i % 4) * V6_GLASS_ML))
             dao.putLog(HabitLog(d,"walk",if (i % 5 == 0) 0 else 1))
             dao.putLog(HabitLog(d,"meditate",if (i % 3 == 0) 1 else 0))
             if (dw in listOf(1,3,5,6)) dao.putLog(HabitLog(d,"gym",if (i % 4 == 0) 0 else 1))
             dao.putLog(HabitLog(d,"read",8 + (i*2) % 13))
             val mins = 390 + (i*17) % 120
             dao.putSleep(SleepEntry(uid(), d, c.timeInMillis - mins*60000L, c.timeInMillis, mins))
-            dao.putRun(MomentRun(uid(),"m-wake",d,c.timeInMillis,5,5,"",""))
-            dao.putRun(MomentRun(uid(),"m-home",d,c.timeInMillis,4,5,"Log water",""))
-            if (dw in 1..5) dao.putRun(MomentRun(uid(),"m-office",d,c.timeInMillis,3,5,"ID card|Laptop + charger",""))
-            if (i == 4 || i == 2) dao.putRun(MomentRun(uid(),"m-market",d,c.timeInMillis,2,4,"Cloth bag|Wallet / UPI",""))
+            run("m-wake",d,c.timeInMillis,5,5,"")
+            run("m-home",d,c.timeInMillis,4,5,"Log water")
+            if (dw in 1..5) run("m-office",d,c.timeInMillis,3,5,"ID card|Laptop + charger")
+            if (i == 4 || i == 2) run("m-market",d,c.timeInMillis,2,4,"Cloth bag|Wallet / UPI")
         }
-        dao.putLog(HabitLog(inst,"water",3)); dao.putLog(HabitLog(inst,"walk",1)); dao.putLog(HabitLog(inst,"meditate",1))
+        dao.putLog(HabitLog(inst,"water",3 * V6_GLASS_ML)); dao.putLog(HabitLog(inst,"walk",1)); dao.putLog(HabitLog(inst,"meditate",1))
         val ts = listOf(
             Task(uid(),"Prepare presentation",TaskKind.Checklist,inst,"10:30",null,Repeat.None,true,false,null,now-86400000,0),
             Task(uid(),"Pay electricity bill",TaskKind.Note,inst,"17:00",null,Repeat.None,true,false,null,now-86400000,1),
@@ -65,7 +75,8 @@ object TestData {
             "m-gym" to listOf("Water bottle","Towel","Shoes check","Playlist"),
             "m-pharmacy" to listOf("Prescription slip","Wallet","Ask dosage")
         ).forEach { (k, l) -> l.forEachIndexed { i, s -> dao.putMItem(MomentItem(uid(), k, s, i)) } }
-        dao.putMed(Medicine("med-example","Example medicine","1 tablet","09:00|21:00",10,true,false,now))
+        dao.putMed(Medicine("med-example","Example medicine","1 tablet",10,true,false,now))
+        listOf("09:00","21:00").forEach { dao.putMedTime(MedTime("med-example", it)) }
         dao.putView(SavedView(uid(),"🛒 Market run","all","m-market","","manual"))
         dao.putView(SavedView(uid(),"⏰ Timed today","timed","all","","time"))
     }

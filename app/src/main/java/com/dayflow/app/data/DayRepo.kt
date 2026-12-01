@@ -54,7 +54,7 @@ object DayRepo {
         val wk = weekKey(Calendar.getInstance())
         val r = Review("review-$wk", wk, today(),
             "$pct% habits · $td tasks done · ${fmtDur(sa)} avg sleep", pct, td,
-            String.format(java.util.Locale.US, "%.1f", wsum / 7.0), sa, runs, best, nowMs())
+            litres(wsum / 7) + " L", sa, runs, best, nowMs())
         dao.putReview(r); Repo.touch(); return r
     }
     /** Re-opens repeating tasks completed on an earlier day. Runs on every start and reminder tick, so it must be idempotent. */

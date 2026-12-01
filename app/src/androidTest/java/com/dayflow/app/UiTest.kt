@@ -28,7 +28,7 @@ class UiTest {
 
     @Before fun reset() = runBlocking {
         Repo.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
-        Repo.resetAll(); WaterRepo.setWater(3)
+        Repo.resetAll(); WaterRepo.addMl(750)
     }
 
     private fun waitText(t: String) = compose.waitUntil(5_000) {
@@ -37,10 +37,10 @@ class UiTest {
 
     /** DB writes must be reflected on screen without any other UI interaction. */
     @Test fun addGlassUpdatesWaterCount() {
-        waitText("+ Glass")
-        compose.onNodeWithText("+ Glass").performClick()
-        compose.waitUntil(5_000) { runBlocking { HabitRepo.logVal(today(), "water") } == 4 }
-        waitText("4")  // the counter on the water card
+        waitText("+ 250 ml")
+        compose.onNodeWithText("+ 250 ml").performClick()
+        compose.waitUntil(5_000) { runBlocking { WaterRepo.ml() } == 1000 }
+        waitText("1 L")  // the amount on the water card
     }
 
     @Test fun allTabsRender() {

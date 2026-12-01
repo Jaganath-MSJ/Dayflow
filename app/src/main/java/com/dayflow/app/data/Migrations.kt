@@ -89,5 +89,77 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/** The glass size 1.0.4 water is converted with (glasses × this = ml). It is also the default glass size. */
+const val V6_GLASS_ML = 250
+
+/**
+ * DB v5 → v6 (1.1.0). Nothing is dropped except text that moves into real rows:
+ *  - routines: usual time (seeded routines get theirs; the rest are "any time"), Ready by, kinds of day;
+ *  - checklist steps: minutes; habits: kinds of day (null = every kind, so everything stays on);
+ *  - water: glasses → ml (× [V6_GLASS_ML]) for every logged day and the goal;
+ *  - medicine times and the steps left unticked in finished routines become rows (ISS-26):
+ *    `medicines.times` → `med_times`, `moment_runs.unchecked` → `run_missed` (both tables rebuilt);
+ *  - new tables: day kinds, day-kind changes, edited days, "Not today" skips; the running routine gets skipped steps.
+ * The wake-up and sleep routines' times are copied from the Profile settings after the upgrade (Repo.upgradeV6),
+ * because settings live outside the database.
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE moments ADD COLUMN usualTime INTEGER")
+        db.execSQL("ALTER TABLE moments ADD COLUMN readyBy INTEGER")
+        db.execSQL("ALTER TABLE moments ADD COLUMN kinds TEXT")
+        db.execSQL("UPDATE moments SET usualTime = 390 WHERE mkey = 'wake'")
+        db.execSQL("UPDATE moments SET usualTime = 540 WHERE mkey = 'office'")
+        db.execSQL("UPDATE moments SET usualTime = 1110 WHERE mkey = 'home'")
+        db.execSQL("UPDATE moments SET usualTime = 1380 WHERE mkey = 'sleep'")
+        db.execSQL("ALTER TABLE moment_items ADD COLUMN minutes INTEGER")
+        db.execSQL("ALTER TABLE habits ADD COLUMN kinds TEXT")
+        db.execSQL("ALTER TABLE active ADD COLUMN skipped TEXT NOT NULL DEFAULT ''")
+
+        db.execSQL("UPDATE habit_logs SET value = value * $V6_GLASS_ML WHERE habitId = 'water'")
+        db.execSQL("UPDATE habits SET goal = goal * $V6_GLASS_ML, unit = 'ml' WHERE id = 'water'")
+
+        // medicine times → rows
+        db.execSQL("CREATE TABLE IF NOT EXISTS `med_times` (`medId` TEXT NOT NULL, `time` TEXT NOT NULL, PRIMARY KEY(`medId`, `time`))")
+        db.query("SELECT id, times FROM medicines").use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                c.getString(1).split('|').mapNotNull { com.dayflow.app.normTime(it) }.distinct().forEach {
+                    db.execSQL("INSERT OR IGNORE INTO med_times (medId, time) VALUES (?, ?)", arrayOf<Any?>(id, it))
+                }
+            }
+        }
+        db.execSQL("CREATE TABLE IF NOT EXISTS `medicines_new` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `dose` TEXT NOT NULL, " +
+            "`snoozeMin` INTEGER NOT NULL, `overrideQuiet` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("INSERT INTO medicines_new (id, name, dose, snoozeMin, overrideQuiet, enabled, createdAt) " +
+            "SELECT id, name, dose, snoozeMin, overrideQuiet, enabled, createdAt FROM medicines")
+        db.execSQL("DROP TABLE medicines")
+        db.execSQL("ALTER TABLE medicines_new RENAME TO medicines")
+
+        // steps left unticked → rows (text that contained "|" was already split by 1.0.4; the pieces are kept)
+        db.execSQL("CREATE TABLE IF NOT EXISTS `run_missed` (`runId` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `text` TEXT NOT NULL, PRIMARY KEY(`runId`, `sortOrder`))")
+        db.query("SELECT id, unchecked FROM moment_runs WHERE unchecked != ''").use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                c.getString(1).split('|').filter { it.isNotBlank() }.forEachIndexed { i, t ->
+                    db.execSQL("INSERT OR IGNORE INTO run_missed (runId, sortOrder, text) VALUES (?, ?, ?)", arrayOf<Any?>(id, i, t))
+                }
+            }
+        }
+        db.execSQL("CREATE TABLE IF NOT EXISTS `moment_runs_new` (`id` TEXT NOT NULL, `momentId` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+            "`ts` INTEGER NOT NULL, `done` INTEGER NOT NULL, `total` INTEGER NOT NULL, `note` TEXT NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("INSERT INTO moment_runs_new (id, momentId, date, ts, done, total, note) " +
+            "SELECT id, momentId, date, ts, done, total, note FROM moment_runs")
+        db.execSQL("DROP TABLE moment_runs")
+        db.execSQL("ALTER TABLE moment_runs_new RENAME TO moment_runs")
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS `day_kinds` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `icon` TEXT NOT NULL, " +
+            "`sortOrder` INTEGER NOT NULL, `newPaused` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `day_kind_changes` (`date` TEXT NOT NULL, `kindId` TEXT NOT NULL, PRIMARY KEY(`date`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `day_edits` (`date` TEXT NOT NULL, `editedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `routine_skips` (`momentId` TEXT NOT NULL, `date` TEXT NOT NULL, PRIMARY KEY(`momentId`, `date`))")
+    }
+}
+
 /** Every migration, oldest first. Room picks the chain it needs for each installed version. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

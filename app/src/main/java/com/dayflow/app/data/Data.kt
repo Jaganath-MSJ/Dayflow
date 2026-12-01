@@ -4,10 +4,15 @@ import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * A habit. The built-in water habit has id "water" and counts **ml** (DB v6; glasses before), so its goal is
+ * the daily goal in ml. [kinds]: the kinds of day it is on ([DayKind] ids, "|"-joined); null = every kind (DB v6).
+ */
 @Entity("habits") data class Habit(
     @PrimaryKey val id: String, val name: String, val icon: String, val color: String,
     val type: HabitType, val goal: Int, val unit: String, val days: String,
-    val time: String?, val remind: Boolean, val sortOrder: Int)
+    val time: String?, val remind: Boolean, val sortOrder: Int,
+    val kinds: String? = null)
 @Entity("habit_logs", primaryKeys = ["date","habitId"]) data class HabitLog(val date: String, val habitId: String, val value: Int)
 @Entity("tasks") data class Task(
     @PrimaryKey val id: String, val title: String, val kind: TaskKind, val date: String?, val time: String?,
@@ -23,26 +28,46 @@ import kotlinx.coroutines.flow.Flow
 @Entity("moments") data class Moment(
     @PrimaryKey val id: String, val mkey: String?, val type: MomentType, val name: String, val icon: String,
     val color: String, val aliases: String, val runs: Int, val lastRun: Long?, val sortOrder: Int,
-    /** shown as a quick-start chip on the Today screen and in the Moments widget (DB v2) */
+    /**
+     * On Today (DB v2). Since 1.1.0 a routine is on Today unless **paused**, so false = paused ("Pause routine":
+     * not counted, no reminders, streak kept). Places are always false.
+     */
     @ColumnInfo(defaultValue = "1") val showOnHome: Boolean = true,
     /** complete without the "items still unchecked" warning (DB v2) */
     @ColumnInfo(defaultValue = "0") val optionalChecklist: Boolean = false,
     /** weekdays it belongs to, "0|1|…|6" (0 = Sunday) like Habit.days: home chips, widget and progress (DB v5) */
-    @ColumnInfo(defaultValue = "'0|1|2|3|4|5|6'") val days: String = ALL_DAYS)
-@Entity("moment_items") data class MomentItem(@PrimaryKey val id: String, val momentId: String, val text: String, val sortOrder: Int)
+    @ColumnInfo(defaultValue = "'0|1|2|3|4|5|6'") val days: String = ALL_DAYS,
+    /** usual time, minutes since midnight; sets its place in the list and on the day arc. null = any time (DB v6) */
+    val usualTime: Int? = null,
+    /** "Ready by", minutes since midnight, for "x min late" (DB v6) */
+    val readyBy: Int? = null,
+    /** kinds of day it is on ([DayKind] ids, "|"-joined); null = every kind (DB v6) */
+    val kinds: String? = null)
+/** A checklist step. [minutes]: how long it usually takes, for "about 11 min" and "x min late" (DB v6). */
+@Entity("moment_items") data class MomentItem(@PrimaryKey val id: String, val momentId: String, val text: String, val sortOrder: Int,
+    val minutes: Int? = null)
+/** A finished routine. The steps left unticked are rows in [RunMissed] (DB v6; "|"-joined text before). */
 @Entity("moment_runs") data class MomentRun(
     @PrimaryKey val id: String, val momentId: String, val date: String, val ts: Long,
-    val done: Int, val total: Int, val unchecked: String, val note: String)
+    val done: Int, val total: Int, val note: String)
+/** A step left unticked when a routine was finished; "Did you forget?" counts these (DB v6, ISS-26). */
+@Entity("run_missed", primaryKeys = ["runId", "sortOrder"]) data class RunMissed(val runId: String, val sortOrder: Int, val text: String)
 @Entity("sleep") data class SleepEntry(@PrimaryKey val id: String, val date: String, val start: Long, val end: Long, val minutes: Int)
+/** A medicine. Its dose times are rows in [MedTime] (DB v6; "|"-joined text before, ISS-26). */
 @Entity("medicines") data class Medicine(
-    @PrimaryKey val id: String, val name: String, val dose: String, val times: String,
+    @PrimaryKey val id: String, val name: String, val dose: String,
     val snoozeMin: Int, val overrideQuiet: Boolean, val enabled: Boolean, val createdAt: Long)
+/** One dose time ("HH:mm") of a medicine (DB v6). */
+@Entity("med_times", primaryKeys = ["medId", "time"]) data class MedTime(val medId: String, val time: String)
 @Entity("med_logs", primaryKeys = ["date","medId"]) data class MedLog(val date: String, val medId: String, val takenAt: Long?, val snoozedUntil: Long?)
 @Entity("reviews") data class Review(
     @PrimaryKey val id: String, val week: String, val date: String, val headline: String, val pct: Int,
     val tasksDone: Int, val waterAvg: String, val sleepAvg: Int, val runs: Int, val best: Int, val createdAt: Long)
 @Entity("saved_views") data class SavedView(@PrimaryKey val id: String, val name: String, val filter: String, val place: String, val q: String, val sort: String)
-@Entity("active") data class Active(@PrimaryKey val id: String = "active", val momentId: String, val startedAt: Long, val checked: String, val note: String)
+/** The routine running now. [checked] and [skipped]: step ids, "|"-joined (ids never contain "|"). */
+@Entity("active") data class Active(@PrimaryKey val id: String = "active", val momentId: String, val startedAt: Long, val checked: String, val note: String,
+    /** steps skipped in the runner (DB v6) */
+    @ColumnInfo(defaultValue = "''") val skipped: String = "")
 @Entity("notified") data class Notified(
     @PrimaryKey @ColumnInfo(name = "nkey") val key: String,
     val ts: Long
@@ -51,6 +76,19 @@ import kotlinx.coroutines.flow.Flow
     @PrimaryKey @ColumnInfo(name = "skey") val key: String,
     @ColumnInfo(name = "untilTs") val until: Long
 )
+
+/**
+ * A kind of day (Office, Holiday, Sick…), when day types are on (DB v6). [newPaused]: new routines and habits
+ * start paused on this kind (Sick has it). The usual week lives in settings.
+ */
+@Entity("day_kinds") data class DayKind(@PrimaryKey val id: String, val name: String, val icon: String, val sortOrder: Int,
+    val newPaused: Boolean)
+/** A day changed by hand to another kind (DB v6). */
+@Entity("day_kind_changes") data class DayKindChange(@PrimaryKey val date: String, val kindId: String)
+/** A past day fixed in Progress (only yesterday can be): shown as "Edited" (DB v6). */
+@Entity("day_edits") data class DayEdit(@PrimaryKey val date: String, val editedAt: Long)
+/** "Not today" on a routine: paused for that day only; not counted, streak kept (DB v6). */
+@Entity("routine_skips", primaryKeys = ["momentId", "date"]) data class RoutineSkip(val momentId: String, val date: String)
 
 @androidx.room.Dao interface Dao {
     @Query("SELECT * FROM habits ORDER BY sortOrder") fun habits(): Flow<List<Habit>>
@@ -137,6 +175,36 @@ import kotlinx.coroutines.flow.Flow
     @Query("DELETE FROM snoozes WHERE untilTs < :cut") suspend fun pruneSnoozes(cut: Long)
     @Query("SELECT COUNT(*) FROM habits") suspend fun count(): Int
 
+    // ---- DB v6 ----
+    @Query("SELECT * FROM med_times ORDER BY time") fun medTimes(): Flow<List<MedTime>>
+    @Query("SELECT * FROM med_times ORDER BY time") suspend fun medTimesOnce(): List<MedTime>
+    @Query("SELECT time FROM med_times WHERE medId = :id ORDER BY time") suspend fun timesOf(id: String): List<String>
+    @Query("DELETE FROM med_times WHERE medId = :id") suspend fun delTimesOf(id: String)
+    @Upsert suspend fun putMedTime(t: MedTime)
+
+    @Query("SELECT * FROM run_missed") suspend fun missedOnce(): List<RunMissed>
+    @Upsert suspend fun putMissed(m: RunMissed)
+
+    @Query("SELECT * FROM day_kinds ORDER BY sortOrder") fun kinds(): Flow<List<DayKind>>
+    @Query("SELECT * FROM day_kinds ORDER BY sortOrder") suspend fun kindsOnce(): List<DayKind>
+    @Upsert suspend fun putKind(k: DayKind)
+    @Query("DELETE FROM day_kinds WHERE id = :id") suspend fun delKind(id: String)
+
+    @Query("SELECT * FROM day_kind_changes") fun kindChanges(): Flow<List<DayKindChange>>
+    @Query("SELECT * FROM day_kind_changes") suspend fun kindChangesOnce(): List<DayKindChange>
+    @Upsert suspend fun putKindChange(c: DayKindChange)
+    @Query("DELETE FROM day_kind_changes WHERE date = :d") suspend fun delKindChange(d: String)
+    @Query("DELETE FROM day_kind_changes WHERE kindId = :id") suspend fun delKindChangesTo(id: String)
+
+    @Query("SELECT * FROM day_edits") fun edits(): Flow<List<DayEdit>>
+    @Query("SELECT * FROM day_edits WHERE date = :d") suspend fun edit(d: String): DayEdit?
+    @Upsert suspend fun putEdit(e: DayEdit)
+
+    @Query("SELECT * FROM routine_skips") fun skips(): Flow<List<RoutineSkip>>
+    @Query("SELECT * FROM routine_skips") suspend fun skipsOnce(): List<RoutineSkip>
+    @Upsert suspend fun putSkip(s: RoutineSkip)
+    @Query("DELETE FROM routine_skips WHERE momentId = :id AND date = :d") suspend fun delSkip(id: String, d: String)
+
     // ---- one-time removal of the old built-in sample data (see Repo.removeSampleData) ----
     @Query("SELECT * FROM habit_logs") suspend fun logsOnce(): List<HabitLog>
     @Query("DELETE FROM habit_logs WHERE date < :d") suspend fun delLogsBefore(d: String)
@@ -150,8 +218,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Database(entities = [Habit::class, HabitLog::class, Task::class, TaskItem::class, Moment::class,
     MomentItem::class, MomentRun::class, SleepEntry::class, Medicine::class, MedLog::class,
-    Review::class, SavedView::class, Active::class, Notified::class, Snooze::class, TaskDone::class],
-    version = 5, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
+    Review::class, SavedView::class, Active::class, Notified::class, Snooze::class, TaskDone::class,
+    MedTime::class, RunMissed::class, DayKind::class, DayKindChange::class, DayEdit::class, RoutineSkip::class],
+    version = 6, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao

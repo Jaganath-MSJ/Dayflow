@@ -31,6 +31,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val sleeps = DayRepo.sleeps.asState(emptyList())
     val meds = MedicineRepo.meds.asState(emptyList())
     val medLogs = MedicineRepo.medLogs.asState(emptyList())
+    val medTimes = MedicineRepo.medTimes.asState(emptyList())
+    /** a medicine's dose times, "HH:mm", earliest first */
+    fun timesOf(medId: String) = medTimes.value.filter { it.medId == medId }.map { it.time }
+    /** the medicine editor's times field ("09:00|21:00") until the editor is rebuilt in phase 5 */
+    var medTimesText by mutableStateOf("")
     val reviews = DayRepo.reviews.asState(emptyList())
     val views = DayRepo.views.asState(emptyList())
     val active = RoutineRepo.active.asState(null)
@@ -120,10 +125,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 ?: Moment(uid(), null, MomentType.Place, createName, "📍", PALETTE[moments.value.size % 8], "", 0, null, moments.value.size,
                     showOnHome = false)
             "med" -> id?.let { i -> meds.value.find { it.id == i } }
-                ?: Medicine(uid(), "", "", "09:00", 10, true, true, nowMs())
+                ?: Medicine(uid(), "", "", 10, true, true, nowMs())
             "view" -> ""
             else -> null
         }
+        if (kind == "med") medTimesText = id?.let { timesOf(it).joinToString("|") } ?: "09:00"
         if (kind == "moment" && id == null && createItems.isNotEmpty()) {
             val mid = (draft as Moment).id; val list = createItems; createItems = emptyList()
             run { list.forEachIndexed { i, s -> Repo.dao.putMItem(MomentItem(uid(), mid, s, i)) }; Repo.touch() }
@@ -151,9 +157,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 Repo.dao.putMoment(d); say("Moment saved") }
             "med" -> { val d = draft as Medicine
                 if (d.name.isBlank()) { say("Name required"); return@run }
-                val raw = uncsv(d.times); val times = raw.mapNotNull { normTime(it) }.distinct().sorted()
+                val raw = uncsv(medTimesText); val times = raw.mapNotNull { normTime(it) }.distinct().sorted()
                 if (times.isEmpty() || times.size != raw.size) { say("Times must look like 09:00|21:00"); return@run }
-                Repo.dao.putMed(d.copy(times = csv(times))); say("💊 Medicine saved") }
+                MedicineRepo.save(d, times); say("💊 Medicine saved") }
             "view" -> { val n = (draft as? String).orEmpty().ifBlank { "My view" }
                 Repo.dao.putView(SavedView(uid(), n, tf, tp, tq, ts)); say("👁 View saved") }
         }
@@ -164,14 +170,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
             "task" -> { val d = draft as Task; Repo.dao.delTask(d.id); Repo.dao.delItemsOf(d.id); say("Task deleted") }
             "habit" -> { Repo.dao.delHabit((draft as Habit).id); say("Habit deleted") }
             "moment" -> { val d = draft as Moment; Repo.dao.delMoment(d.id); Repo.dao.delMItemsOf(d.id); say("Moment deleted") }
-            "med" -> { Repo.dao.delMed((draft as Medicine).id); say("Medicine deleted") }
+            "med" -> { MedicineRepo.delete((draft as Medicine).id); say("Medicine deleted") }
         }
         Repo.touch(); closeSheet(discard = false)
     }
     fun execCmd() = run {
         val raw = cmd; if (raw.isBlank()) return@run
         when (val r = Commands.parse(raw)) {
-            is Cmd.Water -> { WaterRepo.addWater(1); say("💧 Water logged") }
+            is Cmd.Water -> { WaterRepo.addGlasses(1); say("💧 Water logged") }
             is Cmd.Start -> { RoutineRepo.startMoment(r.id); runner = true }
             is Cmd.Create -> { createName = r.name; createItems = r.items; openSheet("moment") }
             is Cmd.Added -> say("📝 ${r.n} items → ${r.name}")

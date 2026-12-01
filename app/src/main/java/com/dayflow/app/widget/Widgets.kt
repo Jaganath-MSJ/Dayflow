@@ -46,6 +46,9 @@ import com.dayflow.app.data.RoutineRepo
 import com.dayflow.app.data.SettingsRepo
 import com.dayflow.app.data.TaskRepo
 import com.dayflow.app.data.WaterRepo
+import com.dayflow.app.data.DEFAULT_WATER_GOAL_ML
+import com.dayflow.app.fmtMl
+import com.dayflow.app.litres
 import com.dayflow.app.data.Task
 import com.dayflow.app.data.routineDay
 import com.dayflow.app.data.routineDow
@@ -73,7 +76,7 @@ suspend fun refreshAll(ctx: Context) {
 
 class WaterAdd : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); WaterRepo.addWater(parameters[ID]?.toIntOrNull() ?: 1); refreshAll(context)
+        Repo.init(context); WaterRepo.addGlasses(parameters[ID]?.toIntOrNull() ?: 1); refreshAll(context)
     }
 }
 class HabitTick : ActionCallback {
@@ -136,7 +139,7 @@ class WaterWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val load = suspend { (WaterRepo.water()?.goal ?: 8) to HabitRepo.logVal(today(), "water") }
+        val load = suspend { (WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML) to WaterRepo.ml() }   // ml since DB v6
         val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
         provideContent {
             val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }   // reloads when the setting changes (Repo.touch)
@@ -150,7 +153,7 @@ class WaterWidget : GlanceAppWidget() {
                     // too small for a button: the whole tile adds a glass
                     Row(GlanceModifier.fillMaxSize().let { if (narrow) it.clickable(add) else it },
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (narrow) "💧$c/$goal" else "💧 $c/$goal", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
+                        Text(if (narrow) "💧${litres(c)}/${litres(goal)}" else "💧 ${litres(c)}/${litres(goal)} L", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
                             style = TextStyle(color = AQUA, fontSize = if (narrow) 14.sp else 18.sp, fontWeight = FontWeight.Bold))
                         if (!narrow) Btn("+1", add)
                     }
@@ -160,25 +163,26 @@ class WaterWidget : GlanceAppWidget() {
                 if (size.height < 140.dp) {
                     // medium: count and the main action side by side
                     Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("$c/$goal", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
+                        Text("${litres(c)}/${litres(goal)} L", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
                             style = TextStyle(color = AQUA, fontSize = if (narrow) 22.sp else 28.sp, fontWeight = FontWeight.Bold))
                         Btn("+1", add)
                     }
                     return@Shell
                 }
-                Text("$c / $goal", modifier = GlanceModifier.padding(top = 4.dp), maxLines = 1,
+                Text("${fmtMl(c)} of ${fmtMl(goal)}", modifier = GlanceModifier.padding(top = 4.dp), maxLines = 1,
                     style = TextStyle(color = AQUA, fontSize = 28.sp, fontWeight = FontWeight.Bold))
                 if (size.height >= 150.dp) {
-                    Text("glasses today", maxLines = 1, style = TextStyle(color = MUT, fontSize = 11.sp))
+                    Text("today", maxLines = 1, style = TextStyle(color = MUT, fontSize = 11.sp))
                     // bars share the full width; one child per bar (spacing via padding), max 10.
                     // Narrow widgets use thinner bars/gaps so the whole goal still fits.
                     val gap = if (narrow) 2.dp else 3.dp
-                    val n = minOf(goal, ((size.width.value - 24f) / (if (narrow) 8f else 13f)).toInt().coerceIn(1, 10))
+                    val n = ((size.width.value - 24f) / (if (narrow) 8f else 13f)).toInt().coerceIn(1, 10)
+                    val filled = (c.toLong() * n / maxOf(1, goal)).toInt()   // bars are shares of the goal (ml)
                     Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
                         repeat(n) { i ->
                             Box(GlanceModifier.defaultWeight().padding(end = if (i < n - 1) gap else 0.dp)) {
                                 Box(GlanceModifier.fillMaxWidth().height(16.dp).cornerRadius(3.dp)
-                                    .background(if (i < c) AQUA else SURF)) {}
+                                    .background(if (i < filled) AQUA else SURF)) {}
                             }
                         }
                     }

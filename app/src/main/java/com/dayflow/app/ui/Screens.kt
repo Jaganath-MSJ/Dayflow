@@ -148,18 +148,16 @@ import java.util.Locale
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("💧", fontSize = 26.sp); Spacer(Modifier.width(10.dp))
             Text("Water", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.weight(1f))
-            Text("$c", color = C.aqua, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-            Text(" / ${h.goal}", color = C.mut, fontSize = 13.sp) }
+            Text(fmtMl(c), color = C.aqua, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text(" of ${fmtMl(h.goal)}", color = C.mut, fontSize = 13.sp) }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(h.goal) { i -> Box(Modifier.width(28.dp).height(36.dp).clip(RoundedCornerShape(6.dp))
-                .background(if (i < c) Brush.verticalGradient(listOf(col("#6EE7EF"), col("#2AB5C9"))) else SolidColor(colA("#39D0D8", .06f)))
-                .border(2.dp, if (i < c) C.aqua else colA("#39D0D8", .45f), RoundedCornerShape(6.dp))
-                .clickable { scope.launch { WaterRepo.setWater(if (i + 1 == c) i else i + 1) } }) } }
+        // ml since 1.1.0 (DB v6): a bar instead of one box per glass; rebuilt in phase 3
+        Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(colA("#39D0D8", .12f))) {
+            Box(Modifier.fillMaxWidth((c.toFloat() / maxOf(1, h.goal)).coerceIn(0f, 1f)).fillMaxHeight().background(C.aqua)) }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Btn("+ Glass", true, true) { scope.launch { WaterRepo.addWater(1) } }
-            Spacer(Modifier.width(8.dp)); Btn("−", false, true) { scope.launch { WaterRepo.addWater(-1) } }
+            Btn("+ ${fmtMl(vm.prefs.value.glassMl)}", true, true) { scope.launch { WaterRepo.addGlasses(1) } }
+            Spacer(Modifier.width(8.dp)); Btn("−", false, true) { scope.launch { WaterRepo.addGlasses(-1) } }
             Spacer(Modifier.weight(1f))
             Text(if (c >= h.goal) "🏆 Goal reached!" else next?.let { "next ${fmtMin(it)}" } ?: "done today",
                 color = if (c >= h.goal) C.grn else C.mut, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
@@ -371,7 +369,7 @@ import java.util.Locale
                     StatTile("🔥", "${best}d", "best streak", LocalAcc.current.first, Modifier.weight(1f)) }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("💧", String.format(Locale.US, "%.1f", wavg), "glasses/day", C.aqua, Modifier.weight(1f))
+                    StatTile("💧", litres(wavg.toInt()) + " L", "water/day", C.aqua, Modifier.weight(1f))
                     StatTile("😴", fmtDur(sa), "avg sleep", C.vio, Modifier.weight(1f)) } }
         }
         item { DCard { Text("Daily completion", color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
@@ -391,7 +389,7 @@ import java.util.Locale
                         .background(if (!sch) colA(h.color, .12f) else if (dn) col(h.color) else if (v > 0) colA(h.color, .5f) else C.surf2)
                         .border(1.dp, if (sch) col(h.color) else C.line, RoundedCornerShape(5.dp))) } } } } } }
         item { DCard { Text("💧 Water", color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(10.dp))
-            val goal = (vm.habits.value.find { it.id == "water" }?.goal ?: 8).toFloat()
+            val goal = (vm.habits.value.find { it.id == "water" }?.goal ?: DEFAULT_WATER_GOAL_ML).toFloat()
             BarChart(ds.map { vm.logVal(it, "water").toFloat() }, goal, listOf(C.aqua), goal) } }
         item { DCard { Text("😴 Sleep", color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(10.dp))
             BarChart(ds.map { d -> vm.sleeps.value.filter { it.date == d }.maxOfOrNull { it.minutes }?.toFloat() ?: 0f }, 600f, listOf(C.vio)) } }
@@ -434,9 +432,9 @@ import java.util.Locale
             SetRow("Focus mode", "Highlights active moment; navigation stays visible.") { Toggle(p.focusMode) { scope.launch { SettingsRepo.store.focus(!p.focusMode) } } } } }
         item { Sec("💧 Water") }
         item { DCard {
-            SetRow("Daily goal") { Stepper("${p.waterGoal}", C.aqua,
-                { scope.launch { val g = (p.waterGoal-1).coerceAtLeast(1); SettingsRepo.store.waterGoal(g); WaterRepo.water()?.let { Repo.dao.putHabit(it.copy(goal = g)) }; Repo.touch() } },
-                { scope.launch { val g = (p.waterGoal+1).coerceAtMost(16); SettingsRepo.store.waterGoal(g); WaterRepo.water()?.let { Repo.dao.putHabit(it.copy(goal = g)) }; Repo.touch() } }) }
+            val goal = vm.habits.value.find { it.id == WATER_ID }?.goal ?: DEFAULT_WATER_GOAL_ML
+            SetRow("Daily goal") { Stepper(fmtMl(goal), C.aqua,
+                { scope.launch { WaterRepo.setGoal(goal - 250) } }, { scope.launch { WaterRepo.setGoal(goal + 250) } }) }
             SetRow("Remind every") { var open by remember { mutableStateOf(false) }
                 Box { Btn("${p.waterInterval} min", false, true) { open = true }
                     DropdownMenu(open, { open = false }, containerColor = C.surf2) {
@@ -451,7 +449,7 @@ import java.util.Locale
                 vm.run { vm.review = DayRepo.generateReview(); vm.sheet = "review" } } } }
         item { Sec("💊 Medicine", "${vm.meds.value.size}", "+ Add") { vm.openSheet("med") } }
         item { DCard { if (vm.meds.value.isEmpty()) Text("No medicines yet. Add one for anyone who needs it.", color = C.dim, fontSize = 12.sp)
-            vm.meds.value.forEach { m -> SetRow(m.name, "${m.dose} · ${uncsv(m.times).joinToString(", ") { fmtT(it) }} · snooze ${m.snoozeMin}m") {
+            vm.meds.value.forEach { m -> SetRow(m.name, "${m.dose} · ${vm.timesOf(m.id).joinToString(", ") { fmtT(it) }} · snooze ${m.snoozeMin}m") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Toggle(m.enabled) { scope.launch { Repo.dao.putMed(m.copy(enabled = !m.enabled)); Repo.touch() } }
                     IconButton(onClick = { vm.openSheet("med", m.id) }) { Icon(Icons.Default.Edit, null, tint = C.mut) } } } } } }

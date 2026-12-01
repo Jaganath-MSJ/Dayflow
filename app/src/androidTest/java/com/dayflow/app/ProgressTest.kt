@@ -23,7 +23,7 @@ class ProgressTest {
 
     @Test fun freshInstallIsWaterPlusFourRoutines() = runBlocking {
         assertEquals(0, DayRepo.todayStats().first)
-        WaterRepo.addWater(8)                                     // water done = 1 of 5 items
+        WaterRepo.addMl(DEFAULT_WATER_GOAL_ML)                                     // water done = 1 of 5 items
         assertEquals(20, DayRepo.todayStats().first)
         RoutineRepo.startMoment("m-wake"); RoutineRepo.finishMoment()      // 2 of 5
         assertEquals(40, DayRepo.todayStats().first)
@@ -46,7 +46,7 @@ class ProgressTest {
     }
 
     @Test fun undatedOneOffCountsOnlyOnceDone() = runBlocking {
-        WaterRepo.addWater(8)
+        WaterRepo.addMl(DEFAULT_WATER_GOAL_ML)
         dao.putTask(task("someday"))
         assertEquals("still 1 of 5 — the note isn't part of today's plan", 20, DayRepo.todayStats().first)
         TaskRepo.completeTask("someday")
@@ -58,7 +58,7 @@ class ProgressTest {
         dao.putMoment(dao.moment("m-office")!!.copy(days = notToday))
         val home = RoutineRepo.homeMoments(dao.momentsOnce(), dao.completedOn(routineDay()).toSet()).map { it.id }
         assertFalse("m-office" in home); assertEquals(3, home.size)
-        WaterRepo.addWater(8)
+        WaterRepo.addMl(DEFAULT_WATER_GOAL_ML)
         assertEquals("water + 3 routines = 1 of 4", 25, DayRepo.todayStats().first)
     }
 
