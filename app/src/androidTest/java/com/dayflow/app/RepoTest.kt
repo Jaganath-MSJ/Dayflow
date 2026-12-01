@@ -108,41 +108,6 @@ class RepoTest {
         Unit
     }
 
-    // ---- commands ----
-    @Test fun parseStartsRoutineByAlias() = runBlocking {
-        assertEquals(Cmd.Start("m-wake"), Commands.parse("I woke up"))
-        assertEquals(Cmd.Start("m-sleep"), Commands.parse("going to bed"))
-    }
-
-    @Test fun parseStartsPlace() = runBlocking {
-        assertEquals(Cmd.Start("m-market"), Commands.parse("going to market"))
-        assertEquals(Cmd.Start("m-pharmacy"), Commands.parse("heading to the pharmacy"))
-    }
-
-    @Test fun parseWater() = runBlocking {
-        assertEquals(Cmd.Water, Commands.parse("drank a glass of water"))
-    }
-
-    @Test fun parseChecklistAddsOnlyNewItems() = runBlocking {
-        val r = Commands.parse("checklist office: Umbrella, ID card")
-        assertEquals(Cmd.Added(1, "Before office"), r)
-        assertTrue(Repo.dao.mitemsOnce().any { it.momentId == "m-office" && it.text == "Umbrella" })
-    }
-
-    @Test fun parseChecklistForUnknownPlaceCreates() = runBlocking {
-        assertEquals(Cmd.Create("Airport", listOf("Passport", "Tickets")), Commands.parse("checklist airport: Passport, Tickets"))
-    }
-
-    @Test fun parseUnknownPlaceCreates() = runBlocking {
-        assertEquals(Cmd.Create("Airport", emptyList()), Commands.parse("going to airport"))
-    }
-
-    @Test fun parseDoesNotMatchToInsideWords() = runBlocking {
-        // "to"/"at" must be whole words, not the tail of "photo" / "what"
-        assertEquals(Cmd.Unknown("photo booth"), Commands.parse("photo booth"))
-        assertEquals(Cmd.Unknown("what ever"), Commands.parse("what ever"))
-    }
-
     // ---- moments ----
     @Test fun runMomentRecordsUncheckedItems() = runBlocking {
         RoutineRepo.startMoment("m-gym")
@@ -157,8 +122,10 @@ class RepoTest {
 
     @Test fun sleepThenWakeRecordsSleep() = runBlocking {
         val before = Repo.dao.sleepsOnce().size
-        RoutineRepo.startMoment("m-sleep"); assertTrue(SettingsRepo.current().sleeping)
-        RoutineRepo.startMoment("m-wake"); assertFalse(SettingsRepo.current().sleeping)
+        // 1.1.0: finishing (not starting) Going to sleep starts sleep; finishing I woke up ends it
+        RoutineRepo.startMoment("m-sleep"); assertFalse(SettingsRepo.current().sleeping)
+        RoutineRepo.finishMoment(); assertTrue(SettingsRepo.current().sleeping)
+        RoutineRepo.startMoment("m-wake"); RoutineRepo.finishMoment(); assertFalse(SettingsRepo.current().sleeping)
         assertEquals(before + 1, Repo.dao.sleepsOnce().size)
     }
 
@@ -218,10 +185,6 @@ class RepoTest {
         assertEquals(1, Repo.dao.reviewsOnce().size)
     }
 
-    @Test fun nonWaterPhrasesDoNotLogWater() = runBlocking {
-        assertNotEquals(Cmd.Water, Commands.parse("took my vitamins"))
-        assertEquals(Cmd.Water, Commands.parse("taken water"))
-    }
 
     @Test fun streakMatchesAfterSingleQueryRewrite() = runBlocking {
         val h = Repo.dao.habit("walk")!!

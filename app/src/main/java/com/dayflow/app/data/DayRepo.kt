@@ -16,6 +16,53 @@ object DayRepo {
     private val dao get() = Repo.dao
 
     val sleeps get() = dao.sleeps()
+    val kinds get() = dao.kinds()
+    val kindChanges get() = dao.kindChanges()
+    val skips get() = dao.skips()
+    val edits get() = dao.edits()
+
+    /** Everything that decides a day's kind (settings + tables). */
+    suspend fun kindSetup(): com.dayflow.app.rules.KindSetup {
+        val p = SettingsRepo.current()
+        return com.dayflow.app.rules.KindSetup(p.dayTypesOn, dao.kindsOnce().map { com.dayflow.app.rules.KindDef(it.id, it.newPaused) },
+            p.usualWeek, dao.kindChangesOnce().associate { java.time.LocalDate.parse(it.date) to it.kindId })
+    }
+    /** Sets [days] days from [from] to [kind]; days that are usually that kind need no change (rules.setKind). */
+    suspend fun setKind(from: java.time.LocalDate, days: Int, kind: String) {
+        val before = kindSetup(); val after = com.dayflow.app.rules.setKind(before, from, days, kind)
+        (before.changes.keys + after.changes.keys).forEach { d ->
+            val k = after.changes[d]; if (k == null) dao.delKindChange(d.toString()) else dao.putKindChange(DayKindChange(d.toString(), k))
+        }
+        Repo.touch()
+    }
+
+    /**
+     * Saves a fix of [day] (only yesterday can be fixed, rules.canEditDay): water in ml, habits and routines done or
+     * not, optionally its kind of day. Marks the day edited. Tasks, sleep and work aren't changed.
+     */
+    suspend fun fixDay(day: String, waterMl: Int, habits: Map<String, Boolean>, routines: Map<String, Boolean>, kind: String?) {
+        HabitRepo.setLog(day, WATER_ID, waterMl.coerceIn(0, MAX_WATER_ML))
+        habits.forEach { (id, on) ->
+            val h = dao.habit(id) ?: return@forEach; val goal = if (h.type == HabitType.Count) h.goal else 1
+            val v = HabitRepo.logVal(day, id)
+            if (on && v < goal) HabitRepo.setLog(day, id, goal) else if (!on && v >= goal) HabitRepo.setLog(day, id, 0)
+        }
+        val runs = dao.runsOnce().filter { it.date == day }
+        routines.forEach { (id, on) ->
+            val mine = runs.filter { it.momentId == id }
+            if (!on) mine.forEach { dao.delRun(it.id) }
+            else if (mine.isEmpty()) {
+                val m = dao.moment(id) ?: return@forEach
+                val ts = calOf(day).timeInMillis + (m.usualTime ?: 720) * 60_000L   // finished "at its usual time"
+                dao.putRun(MomentRun(uid(), id, day, ts, 0, 0, ""))
+            }
+        }
+        if (kind != null) setKind(java.time.LocalDate.parse(day), 1, kind)
+        dao.putEdit(DayEdit(day, nowMs())); Repo.touch()
+    }
+
+    /** The evening wrap-up was finished today ("Done for today"). */
+    suspend fun wrapUp(day: String = routineDay()) { SettingsRepo.store.wrappedOn(day); Repo.touch() }
     val reviews get() = dao.reviews()
     val views get() = dao.views()
     /** (percent done today — null when nothing is planned, tasks left on Today, habits left). See [dayScore]. */
@@ -60,6 +107,13 @@ object DayRepo {
     /** Re-opens repeating tasks completed on an earlier day. Runs on every start and reminder tick, so it must be idempotent. */
     suspend fun rollDay() {
         val t = today(); val dw = dow(Calendar.getInstance())
+        // a repeating checklist's ticks clear each new day, done or not (yesterday's stay in task_done history)
+        if (SettingsRepo.store.lastRollDay() != t) {
+            dao.tasksOnce().filter { it.kind == TaskKind.Checklist && it.repeat != Repeat.None && !it.done }.forEach { x ->
+                dao.itemsOnce().filter { it.taskId == x.id && it.done }.forEach { dao.putItem(it.copy(done = false)) }
+            }
+            SettingsRepo.store.lastRollDay(t)
+        }
         dao.tasksOnce().forEach { x ->
             val repeatsToday = x.repeat == Repeat.Daily || (x.repeat == Repeat.Weekdays && dw in 1..5)
             if (!repeatsToday) return@forEach

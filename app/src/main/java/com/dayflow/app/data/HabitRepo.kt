@@ -40,6 +40,14 @@ object HabitRepo {
         val goal = if (h.type == HabitType.Count) h.goal else 1
         if (logVal(today(), id) < goal) setLog(today(), id, goal)
     }
+    /** Adds or updates a habit. */
+    suspend fun save(h: Habit) { dao.putHabit(h); Repo.touch() }
+    /** Deletes a habit and its history; returns what Undo needs. */
+    suspend fun delete(id: String): (suspend () -> Unit)? {
+        val h = dao.habit(id) ?: return null; val logs = dao.logsFor(id)
+        dao.delHabit(id); dao.delLogsOf(id); Repo.touch()
+        return { dao.putHabit(h); logs.forEach { dao.putLog(it) }; Repo.touch() }
+    }
     fun scheduled(h: Habit, c: Calendar) = uncsv(h.days).contains(dow(c).toString())
     suspend fun doneHabit(h: Habit, d: String): Boolean {
         val v = logVal(d, h.id); return if (h.type == HabitType.Count) v >= h.goal else v > 0

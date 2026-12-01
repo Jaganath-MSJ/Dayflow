@@ -79,6 +79,8 @@ data class Prefs(
     val liveLate: Boolean = true,
     /** medicine rings on the exact minute (optional, needs Android's "Alarms and reminders") */
     val exactMedAlarms: Boolean = false,
+    /** the day the evening wrap-up was last finished (yyyy-MM-dd) */
+    val wrappedOn: String? = null,
 )
 
 class PrefsStore(private val store: DataStore<Preferences>) {
@@ -106,6 +108,10 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         val exact = booleanPreferencesKey("exact_med_alarms")
         /** true once the one-time v6 upgrade (settings → database values) has run */
         val v6 = booleanPreferencesKey("v6_upgraded")
+        /** the day rollDay last cleared repeating checklists */
+        val roll = stringPreferencesKey("last_roll_day")
+        /** the day the evening wrap-up was finished */
+        val wrapped = stringPreferencesKey("wrapped_on")
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
@@ -121,7 +127,8 @@ class PrefsStore(private val store: DataStore<Preferences>) {
             morningParts = p[K.mParts]?.let { s -> BriefPart.entries.filter { it.key in s.split(',') }.toSet() } ?: BriefPart.entries.toSet(),
             wrapUpOn = p[K.eOn] ?: true, wrapUpAt = p[K.eAt],
             beforeBedOn = p[K.bOn] ?: true, beforeBedMin = p[K.bMin] ?: 30,
-            liveLock = p[K.lLock] ?: true, liveLate = p[K.lLate] ?: true, exactMedAlarms = p[K.exact] ?: false)
+            liveLock = p[K.lLock] ?: true, liveLate = p[K.lLate] ?: true, exactMedAlarms = p[K.exact] ?: false,
+            wrappedOn = p[K.wrapped])
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
@@ -129,6 +136,9 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun markSampleRemoved() = set { it[K.noSample] = true }
     suspend fun v6Upgraded(): Boolean = store.data.first()[K.v6] ?: false
     suspend fun markV6Upgraded() = set { it[K.v6] = true }
+    suspend fun lastRollDay(): String? = store.data.first()[K.roll]
+    suspend fun lastRollDay(d: String) = set { it[K.roll] = d }
+    suspend fun wrappedOn(d: String) = set { it[K.wrapped] = d }
     suspend fun name(v: String) = set { it[K.name] = v }
     suspend fun waterGoal(v: Int) = set { it[K.wg] = v }
     suspend fun waterInterval(v: Int) = set { it[K.wi] = v }

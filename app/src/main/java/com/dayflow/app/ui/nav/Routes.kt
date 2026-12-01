@@ -30,6 +30,27 @@ sealed interface Route {
     data object Runner : Route
     /** Debug builds: every design-system component, in light and dark. */
     data object DesignSample : Route
+    /** A habit's page: streaks, weekly chart, last 14 days. */
+    data class HabitPage(val id: String) : Route
+    /** New (id null) or edit routine or place. */
+    data class RoutineEdit(val id: String?) : Route
+    /** New (id null; [date] pre-sets it) or edit task. */
+    data class TaskEdit(val id: String?, val date: String? = null) : Route
+    /** The evening wrap-up. */
+    data object WrapUp : Route
+}
+
+/** A bottom sheet open over the current page (one at a time). */
+sealed interface UiSheet {
+    data object WaterAmount : UiSheet
+    /** Choose the kind of [date] (yyyy-MM-dd). */
+    data class Kind(val date: String) : UiSheet
+    /** New ([id] null) or edit habit. */
+    data class Habit(val id: String?) : UiSheet
+    /** A task, read only; checklists tick here. [canEdit] only when opened from Plan. */
+    data class TaskView(val id: String, val canEdit: Boolean) : UiSheet
+    /** Fix yesterday (Progress). */
+    data object FixYesterday : UiSheet
 }
 
 /** Settings pages, in the order of RELEASE_1.1.0 §14. */

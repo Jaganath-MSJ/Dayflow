@@ -1,0 +1,278 @@
+package com.dayflow.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dayflow.app.*
+import com.dayflow.app.R
+import com.dayflow.app.data.*
+import com.dayflow.app.rules.*
+import com.dayflow.app.ui.*
+import com.dayflow.app.ui.design.*
+import com.dayflow.app.ui.icons.DragHandle
+import com.dayflow.app.ui.nav.Route
+import sh.calvin.reorderable.ReorderableColumn
+
+/** Routines (RELEASE_1.1.0 §4): Daily in time order, Any time, then Places by most used; search. */
+@Composable
+fun RoutinesScreen(vm: Vm) {
+    var q by rememberSaveable { mutableStateOf("") }
+    val date = vm.appDate(); val next = vm.upNext()
+    fun match(m: Moment) = q.isBlank() || m.name.contains(q.trim(), ignoreCase = true)
+    val routines = vm.moments.value.filter { it.type == MomentType.Routine && match(it) }
+    val timed = routines.filter { it.usualTime != null }.sortedBy { it.usualTime }
+    val any = routines.filter { it.usualTime == null }.sortedBy { it.name.lowercase() }
+    val places = vm.moments.value.filter { it.type == MomentType.Place && match(it) }.sortedByDescending { it.runs }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 96.dp)) {
+            item { Text(stringResource(R.string.tab_routines), style = Df.type.headline, color = Df.colors.ink,
+                modifier = Modifier.padding(top = Space.m, bottom = Space.s).semantics { heading() }) }
+            item { SearchField(q, { q = it }, stringResource(R.string.routines_search)) }
+            item { SecHead(stringResource(R.string.routines_daily), trailing = stringResource(R.string.routines_in_time_order)) }
+            if (timed.isEmpty()) item { DfCard { Text(stringResource(R.string.routines_none_match), style = Df.type.body, color = Df.colors.mut) } }
+            items(timed, key = { it.id }) { RoutineCard(vm, it, date, it.id == next?.id) }
+            if (any.isNotEmpty()) {
+                item { SecHead(stringResource(R.string.routines_any_time)) }
+                items(any, key = { it.id }) { RoutineCard(vm, it, date, false) }
+            }
+            item { SecHead(stringResource(R.string.routines_places), trailing = stringResource(R.string.routines_most_used)) }
+            if (places.isEmpty()) item { DfCard { Text(stringResource(R.string.routines_no_places), style = Df.type.body, color = Df.colors.mut) } }
+            items(places, key = { it.id }) { RoutineCard(vm, it, date, false) }
+        }
+        DfFab(stringResource(R.string.routines_new), Modifier.align(Alignment.BottomEnd)) { vm.nav.open(Route.RoutineEdit(null)) }
+    }
+}
+
+@Composable
+fun SearchField(q: String, onChange: (String) -> Unit, hint: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Size.touch).clip(RoundedCornerShape(Radius.pill)).background(Df.colors.surf)
+        .border(1.dp, Df.colors.line, RoundedCornerShape(Radius.pill)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Search, null, tint = Df.colors.mut); Spacer(Modifier.width(Space.s))
+        Box(Modifier.weight(1f)) { PlainField(q, onChange, hint) }
+        if (q.isNotEmpty()) DfIconButton(Icons.Filled.Close, stringResource(R.string.close), { onChange("") }, tint = Df.colors.mut)
+    }
+}
+
+/** A borderless text input (search, checklist items). */
+@Composable
+fun PlainField(value: String, onChange: (String) -> Unit, hint: String, number: Boolean = false, modifier: Modifier = Modifier) {
+    val c = Df.colors
+    val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
+    val change by rememberUpdatedState(onChange)
+    LaunchedEffect(value) { if (state.text.toString() != value) state.edit { replace(0, length, value) } }
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { change(it) } }
+    androidx.compose.foundation.text.BasicTextField(state, modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { contentDescription = hint },
+        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+        textStyle = Df.type.body.copy(color = c.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.acc),
+        keyboardOptions = if (number) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+            else androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+        decorator = { inner -> Box { if (state.text.isEmpty()) Text(hint, style = Df.type.body, color = c.mut); inner() } })
+}
+
+/** The prototype's floating "+ New …" button. */
+@Composable
+fun DfFab(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(modifier.padding(Space.l).heightIn(min = 56.dp).clip(RoundedCornerShape(Radius.fab)).background(Df.colors.acc)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Add, null, tint = Df.colors.accInk); Spacer(Modifier.width(Space.s))
+        Text(label, style = Df.type.label.copy(fontSize = 15.sp), color = Df.colors.accInk)
+    }
+}
+
+@Composable
+private fun RoutineCard(vm: Vm, m: Moment, date: LocalDate, isNext: Boolean) {
+    val its = vm.mitemsOf(m.id); val mins = totalMinutes(its.map { Step(it.id, it.minutes) })
+    val days = parseDays(m.days); val dow = dowOf(date)
+    val short = stringArrayResource(R.array.dow_short)
+    val paused = m.type == MomentType.Routine && !m.showOnHome
+    val done = vm.routineDone(m.id, date)
+    val skipped = vm.skips.value.any { it.momentId == m.id && it.date == date.toString() }
+    val sub = buildList {
+        add(pluralStringResource(R.plurals.routine_things, its.size, its.size))
+        if (mins != null) add(stringResource(R.string.routine_about_min, mins))
+        if (m.usualTime != null) add(fmtMinute(m.usualTime))
+        if (m.type == MomentType.Place) add(pluralStringResource(R.plurals.routine_used, m.runs, m.runs))
+    }.joinToString(", ")
+    val edit = { vm.nav.open(Route.RoutineEdit(m.id)) }
+    Box(Modifier.padding(bottom = Space.s)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(Df.colors.surf)
+            .border(if (isNext) 2.dp else 1.dp, if (isNext) Df.colors.acc else Df.colors.line, RoundedCornerShape(Radius.card)).padding(Space.m)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoutineTile(m.icon, m.color, onClick = edit, label = stringResource(R.string.routine_edit_desc, m.name))
+                Spacer(Modifier.width(Space.m))
+                Column(Modifier.weight(1f).clickable(onClick = edit)) {
+                    Text(m.name, style = Df.type.bodyStrong, color = Df.colors.ink)
+                    Text(sub, style = Df.type.caption, color = Df.colors.mut)
+                }
+                when {
+                    paused -> DfPill(stringResource(R.string.routine_paused))
+                    done && m.type == MomentType.Routine -> DfPill(stringResource(R.string.habit_done))
+                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (skipped) { DfPill(stringResource(R.string.routine_skipped_today)); Spacer(Modifier.width(Space.xs)) }
+                        DfButton(stringResource(R.string.up_start), { vm.startMoment(m.id) }, kind = if (isNext) DfButtonKind.Primary else DfButtonKind.Secondary)
+                    }
+                }
+            }
+            if (m.type == MomentType.Routine && days.size < 7) Row(Modifier.padding(start = 56.dp, top = Space.s), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(1, 2, 3, 4, 5, 6, 0).forEach { d -> DfPill(short[d], selected = d in days) }
+            }
+            if (m.type == MomentType.Routine && !paused) {
+                val note = when {
+                    dow !in days -> stringResource(R.string.routine_not_today)
+                    !onKind(parseKinds(m.kinds), vm.kindOn(date)) -> stringResource(R.string.routine_paused_kind, vm.kind(vm.kindOn(date))?.name ?: "")
+                    else -> null
+                }
+                if (note != null) Text(note, style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(start = 56.dp, top = Space.xs))
+            }
+        }
+    }
+}
+
+/** An editable checklist step. */
+private data class StepDraft(val id: String, val text: String, val minutes: String)
+
+/** New or Edit routine / place (RELEASE_1.1.0 §4). */
+@Composable
+fun RoutineEditor(vm: Vm, id: String?) {
+    val existing = vm.moments.value.find { it.id == id }
+    val ks = vm.kindSetup()
+    var m by remember(id) { mutableStateOf(existing ?: Moment(uid(), null, MomentType.Routine, "", "✨", PALETTE[vm.moments.value.size % PALETTE.size],
+        "", 0, null, (vm.moments.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, showOnHome = true, usualTime = 540, kinds = storeKinds(newItemKinds(ks)))) }
+    var steps by remember(id) { mutableStateOf(vm.mitemsOf(m.id).map { StepDraft(it.id, it.text, it.minutes?.toString() ?: "") }.ifEmpty { listOf(StepDraft(uid(), "", "")) }) }
+    var pickIcon by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val short = stringArrayResource(R.array.dow_short).toList(); val long = stringArrayResource(R.array.dow_long).toList()
+    val needName = stringResource(R.string.routine_name_needed); val saved = stringResource(R.string.routine_saved)
+    val deleted = stringResource(R.string.undo_deleted, m.name)
+    val total = totalMinutes(steps.map { Step(it.id, it.minutes.toIntOrNull()) })
+    fun save() {
+        if (m.name.isBlank()) { vm.say(needName); return }
+        val items = steps.filter { it.text.isNotBlank() }.mapIndexed { i, s -> MomentItem(s.id, m.id, s.text.trim(), i, s.minutes.toIntOrNull()?.coerceIn(0, 240)) }
+        val out = if (m.type == MomentType.Place) m.copy(usualTime = null, readyBy = null, showOnHome = false) else m.copy(name = m.name.trim())
+        vm.run { RoutineRepo.save(out.copy(name = out.name.trim()), items) }; vm.say(saved); vm.nav.back()
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            DfIconButton(Icons.Filled.Close, stringResource(R.string.close), { vm.nav.back() })
+            Text(stringResource(if (existing == null) R.string.routine_new else R.string.routine_edit), style = Df.type.headline.copy(fontSize = 22.sp),
+                color = Df.colors.ink, modifier = Modifier.weight(1f).semantics { heading() })
+            DfButton(stringResource(R.string.save), ::save, Modifier.padding(end = Space.m))
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter).padding(bottom = Space.xxl)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoutineTile(m.icon, m.color, size = 56, onClick = { pickIcon = !pickIcon }, label = stringResource(R.string.icon_choose))
+                Spacer(Modifier.width(Space.m))
+                DfTextField(stringResource(R.string.habit_name), m.name, { m = m.copy(name = it) }, Modifier.weight(1f), stringResource(R.string.routine_name_hint))
+            }
+            if (pickIcon) EmojiGrid(m.icon) { m = m.copy(icon = it); pickIcon = false }
+            Spacer(Modifier.height(Space.m))
+            DfSegmented(listOf(MomentType.Routine to stringResource(R.string.routine_kind_routine), MomentType.Place to stringResource(R.string.routine_kind_place)),
+                m.type, { t -> m = m.copy(type = t, showOnHome = t == MomentType.Routine, usualTime = if (t == MomentType.Routine) m.usualTime ?: 540 else null) })
+            if (m.type == MomentType.Routine) {
+                Spacer(Modifier.height(Space.m))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DfTimeField(stringResource(R.string.routine_usual_time), m.usualTime?.let { "%02d:%02d".format(it / 60, it % 60) }, { m = m.copy(usualTime = tmin(it)) }, Modifier.weight(1f))
+                    if (m.usualTime != null) DfIconButton(Icons.Filled.Close, stringResource(R.string.clear_time), { m = m.copy(usualTime = null) }, tint = Df.colors.mut)
+                }
+                Text(stringResource(R.string.routine_usual_time_hint), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.xs))
+                Spacer(Modifier.height(Space.m))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DfTimeField(stringResource(R.string.routine_ready_by), m.readyBy?.let { "%02d:%02d".format(it / 60, it % 60) }, { m = m.copy(readyBy = tmin(it)) }, Modifier.weight(1f))
+                    if (m.readyBy != null) DfIconButton(Icons.Filled.Close, stringResource(R.string.clear_time), { m = m.copy(readyBy = null) }, tint = Df.colors.mut)
+                }
+                Label(stringResource(R.string.days))
+                DfDayPills(parseDays(m.days), { d -> val s = parseDays(m.days); m = m.copy(days = storeDays(if (d in s && s.size > 1) s - d else s + d)) }, short, long)
+                if (ks.on) KindPills(vm, parseKinds(m.kinds)) { m = m.copy(kinds = storeKinds(it)) }
+            }
+            Label(stringResource(R.string.routine_colour))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                PALETTE.forEachIndexed { i, hex ->
+                    val on = m.color == hex
+                    Box(Modifier.size(Size.touch).clip(CircleShape).clickable(role = Role.RadioButton) { m = m.copy(color = hex) }
+                        .semantics { contentDescription = "${i + 1}"; selected = on }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(34.dp).clip(CircleShape).background(col(hex))
+                            .border(if (on) 3.dp else 0.dp, Df.colors.ink, CircleShape))
+                    }
+                }
+            }
+            Spacer(Modifier.height(Space.m))
+            DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
+                DfSwitchRow(stringResource(R.string.routine_optional), m.optionalChecklist, { m = m.copy(optionalChecklist = it) },
+                    subtitle = stringResource(R.string.routine_optional_sub), divider = false)
+            }
+            Row(Modifier.padding(top = Space.l, bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.routine_checklist) + (total?.let { stringResource(R.string.up_about_min, it) } ?: ""),
+                    style = Df.type.titleSmall, color = Df.colors.ink, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.routine_drag_hint), style = Df.type.caption, color = Df.colors.mut)
+            }
+            DfCard(padding = PaddingValues(horizontal = Space.xs, vertical = 2.dp)) {
+                ReorderableColumn(steps, onSettle = { from, to -> steps = steps.toMutableList().apply { add(to, removeAt(from)) } }) { i, s, dragging ->
+                    key(s.id) {
+                        ReorderableItem {
+                            val moveUp = stringResource(R.string.routine_move_up); val moveDown = stringResource(R.string.routine_move_down)
+                            Row(Modifier.fillMaxWidth().background(if (dragging) Df.colors.surf2 else Df.colors.surf).semantics {
+                                customActions = listOfNotNull(
+                                    if (i > 0) CustomAccessibilityAction(moveUp) { steps = steps.toMutableList().apply { add(i - 1, removeAt(i)) }; true } else null,
+                                    if (i < steps.lastIndex) CustomAccessibilityAction(moveDown) { steps = steps.toMutableList().apply { add(i + 1, removeAt(i)) }; true } else null)
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                Icon(androidx.compose.material.icons.Icons.Filled.DragHandle, stringResource(R.string.routine_drag_desc, s.text),
+                                    tint = Df.colors.mut, modifier = Modifier.draggableHandle().size(Size.touch).padding(12.dp))
+                                Box(Modifier.weight(1f)) { PlainField(s.text, { t -> steps = steps.map { if (it.id == s.id) it.copy(text = t) else it } },
+                                    stringResource(R.string.routine_item_n, i + 1)) }
+                                Box(Modifier.width(56.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(Radius.check)).background(Df.colors.surf2).padding(horizontal = 6.dp)) {
+                                    PlainField(s.minutes, { t -> steps = steps.map { if (it.id == s.id) it.copy(minutes = t.filter(Char::isDigit).take(3)) else it } },
+                                        stringResource(R.string.routine_min), number = true)
+                                }
+                                DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, s.text), { steps = steps.filter { it.id != s.id } }, tint = Df.colors.mut)
+                            }
+                        }
+                    }
+                }
+            }
+            DfTextButton("+ " + stringResource(R.string.routine_add_item), { steps = steps + StepDraft(uid(), "", "") })
+            Text(stringResource(R.string.routine_minutes_hint), style = Df.type.caption, color = Df.colors.mut)
+            if (existing != null && m.type == MomentType.Routine) {
+                Spacer(Modifier.height(Space.l))
+                val paused = !m.showOnHome
+                DfButton(stringResource(if (paused) R.string.routine_resume else R.string.routine_pause), {
+                    m = m.copy(showOnHome = paused); vm.run { RoutineRepo.setPaused(m.id, !paused) } }, Modifier.fillMaxWidth(), kind = DfButtonKind.Secondary)
+                Text(stringResource(if (paused) R.string.routine_paused_sub else R.string.routine_pause_sub), style = Df.type.caption, color = Df.colors.mut,
+                    modifier = Modifier.padding(top = Space.xs))
+            }
+            if (existing != null) {
+                Spacer(Modifier.height(Space.m))
+                DfButton(stringResource(R.string.routine_delete), { confirmDelete = true }, Modifier.fillMaxWidth(), kind = DfButtonKind.Danger)
+            }
+        }
+    }
+    if (confirmDelete) DfDialog(stringResource(R.string.routine_delete_q), confirm = stringResource(R.string.delete) to {
+        confirmDelete = false; vm.nav.back(); vm.undoable(deleted) { RoutineRepo.delete(m.id) } },
+        onDismissRequest = { confirmDelete = false }, text = stringResource(R.string.routine_delete_body),
+        dismiss = stringResource(R.string.cancel) to { confirmDelete = false }, destructive = true)
+}
+
+private typealias LocalDate = java.time.LocalDate

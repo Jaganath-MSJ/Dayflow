@@ -47,9 +47,46 @@ object TaskRepo {
     fun dueToday(x: Task) = dueOn(x, today(), dow(Calendar.getInstance()))
     /** Listed on the Today screen / Today widget: open and due today, or overdue (dated before today). */
     fun onToday(x: Task, day: String, dow: Int) = !x.done && (dueOn(x, day, dow) || (x.date != null && x.date < day))
-    suspend fun toggleItem(id: String) {
-        val i = dao.itemsOnce().find { it.id == id } ?: return
-        dao.putItem(i.copy(done = !i.done)); Repo.touch()
+    /**
+     * Ticks or unticks a checklist item. A checklist is done automatically when every item is ticked, and
+     * unticking an item reopens it (RELEASE_1.1.0 §6). Returns true when this tick finished the checklist.
+     */
+    suspend fun toggleItem(id: String): Boolean {
+        val i = dao.itemsOnce().find { it.id == id } ?: return false
+        dao.putItem(i.copy(done = !i.done))
+        val t = dao.task(i.taskId); var finished = false
+        if (t != null && t.kind == TaskKind.Checklist) {
+            val all = dao.itemsOnce().filter { it.taskId == t.id }
+            if (all.isNotEmpty() && all.all { it.done } && !t.done) { markDone(t); finished = true }
+            else if (all.any { !it.done } && t.done) markOpen(t)
+        }
+        Repo.touch(); return finished
+    }
+    /** Saves a task and its checklist items ([items] in order). */
+    suspend fun save(t: Task, items: List<TaskItem>) {
+        dao.putTask(t)
+        val keep = items.map { it.id }.toSet()
+        dao.itemsOnce().filter { it.taskId == t.id && it.id !in keep }.forEach { dao.delItem(it.id) }
+        items.forEachIndexed { i, it -> dao.putItem(it.copy(taskId = t.id, sortOrder = i)) }
+        Repo.touch()
+    }
+    /** Deletes tasks and their items; returns what Undo needs. Completion history stays. */
+    suspend fun delete(ids: Collection<String>): suspend () -> Unit {
+        val ts = ids.mapNotNull { dao.task(it) }; val its = dao.itemsOnce().filter { it.taskId in ids }
+        ts.forEach { dao.delTask(it.id); dao.delItemsOf(it.id) }; Repo.touch()
+        return { ts.forEach { dao.putTask(it) }; its.forEach { dao.putItem(it) }; Repo.touch() }
+    }
+    /** Marks tasks done (bulk); returns what Undo needs. */
+    suspend fun complete(ids: Collection<String>): suspend () -> Unit {
+        val open = ids.mapNotNull { dao.task(it) }.filter { !it.done }
+        open.forEach { markDone(it) }; Repo.touch()
+        return { open.forEach { o -> dao.task(o.id)?.let { markOpen(it) } }; Repo.touch() }
+    }
+    /** Moves a one-off task to tomorrow (wrap-up); returns what Undo needs. */
+    suspend fun moveToTomorrow(id: String): (suspend () -> Unit)? {
+        val t = dao.task(id) ?: return null
+        dao.putTask(t.copy(date = dstr(addDays(1)))); Repo.touch()
+        return { dao.putTask(t); Repo.touch() }
     }
     suspend fun saveTomorrowPlan(lines: List<String>) {
         val tm = dstr(addDays(1)); var order = (dao.tasksOnce().maxOfOrNull { it.sortOrder } ?: 0) + 1

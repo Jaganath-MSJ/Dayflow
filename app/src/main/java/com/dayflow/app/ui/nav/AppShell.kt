@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import com.dayflow.app.R
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -55,9 +56,10 @@ fun AppShell(vm: Vm) {
             if (showBar) TabBar(nav.tab) { nav.selectTab(it) }
         }
         DayflowTheme(vm.prefs.value.accent) { Sheets(vm) }   // 1.0 sheets: their own window, no background box
+        com.dayflow.app.ui.screens.UiSheets(vm)
         DfToastHost(vm.toasts, Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            .padding(bottom = if (showBar) Size.tabBar else 0.dp))
+            .padding(bottom = when { showBar -> Size.tabBar; nav.top == Route.Runner || nav.top == Route.WrapUp -> 84.dp; else -> 0.dp }))
     }
 }
 
@@ -71,47 +73,27 @@ private fun Page(vm: Vm, route: Route) {
             DfTopBar(stringResource(R.string.settings_current), onBack = { vm.nav.back() })
             Legacy(vm) { MoreScreen(vm) }
         }
-        Route.Runner -> Legacy(vm) { Runner(vm) }
+        Route.Runner -> com.dayflow.app.ui.screens.RunnerScreen(vm)
         Route.DesignSample -> DesignSampleScreen(onBack = { vm.nav.back() })
+        is Route.RoutineEdit -> com.dayflow.app.ui.screens.RoutineEditor(vm, route.id)
+        is Route.HabitPage -> com.dayflow.app.ui.screens.HabitPage(vm, route.id)
+        is Route.TaskEdit -> com.dayflow.app.ui.screens.TaskEditor(vm, route.id, route.date)
+        Route.WrapUp -> com.dayflow.app.ui.screens.WrapUpScreen(vm)
     }
 }
 
 @Composable
-private fun TabPage(vm: Vm, tab: Route.Tab) {
-    Column(Modifier.fillMaxSize()) {
-        DfTopBar(stringResource(tab.label)) {
-            if (tab == Route.Tab.Today)
-                DfIconButton(Icons.Filled.Settings, stringResource(R.string.settings_open), { vm.nav.open(Route.Settings) }, tint = Df.colors.mut)
-        }
-        Box(Modifier.weight(1f)) {
-            Legacy(vm) {
-                when (tab) {
-                    Route.Tab.Today -> TodayScreen(vm)
-                    Route.Tab.Plan -> TasksScreen(vm)
-                    Route.Tab.Routines -> MomentsScreen(vm)
-                    Route.Tab.Progress -> StatsScreen(vm)
-                }
-            }
-            if (tab == Route.Tab.Plan || tab == Route.Tab.Routines) LegacyFab(vm, tab)
-        }
-    }
+private fun TabPage(vm: Vm, tab: Route.Tab) = when (tab) {
+    Route.Tab.Today -> com.dayflow.app.ui.screens.TodayScreen(vm)
+    Route.Tab.Plan -> com.dayflow.app.ui.screens.PlanScreen(vm)
+    Route.Tab.Routines -> com.dayflow.app.ui.screens.RoutinesScreen(vm)
+    Route.Tab.Progress -> com.dayflow.app.ui.screens.ProgressScreen(vm)
 }
 
 /** 1.0 screens keep their old dark theme and background until phase 3 rebuilds them. */
 @Composable
 private fun Legacy(vm: Vm, content: @Composable () -> Unit) =
     DayflowTheme(vm.prefs.value.accent) { Box(Modifier.fillMaxSize().background(C.bg)) { content() } }
-
-@Composable
-private fun BoxScope.LegacyFab(vm: Vm, tab: Route.Tab) {
-    val acc = LocalAcc.current
-    val label = if (tab == Route.Tab.Plan) "New task" else "New moment"
-    Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp).size(56.dp)
-        .clip(RoundedCornerShape(18.dp)).background(Brush.horizontalGradient(listOf(acc.first, acc.second)))
-        .clickable(role = Role.Button) { vm.openSheet(if (tab == Route.Tab.Plan) "task" else "moment") }
-        .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, tint = col("#1A1206")) }
-}
 
 /** The bottom tab bar: icon in an accent pill when selected, text label always shown. */
 @Composable
@@ -129,8 +111,10 @@ private fun TabBar(current: Route.Tab, onSelect: (Route.Tab) -> Unit) {
                         Icon(t.icon, contentDescription = null, tint = if (on) c.ink else c.mut, modifier = Modifier.size(Size.icon))
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(stringResource(t.label), style = Df.type.label.copy(fontSize = 12.sp),
-                        color = if (on) c.ink else c.mut)
+                    // labels grow with the text size only up to 130%, so four tabs still fit side by side
+                    val scale = LocalDensity.current.fontScale
+                    Text(stringResource(t.label), style = Df.type.label.copy(fontSize = (12f * minOf(scale, 1.3f) / scale).sp),
+                        color = if (on) c.ink else c.mut, maxLines = 1, softWrap = false)
                 }
             }
         }

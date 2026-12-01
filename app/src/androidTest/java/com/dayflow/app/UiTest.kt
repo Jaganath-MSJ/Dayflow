@@ -35,19 +35,22 @@ class UiTest {
         compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
 
+    private fun waitDesc(d: String) = compose.waitUntil(5_000) {
+        compose.onAllNodesWithContentDescription(d, substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+    private fun tab(name: String) = compose.onAllNodesWithText(name).onLast().performClick()
+
     /** DB writes must be reflected on screen without any other UI interaction. */
-    @Test fun addGlassUpdatesWaterCount() {
-        waitText("+ 250 ml")
-        compose.onNodeWithText("+ 250 ml").performClick()
+    @Test fun addGlassUpdatesWaterAmount() {
+        waitDesc("Add 250 ml")
+        compose.onNodeWithContentDescription("Add 250 ml").performClick()
         compose.waitUntil(5_000) { runBlocking { WaterRepo.ml() } == 1000 }
-        waitText("1 L")  // the amount on the water card
+        waitText("1 L")
     }
 
     @Test fun allTabsRender() {
-        listOf("Plan" to "Notes & Checklists", "Routines" to "Moments & Places",
-            "Progress" to "Your progress", "Today" to "Today's habits").forEach { (tab, header) ->
-            compose.onAllNodesWithText(tab).onLast().performClick()
-            waitText(header)
+        listOf("Plan" to "Add task", "Routines" to "In time order", "Progress" to "Sleep and work", "Today" to "Habits").forEach { (t, marker) ->
+            tab(t); waitText(marker)
         }
     }
 
@@ -62,84 +65,64 @@ class UiTest {
         androidx.test.espresso.Espresso.pressBack(); androidx.test.espresso.Espresso.pressBack()
         waitText("Profile")
         androidx.test.espresso.Espresso.pressBack()
-        waitText("Today's habits")
+        waitText("Up next")
     }
 
     /** Back from another tab goes to Today (not out of the app). */
     @Test fun backFromATabReturnsToToday() {
-        compose.onAllNodesWithText("Progress").onLast().performClick()
-        waitText("Your progress")
+        tab("Progress"); waitText("Sleep and work")
         androidx.test.espresso.Espresso.pressBack()
-        waitText("Today's habits")
+        waitText("done today")
     }
 
-    /** Regression: clearing the Goal field used to snap back to "1", so typing 5 produced 15. */
-    @Test fun habitGoalFieldCanBeClearedAndRetyped() {
-        waitText("+ New habit")
-        compose.onNodeWithText("+ New habit").performScrollTo().performClick()
+    /** Add habit from Today: a count habit whose goal field can be cleared and retyped. */
+    @Test fun addCountHabitFromToday() {
+        compose.onNodeWithText("Add habit").performScrollTo().performClick()
         waitText("New habit")
-        // the Today screen's command box is also a text field, so address the sheet's fields from the end:
-        // tick habit -> [.., Name]; count habit -> [.., Name, Goal, Unit]
-        fun fields() = compose.onAllNodes(hasSetTextAction())
-        fun count() = fields().fetchSemanticsNodes().size
-        fields()[count() - 1].performTextInput("Pages")
-        compose.onNodeWithText("Count", substring = true).performScrollTo().performClick()
-        compose.waitForIdle()
-        val goal = fields()[count() - 2]
-        goal.assertTextEquals("1")   // tick -> count starts from the default goal
-        goal.performTextClearance()
-        goal.performTextInput("5")
-        goal.assertTextEquals("5")
-        androidx.test.espresso.Espresso.closeSoftKeyboard()   // the keyboard would cover Save
-        compose.waitForIdle()
-        compose.onNodeWithText("Save").performScrollTo().performClick()
-        compose.waitUntil(5_000) { runBlocking { Repo.dao.habitsOnce().any { it.name == "Pages" } } }
-        assertEquals(5, runBlocking { Repo.dao.habitsOnce().first { it.name == "Pages" }.goal })
-    }
-
-    /** Task date: quick chips + calendar instead of typing. */
-    @Test fun taskDateChipsAndCalendar() {
-        compose.onAllNodesWithText("Plan").onLast().performClick()
-        waitText("Notes & Checklists")
-        compose.onNodeWithContentDescription("New task").performClick()
-        waitText("New task")
-        fun fields() = compose.onAllNodes(hasSetTextAction())
-        fields()[fields().fetchSemanticsNodes().size - 1].performTextInput("Dentist")
+        compose.onNodeWithContentDescription("Name").performTextInput("Pages")
+        compose.onNodeWithText("Count").performClick()
+        val goal = compose.onNodeWithContentDescription("Goal")
+        goal.performTextClearance(); goal.performTextInput("5")
         androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
-        compose.onNodeWithText("Tomorrow").performScrollTo().performClick()
-        compose.onNodeWithText("Save").performScrollTo().performClick()
-        compose.waitUntil(5_000) { runBlocking { Repo.dao.tasksOnce().any { it.title == "Dentist" } } }
-        assertEquals(dstr(addDays(1)), runBlocking { Repo.dao.tasksOnce().first { it.title == "Dentist" }.date })
-        // reopen, pick a date from the calendar (opens on the current date) → OK
-        compose.onNodeWithText("Dentist").performClick(); waitText("Edit task")
-        compose.onNodeWithText("📅 Pick date…").performScrollTo().performClick()
-        waitText("OK"); compose.onNodeWithText("OK").performClick()
-        compose.onNodeWithText("Save").performScrollTo().performClick()
-        compose.waitUntil(5_000) { runBlocking { Repo.dao.tasksOnce().first { it.title == "Dentist" }.date } == dstr(addDays(1)) }
+        compose.onAllNodesWithText("Add habit").onLast().performScrollTo().performClick()
+        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.habitsOnce().any { it.name == "Pages" } } }
+        assertEquals(5, runBlocking { com.dayflow.app.data.Repo.dao.habitsOnce().first { it.name == "Pages" }.goal })
     }
 
-    @Test fun routineChipOpensRunnerAndCompletes() {
-        waitText("Back home")
-        compose.onAllNodesWithText("Back home").onFirst().performClick()
-        waitText("Complete ✓")
-        compose.onNodeWithText("Complete ✓").performClick()
-        waitText("Complete anyway")
-        compose.onNodeWithText("Complete anyway").performClick()
-        compose.waitUntil(5_000) { runBlocking { Repo.dao.activeOnce() } == null }
-        // completed today -> its chip leaves the Today screen until tomorrow
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Back home").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("I woke up").assertExists()
+    /** Plan: add a task for tomorrow, then open it from the list (read-only view with Edit). */
+    @Test fun addTaskForTomorrowAndOpenIt() {
+        tab("Plan"); waitText("Add task")
+        compose.onNodeWithText("Add task").performClick(); waitText("New task")
+        compose.onNodeWithContentDescription("Title").performTextInput("Dentist")
+        androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
+        compose.onNodeWithText("Tomorrow").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().any { it.title == "Dentist" } } }
+        assertEquals(dstr(addDays(1)), runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().first { it.title == "Dentist" }.date })
+        compose.onNodeWithText("Dentist").performClick()
+        waitText("Mark done"); compose.onNodeWithText("Edit").assertExists()
     }
 
-    /** Optional checklist: "Complete ✓" finishes immediately, no "Complete anyway?" step. */
-    @Test fun optionalChecklistCompletesWithoutWarning() {
-        runBlocking { Repo.dao.putMoment(Repo.dao.moment("m-home")!!.copy(optionalChecklist = true)) }
-        waitText("Back home")
-        compose.onAllNodesWithText("Back home").onFirst().performClick()
-        waitText("checklist optional")
-        compose.onNodeWithText("Complete ✓").performClick()
-        compose.waitUntil(5_000) { runBlocking { Repo.dao.activeOnce() } == null }
-        assertTrue(compose.onAllNodesWithText("Complete anyway").fetchSemanticsNodes().isEmpty())
-        assertEquals(1, runBlocking { Repo.dao.completedOn(com.dayflow.app.data.routineDay()) }.count { it == "m-home" })
+    /** Routines › Start opens the runner; Done with steps unticked asks first, then records the run. */
+    @Test fun routineStartsAndFinishes() {
+        tab("Routines"); waitText("Back home")
+        compose.onAllNodesWithText("Start")[2].performClick()     // I woke up, Before office, Back home
+        waitText("Finish later")
+        compose.onNodeWithText("Done").performClick()
+        waitText("Finish anyway")
+        compose.onNodeWithText("Finish anyway").performClick()
+        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.activeOnce() } == null }
+        assertEquals(1, runBlocking { com.dayflow.app.data.Repo.dao.completedOn(com.dayflow.app.data.routineDay()) }.count { it == "m-home" })
+    }
+
+    /** Optional checklist: Done finishes straight away, no "Finish anyway?" step. */
+    @Test fun optionalChecklistFinishesWithoutWarning() {
+        runBlocking { com.dayflow.app.data.Repo.dao.putMoment(com.dayflow.app.data.Repo.dao.moment("m-home")!!.copy(optionalChecklist = true)) }
+        tab("Routines"); waitText("Back home")
+        compose.onAllNodesWithText("Start")[2].performClick()
+        waitText("Checklist is optional")
+        compose.onNodeWithText("Done").performClick()
+        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.activeOnce() } == null }
+        assertTrue(compose.onAllNodesWithText("Finish anyway").fetchSemanticsNodes().isEmpty())
     }
 }

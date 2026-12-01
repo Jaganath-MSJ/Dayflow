@@ -184,6 +184,7 @@ import kotlinx.coroutines.flow.Flow
 
     @Query("SELECT * FROM run_missed") suspend fun missedOnce(): List<RunMissed>
     @Upsert suspend fun putMissed(m: RunMissed)
+    @Query("DELETE FROM moment_runs WHERE id = :id") suspend fun delRun(id: String)
 
     @Query("SELECT * FROM day_kinds ORDER BY sortOrder") fun kinds(): Flow<List<DayKind>>
     @Query("SELECT * FROM day_kinds ORDER BY sortOrder") suspend fun kindsOnce(): List<DayKind>

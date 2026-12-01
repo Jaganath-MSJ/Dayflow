@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.dayflow.app.R
 import kotlinx.coroutines.delay
 import java.time.LocalTime
@@ -111,14 +112,14 @@ fun DfIconTile(icon: ImageVector, hue: Color, modifier: Modifier = Modifier) {
 
 /** A small rounded label. [selected] fills it with the accent; with [onClick] it becomes a 48 dp-tall chip. */
 @Composable
-fun DfPill(text: String, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
+fun DfPill(text: String, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null, check: Boolean = true, onClick: (() -> Unit)? = null) {
     val bg = if (selected) Df.colors.acc else Df.colors.surf2
     val fg = if (selected) Df.colors.accInk else Df.colors.mut
     val pill = Modifier.clip(RoundedCornerShape(Radius.pill)).background(bg)
     val content: @Composable () -> Unit = {
         Row(pill.padding(horizontal = if (onClick != null) 14.dp else 9.dp, vertical = if (onClick != null) 8.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            if (selected && onClick != null) { Icon(Icons.Filled.Check, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.xs)) }
+            if (selected && onClick != null && check) { Icon(Icons.Filled.Check, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.xs)) }
             else if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.xs)) }
             Text(text, style = Df.type.label, color = fg, maxLines = 1)
         }
@@ -402,5 +403,73 @@ fun DfTopBar(title: String, modifier: Modifier = Modifier, onBack: (() -> Unit)?
         Text(title, style = Df.type.headline, color = Df.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = if (onBack != null) Space.xs else 0.dp).semantics { heading() })
         actions()
+    }
+}
+
+// ───────────────────────────── segmented control and text field ─────────────────────────────
+
+/** The prototype's segmented control: one choice of a few, each at least 48 dp tall. */
+@Composable
+fun <T> DfSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    val c = Df.colors
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.pill)).background(c.surf)
+        .border(1.dp, c.line, RoundedCornerShape(Radius.pill)).padding(4.dp).selectableGroupCompat(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { (v, label) ->
+            val on = v == selected
+            Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(Radius.pill))
+                .background(if (on) c.surf2 else Color.Transparent)
+                .clickable(role = Role.RadioButton) { onSelect(v) }
+                .semantics { this.selected = on }.padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center) {
+                Text(label, style = Df.type.label, color = if (on) c.ink else c.mut, maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+    }
+}
+private fun Modifier.selectableGroupCompat() = this.then(Modifier.semantics { })
+
+/** A labelled field (label above the text, in a bordered box), like the prototype's `.field`. */
+@Composable
+fun DfTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
+                placeholder: String = "", number: Boolean = false, singleLine: Boolean = true) {
+    val c = Df.colors
+    val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
+    val change by rememberUpdatedState(onChange)
+    // keep the field and the caller's value in step both ways
+    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { change(it) } }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.field)).background(c.surf)
+        .border(1.dp, c.line, RoundedCornerShape(Radius.field)).padding(horizontal = 14.dp, vertical = Space.s)) {
+        Text(label, style = Df.type.caption, color = c.mut)
+        androidx.compose.foundation.text.BasicTextField(
+            state,
+            lineLimits = if (singleLine) androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine
+                else androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(),
+            textStyle = Df.type.bodyStrong.copy(color = c.ink, fontSize = Df.type.body.fontSize * 1.07f),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(c.acc),
+            keyboardOptions = if (number) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                else androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp).semantics { contentDescription = label },
+            decorator = { inner ->
+                Box { if (state.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = Df.type.body, color = c.mut); inner() }
+            })
+    }
+}
+
+/** A row of weekday pills (Sunday first in [days]; shown Monday first, as the week starts Monday). */
+@Composable
+fun DfDayPills(days: Set<Int>, onToggle: (Int) -> Unit, short: List<String>, long: List<String>) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(1, 2, 3, 4, 5, 6, 0).forEach { d ->
+            val on = d in days
+            Box(Modifier.weight(1f).heightIn(min = Size.touch).clip(RoundedCornerShape(Radius.pill))
+                .background(if (on) Df.colors.acc else Df.colors.surf2)
+                .toggleable(on, role = Role.Checkbox) { onToggle(d) }
+                .semantics { contentDescription = long[d] }, contentAlignment = Alignment.Center) {
+                Text(short[d], style = Df.type.label, color = if (on) Df.colors.accInk else Df.colors.mut)
+            }
+        }
     }
 }

@@ -19,14 +19,27 @@ object RoutineRepo {
     val mitems get() = dao.mitems()
     val runs get() = dao.runs()
     val active get() = dao.active()
+    /**
+     * Opens a routine in the runner. If it is already running, it continues where it was. Nothing else happens
+     * until it is finished: sleep and work hours start and end on finishing (RELEASE_1.1.0 §4).
+     */
     suspend fun startMoment(id: String) {
-        val m = dao.moment(id) ?: return; val now = nowMs(); val pp = SettingsRepo.current()
-        if (m.mkey == "sleep" && !pp.sleeping) SettingsRepo.store.sleeping(true, now)
-        if (m.mkey == "wake" && pp.sleeping) {
-            val mins = ((now - pp.sleepStart) / 60000L).toInt().coerceAtLeast(1)
-            dao.putSleep(SleepEntry(uid(), today(), pp.sleepStart, now, mins)); SettingsRepo.store.sleeping(false, 0L)
-        }
-        dao.putActive(Active(momentId = id, startedAt = now, checked = "", note = "")); Repo.touch()
+        if (dao.moment(id) == null || dao.activeOnce()?.momentId == id) return
+        dao.putActive(Active(momentId = id, startedAt = nowMs(), checked = "", note = "")); Repo.touch()
+    }
+    /** Ticks or unticks a step of the running routine (a ticked step is no longer skipped). */
+    suspend fun toggleStep(itemId: String) {
+        val a = dao.activeOnce() ?: return
+        val ck = uncsv(a.checked).toMutableList(); val sk = uncsv(a.skipped).toMutableList()
+        if (itemId in ck) ck.remove(itemId) else { ck.add(itemId); sk.remove(itemId) }
+        dao.putActive(a.copy(checked = csv(ck), skipped = csv(sk))); Repo.touch()
+    }
+    /** Skips a step (or un-skips it): it no longer counts toward the time left. */
+    suspend fun skipStep(itemId: String) {
+        val a = dao.activeOnce() ?: return
+        val sk = uncsv(a.skipped).toMutableList()
+        if (itemId in sk) sk.remove(itemId) else if (itemId !in uncsv(a.checked)) sk.add(itemId)
+        dao.putActive(a.copy(skipped = csv(sk))); Repo.touch()
     }
     suspend fun setChecked(itemId: String, on: Boolean) {
         val a = dao.activeOnce() ?: return
@@ -59,18 +72,56 @@ object RoutineRepo {
     }
 
     suspend fun setNote(n: String) { val a = dao.activeOnce() ?: return; dao.putActive(a.copy(note = n)) }
+    /**
+     * Finishes the running routine: records the run (its time is the finish time, which sleep and work hours
+     * are measured from) and the steps left unticked. Going to sleep starts sleep and quiet hours; I woke up
+     * ends them and records the night.
+     */
     suspend fun finishMoment() {
         val a = dao.activeOnce() ?: return; val m = dao.moment(a.momentId) ?: return
-        val its = dao.mitemsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked)
-        val run = MomentRun(uid(), m.id, routineDay(), nowMs(), ck.size, its.size, a.note)
+        val its = dao.mitemsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked); val now = nowMs()
+        val run = MomentRun(uid(), m.id, routineDay(now), now, ck.size, its.size, a.note)
         dao.putRun(run)
         its.filter { !ck.contains(it.id) }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
-        dao.putMoment(m.copy(runs = m.runs + 1, lastRun = nowMs()))
+        dao.putMoment(m.copy(runs = m.runs + 1, lastRun = now))
+        val pp = SettingsRepo.current()
+        if (m.mkey == "sleep") SettingsRepo.store.sleeping(true, now)
+        if (m.mkey == "wake" && pp.sleeping) {
+            val mins = ((now - pp.sleepStart) / 60000L).toInt().coerceAtLeast(1)
+            dao.putSleep(SleepEntry(uid(), today(), pp.sleepStart, now, mins)); SettingsRepo.store.sleeping(false, 0L)
+        }
         dao.clearActive(); Repo.touch()
     }
-    suspend fun forgotten(momentId: String): List<Pair<String, Int>> {
-        val counts = mutableMapOf<String, Int>()
-        val runs = dao.runsOnce().filter { it.momentId == momentId }.map { it.id }.toSet()
+    /** Stops the running routine without recording a run (Discard). */
+    suspend fun discard() { dao.clearActive(); Repo.touch() }
+
+    /** Saves a routine or place and its checklist ([items] in order; their sortOrder is renumbered). */
+    suspend fun save(m: Moment, items: List<MomentItem>) {
+        dao.putMoment(m)
+        val keep = items.map { it.id }.toSet()
+        dao.mitemsOnce().filter { it.momentId == m.id && it.id !in keep }.forEach { dao.delMItem(it.id) }
+        items.forEachIndexed { i, it -> dao.putMItem(it.copy(momentId = m.id, sortOrder = i)) }
+        Repo.touch()
+    }
+    /** Deletes a routine and its checklist; returns what Undo needs. Its past runs stay, so past days don't change. */
+    suspend fun delete(id: String): (suspend () -> Unit)? {
+        val m = dao.moment(id) ?: return null; val its = dao.mitemsOnce().filter { it.momentId == id }
+        if (dao.activeOnce()?.momentId == id) dao.clearActive()
+        dao.delMoment(id); dao.delMItemsOf(id); Repo.touch()
+        return { dao.putMoment(m); its.forEach { dao.putMItem(it) }; Repo.touch() }
+    }
+    /** Pause routine / Resume routine: a paused routine leaves Today (stored as showOnHome = false). */
+    suspend fun setPaused(id: String, paused: Boolean) {
+        val m = dao.moment(id) ?: return; dao.putMoment(m.copy(showOnHome = !paused)); Repo.touch()
+    }
+    /** "Not today": pauses the routine for one day (not counted, streak kept). [on] false undoes it. */
+    suspend fun notToday(id: String, on: Boolean = true, day: String = routineDay()) {
+        if (on) dao.putSkip(RoutineSkip(id, day)) else dao.delSkip(id, day); Repo.touch()
+    }
+    /** The steps most often left unticked in the last 30 days, with how often ("Did you forget?"). */
+    suspend fun forgotten(momentId: String, sinceDays: Int = 30): List<Pair<String, Int>> {
+        val counts = mutableMapOf<String, Int>(); val since = dstr(addDays(-sinceDays))
+        val runs = dao.runsOnce().filter { it.momentId == momentId && it.date >= since }.map { it.id }.toSet()
         dao.missedOnce().filter { it.runId in runs }.forEach { counts[it.text] = (counts[it.text] ?: 0) + 1 }
         return counts.entries.sortedByDescending { it.value }.take(3).map { it.key to it.value }
     }
