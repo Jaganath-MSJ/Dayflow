@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream
 object BackupRepo {
     const val FORMAT = "dayflow-backup"
     const val VERSION = 1
-    private const val DB_VERSION = 6
+    private const val DB_VERSION = 7
 
     /** What a backup file holds, shown before it replaces anything. */
     data class Info(val exportedAt: Long, val appVersion: String, val routines: Int, val habits: Int, val tasks: Int, val meds: Int, val days: Int)
@@ -117,7 +117,9 @@ object BackupRepo {
         val runs = dao.runsOnce().map { it.id }.toSet(); val kinds = dao.kindsOnce().map { it.id }.toSet()
         dao.mitemsOnce().filter { it.momentId !in moments }.forEach { dao.delMItem(it.id); fixed++ }
         dao.itemsOnce().filter { it.taskId !in tasks }.forEach { dao.delItem(it.id); fixed++ }
-        dao.logsOnce().filter { it.habitId !in habits }.forEach { dao.delLog(it.date, it.habitId); fixed++ }
+        // a deleted habit's logs stay for its past days (plan history); only logs of habits never known go
+        val known = habits + dao.versionsOnce().filter { it.kind == H_HABIT }.map { it.itemId }
+        dao.logsOnce().filter { it.habitId !in known }.forEach { dao.delLog(it.date, it.habitId); fixed++ }
         dao.medTimesOnce().filter { it.medId !in meds }.forEach { dao.delTimesOf(it.medId); fixed++ }
         dao.missedOnce().filter { it.runId !in runs }.map { it.runId }.distinct().forEach { fixed++ ; Repo.db.openHelper.writableDatabase.execSQL("DELETE FROM run_missed WHERE runId = ?", arrayOf(it)) }
         dao.kindChangesOnce().filter { it.kindId !in kinds }.forEach { dao.delKindChange(it.date); fixed++ }

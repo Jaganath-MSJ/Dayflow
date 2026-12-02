@@ -115,21 +115,18 @@ class TaskToggle : ActionCallback {
 }
 
 private fun bg(alphaPct: Int) = ColorProvider(Color(SURF).copy(alpha = alphaPct / 100f))
-// 85%: secondary text on a tile over a white wallpaper stays above 4.5:1 (ContrastTest)
-private val TILE = ColorProvider(Color(SURF).copy(alpha = 0.85f))
-private fun clear(alpha: Int) = alpha < 50
 
-@Composable private fun Shell(alpha: Int, content: @Composable ColumnScope.() -> Unit) =
-    Column(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp).padding(12.dp), content = content)
+@Composable private fun Shell(alpha: Int, pad: androidx.compose.ui.unit.Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) =
+    Column(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp).padding(pad), content = content)
 
-/** A row; on a see-through background it gets its own tile. */
+/** A row. No background of its own: at Clear the whole widget is see-through (the user's choice, over ISS-38's tiles). */
+@Suppress("UNUSED_PARAMETER")
 @Composable private fun RowTile(alpha: Int, content: @Composable RowScope.() -> Unit) =
-    Row(GlanceModifier.fillMaxWidth().let { if (clear(alpha)) it.background(TILE).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 2.dp) else it },
-        verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = content)
 
+@Suppress("UNUSED_PARAMETER")
 @Composable private fun Title(t: String, color: ColorProvider, alpha: Int, modifier: GlanceModifier = GlanceModifier) =
-    Text(t, modifier = modifier.let { if (clear(alpha)) it.background(TILE).cornerRadius(8.dp).padding(horizontal = 6.dp, vertical = 1.dp) else it },
-        maxLines = 1, style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+    Text(t, modifier = modifier, maxLines = 1, style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold))
 
 @Composable private fun Pill(label: String, action: Action, color: ColorProvider = ACC, textColor: ColorProvider = ON_ACC, desc: String? = null) =
     Box(GlanceModifier.background(color).cornerRadius(14.dp).padding(horizontal = 12.dp, vertical = 6.dp).clickable(action)
@@ -301,8 +298,7 @@ class WaterWidget : GlanceAppWidget() {
                     return@Shell
                 }
                 Title(ctx.getString(R.string.w_water), WATER, alpha, GlanceModifier.clickable(openApp()))
-                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 4.dp)
-                    .let { if (clear(alpha)) it.background(TILE).cornerRadius(12.dp).padding(8.dp) else it }, verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(fmtMl(ml), maxLines = 1, style = TextStyle(color = INK, fontSize = if (size.width < 140.dp) 22.sp else 28.sp, fontWeight = FontWeight.Bold))
                     Text(ctx.getString(R.string.w_of, fmtMl(goal)), maxLines = 1, style = TextStyle(color = MUT, fontSize = 12.sp))
                     LinearProgressIndicator((ml.toFloat() / maxOf(1, goal)).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(8.dp).padding(top = 4.dp),
@@ -322,13 +318,23 @@ class WaterReceiver : SetupReceiver() { override val glanceAppWidget = WaterWidg
 
 // ───────────────────────────── Routines ─────────────────────────────
 
-/** Up to 4 routines: the ones picked in setup, or today's first four. */
-private suspend fun loadRoutines(setup: WidgetSetup): List<Moment> {
-    val ms = Repo.dao.momentsOnce()
-    val picked = setup.routines.mapNotNull { r -> ms.find { it.id == r } }
-    if (picked.isNotEmpty()) return picked.take(4)
-    val day = LocalDate.parse(routineDay()); val kind = kindOf(day, DayRepo.kindSetup())
-    return ms.filter { routinePlanned(it, dowOf(day), kind) }.sortedBy { it.usualTime ?: 9999 }.take(4)
+/** A routine on the widget, and whether it's finished today. */
+private data class RoutineItem(val m: Moment, val done: Boolean)
+
+/**
+ * The routines to show: the ones picked in setup (none = all of them), only those planned today (weekdays, kind of
+ * day, not skipped), in time order. Finished ones are left out, or kept and shown as done, as the setup says.
+ */
+private suspend fun loadRoutines(setup: WidgetSetup): List<RoutineItem> {
+    val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
+    val kind = kindOf(day, DayRepo.kindSetup())
+    val skipped = dao.skipsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    val done = dao.runsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    val all = dao.momentsOnce().filter { it.type == MomentType.Routine }
+    val pool = if (setup.routines.isEmpty()) all else all.filter { it.id in setup.routines }
+    return pool.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: 9999 }
+        .map { RoutineItem(it, it.id in done) }
+        .filter { setup.doneRoutines == "dim" || !it.done }
 }
 
 class MomentsWidget : GlanceAppWidget() {
@@ -341,19 +347,26 @@ class MomentsWidget : GlanceAppWidget() {
             val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
             val list = live(first, load)
             val ctx = LocalContext.current; val size = LocalSize.current
-            // one row when wide enough (about 70dp a tile), otherwise two columns
-            val cols = if (list.isEmpty()) 1 else if (size.width.value >= list.size * 64f + 24f) list.size else minOf(2, list.size)
-            val showTitle = size.height >= 120.dp
-            Shell(alpha) {
+            // as many as fit the widget's width and height (RoutineGrid); the rest stay in the app. 8 dp padding, and the
+            // title only when it doesn't cost a routine
+            val w = size.width.value - 16f; val h = size.height.value - 16f
+            val withTitle = routineGrid(list.size, w, h - 26f); val without = routineGrid(list.size, w, h)
+            val showTitle = size.height >= 110.dp && withTitle.shown >= without.shown
+            val grid = if (showTitle) withTitle else without
+            val label = commonLabel(list.take(grid.shown).map { it.m.name }, grid.tileW, grid.tileH)
+            Shell(alpha, pad = 8.dp) {
                 if (showTitle) Title(ctx.getString(R.string.w_routines), ACC, alpha, GlanceModifier.clickable(openApp()))
-                if (list.isEmpty()) { RowTile(alpha) { Text(ctx.getString(R.string.w_no_routines), style = TextStyle(color = MUT, fontSize = 13.sp)) }; return@Shell }
-                val lines = list.chunked(cols)
-                val tileH = (size.height.value - 24f - (if (showTitle) 26f else 0f) - (lines.size - 1) * 6f) / lines.size
+                if (list.isEmpty()) {
+                    Text(ctx.getString(R.string.w_routines_all_done), modifier = GlanceModifier.clickable(openApp()), style = TextStyle(color = MUT, fontSize = 13.sp))
+                    return@Shell
+                }
+                val lines = list.take(grid.shown).chunked(grid.cols)
                 Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (showTitle) 6.dp else 0.dp)) {
                     lines.forEachIndexed { r, line ->
-                        Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (r > 0) 6.dp else 0.dp)) {
-                            line.forEachIndexed { i, m -> Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = if (i > 0) 6.dp else 0.dp)) { RoutineTile(m, tileH) } }
-                            repeat(cols - line.size) { Box(GlanceModifier.defaultWeight().padding(start = 6.dp)) {} }
+                        Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (r > 0) TILE_GAP_DP.dp else 0.dp)) {
+                            line.forEachIndexed { i, it -> Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = if (i > 0) TILE_GAP_DP.dp else 0.dp)) {
+                                RoutineTile(it, label, grid.tileW, grid.tileH) } }
+                            repeat(grid.cols - line.size) { Box(GlanceModifier.defaultWeight().padding(start = TILE_GAP_DP.dp)) {} }
                         }
                     }
                 }
@@ -362,19 +375,32 @@ class MomentsWidget : GlanceAppWidget() {
     }
 }
 
-/** Tinted with the routine's colour over a solid base (readable on any wallpaper), with its name (ISS-29). */
-@Composable private fun RoutineTile(m: Moment, height: Float) {
+/**
+ * Tinted with the routine's colour (ISS-29). The name shows only when it fits whole; otherwise just the icon (no
+ * "…"). A routine finished today (when the setup keeps them) is grey with a tick and opens the app instead.
+ */
+@Composable private fun RoutineTile(item: RoutineItem, label: TileLabel, w: Float, h: Float) {
+    val m = item.m
     val tint = runCatching { Color(android.graphics.Color.parseColor(m.color)) }.getOrDefault(Color(0xFFFFB347))
     val base = Color(SURF); val mix = Color(base.red * 0.62f + tint.red * 0.38f, base.green * 0.62f + tint.green * 0.38f, base.blue * 0.62f + tint.blue * 0.38f)
-    val mod = GlanceModifier.fillMaxSize().background(ColorProvider(mix)).cornerRadius(14.dp).padding(horizontal = 6.dp, vertical = 2.dp).clickable(openApp(moment = m.id))
-    val name = TextStyle(color = INK, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-    // tall tiles: icon above the name; short ones: side by side, so the name is never cut off
-    if (height >= 58f) Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Text(m.icon, style = TextStyle(fontSize = if (height >= 80f) 22.sp else 16.sp))
-        Text(m.name, maxLines = if (height >= 80f) 2 else 1, style = name)
-    } else Row(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Text(m.icon, modifier = GlanceModifier.padding(end = 4.dp), style = TextStyle(fontSize = 14.sp))
-        Text(m.name, maxLines = 1, style = name.copy(textAlign = TextAlign.Start))
+    val ctx = LocalContext.current
+    val desc = if (item.done) ctx.getString(R.string.w_routine_done_desc, m.name) else m.name
+    val mod = GlanceModifier.fillMaxSize().background(if (item.done) SURF2 else ColorProvider(mix)).cornerRadius(14.dp)
+        .padding(horizontal = 6.dp, vertical = 2.dp).clickable(if (item.done) openApp() else openApp(moment = m.id)).semantics { contentDescription = desc }
+    val icon = if (item.done) "✓" else m.icon
+    val name = TextStyle(color = if (item.done) MUT else INK, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    when (label) {
+        TileLabel.Below -> Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, style = TextStyle(fontSize = 22.sp, color = DONE, fontWeight = FontWeight.Bold))
+            Text(m.name, maxLines = 2, style = name)
+        }
+        TileLabel.Beside -> Row(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, modifier = GlanceModifier.padding(end = 4.dp), style = TextStyle(fontSize = 14.sp, color = DONE, fontWeight = FontWeight.Bold))
+            Text(m.name, maxLines = 1, style = name.copy(textAlign = TextAlign.Start))
+        }
+        TileLabel.IconOnly -> Box(mod, contentAlignment = Alignment.Center) {
+            Text(icon, style = TextStyle(fontSize = 22.sp, color = DONE, fontWeight = FontWeight.Bold))
+        }
     }
 }
 

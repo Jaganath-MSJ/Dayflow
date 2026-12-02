@@ -6,7 +6,7 @@
     <string name="w_label_routines">Dayflow routines</string>
     <string name="w_label_today">Dayflow today</string>
     <string name="w_desc_water">How much you\'ve drunk, and + to add more</string>
-    <string name="w_desc_moments">Up to 4 routines, started in one tap</string>
+    <string name="w_desc_moments">Today\'s routines, started in one tap</string>
     <string name="w_desc_today">Your score, what\'s next, tasks, habits and water</string>
 
     <!-- Tabs -->
@@ -36,7 +36,6 @@
     <string name="settings_backup_sub">Export, import, check and erase</string>
     <string name="settings_about">About Dayflow</string>
     <string name="settings_about_sub">Version, privacy and licences</string>
-    <string name="settings_design">Design system</string>
 
     <!-- Routine runner -->
 

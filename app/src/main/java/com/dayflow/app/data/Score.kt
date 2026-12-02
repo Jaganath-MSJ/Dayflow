@@ -42,6 +42,9 @@ fun plannedOpen(x: Task, day: String, dow: Int, isToday: Boolean): Boolean = whe
     else -> false
 }
 
+/** Was [x] already finished by the end of [day]? (A repeating task's done flag is only about today.) */
+fun doneBy(x: Task, day: String): Boolean = x.done && x.repeat == Repeat.None && (x.doneAt == null || dstr(calOfMs(x.doneAt)) <= day)
+
 /**
  * The day score (RELEASE_1.1.0 §3) — one rule for Today, the widget and Progress. Each item is worth 1:
  *  - water and habits planned that day ([habitPlanned]: weekday and kind of day): a tick habit 0 or 1, a count
@@ -70,8 +73,9 @@ fun dayScore(
         val v = logOf(h.id)
         add(if (h.type == HabitType.Count) (v.toDouble() / maxOf(1, h.goal)).coerceIn(0.0, 1.0) else if (v > 0) 1.0 else 0.0)
     }
-    // a task created after that day wasn't part of its plan (matters for past days in Progress)
-    repeat(tasks.count { !it.done && it.id !in doneTaskIds && dstr(calOfMs(it.createdAt)) <= day && plannedOpen(it, day, dow, isToday) }) { add(0.0) }
+    // a task created after that day wasn't part of its plan (matters for past days in Progress); one finished later
+    // than [day] was still open on it (a missed task stays missed)
+    repeat(tasks.count { !doneBy(it, day) && it.id !in doneTaskIds && dstr(calOfMs(it.createdAt)) <= day && plannedOpen(it, day, dow, isToday) }) { add(0.0) }
     repeat(doneTaskIds.size) { add(1.0) }
     moments.filter { routinePlanned(it, dow, kind, it.id in skipped) }.forEach { m -> add(if (m.id in doneMomentIds) 1.0 else 0.0) }
     return DayScore(credit, items, full)

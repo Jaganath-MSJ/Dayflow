@@ -38,14 +38,13 @@ class ContrastTest {
     @Test fun lightThemeTextContrast() { val f = failures(LightColors); assertTrue(f.joinToString("\n"), f.isEmpty()) }
     @Test fun darkThemeTextContrast() { val f = failures(DarkColors); assertTrue(f.joinToString("\n"), f.isEmpty()) }
 
-    /** Widget text on the solid widget background and on the row tiles used at Clear (ISS-38). */
+    /** Widget text on the solid widget background (at Clear the widget is see-through and follows the wallpaper). */
     @Test fun widgetTextContrast() {
-        val surf = Color(0xFF181B36); val tileOnWhite = Color(0xFF181B36).copy(alpha = 0.85f).compositeOver(Color.White)
+        val surf = Color(0xFF181B36)
         val f = mutableListOf<String>()
         mapOf("ink" to Color(0xFFF3EFE4), "mut" to Color(0xFFAEB3D6), "acc" to Color(0xFFFFB347), "water" to Color(0xFF4FD6DE),
             "done" to Color(0xFF5BE38E)).forEach { (n, fg) ->
-            listOf("surface" to surf, "tile on a white wallpaper" to tileOnWhite).forEach { (bn, bg) ->
-                val r = ratio(fg, bg); if (r < 4.5) f += "$n on $bn = ${"%.2f".format(r)}" }
+            val r = ratio(fg, surf); if (r < 4.5) f += "$n on the widget = ${"%.2f".format(r)}"
         }
         mapOf("acc" to Color(0xFFFFB347), "water" to Color(0xFF4FD6DE)).forEach { (n, bg) ->
             val r = ratio(Color(0xFF2A1600), bg); if (r < 4.5) f += "button text on $n = ${"%.2f".format(r)}" }

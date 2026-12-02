@@ -88,7 +88,6 @@ fun SettingsScreen(vm: Vm) {
             }
         }
         DfTextButton(stringResource(R.string.set_welcome_again), { vm.nav.open(Route.Welcome) })
-        if (BuildConfig.DEBUG) DfTextButton(stringResource(R.string.settings_design), { vm.nav.open(Route.DesignSample) }, color = Df.colors.mut)
         Text(stringResource(R.string.set_footer, stringResource(R.string.app_name) + " " + BuildConfig.VERSION_NAME), style = Df.type.caption, color = Df.colors.mut,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = Space.s))
     }

@@ -49,7 +49,7 @@ class WidgetSetupActivity : ComponentActivity() {
             Repo.init(applicationContext)
             val start = SettingsRepo.store.widgetSetup(id)
             val prefs = SettingsRepo.current()
-            val routines = Repo.dao.momentsOnce().sortedBy { it.usualTime ?: 9999 }
+            val routines = Repo.dao.momentsOnce().filter { it.type == MomentType.Routine }.sortedBy { it.usualTime ?: 9999 }
             setContent {
                 val dark = when (prefs.theme) { Theme.Light -> false; Theme.Dark -> true; Theme.Follow -> isSystemInDarkTheme() }
                 DfTheme(dark) {
@@ -99,16 +99,16 @@ class WidgetSetupActivity : ComponentActivity() {
 }
 
 @Composable private fun RoutinesSetup(s: WidgetSetup, routines: List<Moment>, onChange: (WidgetSetup) -> Unit) {
-    DfSectionHeader(stringResource(R.string.ws_pick), action = "${s.routines.size}/4")
-    DfCard {
+    DfSectionHeader(stringResource(R.string.ws_pick))
+    Text(stringResource(R.string.ws_pick_note), style = Df.type.caption, color = Df.colors.mut)
+    DfCard(Modifier.padding(top = Space.s)) {
         routines.forEach { m ->
-            val on = m.id in s.routines
-            CheckRow(on, { want ->
-                val next = if (want) (s.routines + m.id).takeLast(4) else s.routines - m.id
-                onChange(s.copy(routines = next))
-            }, "${m.icon} ${m.name}")
+            CheckRow(m.id in s.routines, { want -> onChange(s.copy(routines = if (want) s.routines + m.id else s.routines - m.id)) }, "${m.icon} ${m.name}")
         }
     }
+    DfSectionHeader(stringResource(R.string.ws_done), Modifier.padding(top = Space.m))
+    DfSegmented(listOf("hide" to stringResource(R.string.ws_done_hide), "dim" to stringResource(R.string.ws_done_dim)), s.doneRoutines,
+        { onChange(s.copy(doneRoutines = it)) })
 }
 
 /** A checkbox with its name beside it; the whole row toggles. */

@@ -82,7 +82,7 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
     val label = when (d) { today -> stringResource(R.string.pr_today_x, fmtLongDate(d)); today.minusDays(1) -> stringResource(R.string.pr_yesterday_x, fmtLongDate(d)); else -> fmtLongDate(d) }
     NavRow(label, d.isAfter(first), !isToday, earlier, later)
     if (d == first && !isToday) Text(stringResource(R.string.pr_started), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-    val sc = vm.scoreOn(d); val hs = vm.habitsOn(d); val rs = vm.routinesOn(d); val w = vm.water()
+    val sc = vm.scoreOn(d); val hs = vm.habitsOn(d); val rs = vm.routinesOn(d); val w = vm.habitsAt(d).find { it.id == WATER_ID }   // that day's goal
     val ml = vm.habitValue(WATER_ID, d)
     val hd = hs.count { vm.habitDone(it, d) }; val rd = rs.count { vm.routineDone(it.id, d) }
     val tasksTotal = sc.items - (if (w != null) 1 else 0) - hs.size - rs.size
@@ -193,14 +193,16 @@ private fun WeekView(vm: Vm, today: LocalDate, wkBack: Int, earlier: () -> Unit,
         Text(stringResource(R.string.pr_tap_day), style = Df.type.caption, color = Df.colors.mut)
         Text(stringResource(R.string.pr_legend), style = Df.type.caption, color = Df.colors.mut)
     }
-    val goal = vm.water()?.goal ?: DEFAULT_WATER_GOAL_ML
+    // each day against the goal it had (plan history), not today's
+    val goals = past.map { d -> vm.habitsAt(d).find { it.id == WATER_ID }?.goal ?: DEFAULT_WATER_GOAL_ML }
+    val goal = vm.water()?.goal ?: DEFAULT_WATER_GOAL_ML   // the chart's goal line: today's goal
     val water = past.map { vm.habitValue(WATER_ID, it) }
     DfCard(Modifier.padding(top = Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji("💧"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.water), style = Df.type.bodyStrong, color = Df.colors.ink)
-                Text(stringResource(R.string.pr_goal_met, water.count { it >= goal }, past.size), style = Df.type.caption, color = Df.colors.mut)
+                Text(stringResource(R.string.pr_goal_met, water.indices.count { water[it] >= goals[it] }, past.size), style = Df.type.caption, color = Df.colors.mut)
             }
             Text((if (water.isEmpty()) "—" else litres(water.average().toInt()) + " L"), style = Df.type.title, color = Df.colors.water)
             Text(" " + stringResource(R.string.pr_a_day), style = Df.type.caption, color = Df.colors.mut)

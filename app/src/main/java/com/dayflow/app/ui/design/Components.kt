@@ -298,11 +298,25 @@ fun DfTimeField(label: String, value: String?, onChange: (String) -> Unit, modif
 
 // ───────────────────────────── sheet and dialog ─────────────────────────────
 
+/**
+ * Closes the sheet it was provided for with its slide-down animation, then [done] removes it. Without it, a sheet
+ * that closed itself (Save, Cancel, picking an amount) vanished in one frame, scrim and all.
+ */
+class SheetCloser(private val done: () -> Unit) {
+    var requested by mutableStateOf(false); private set
+    fun request() { requested = true }
+    internal fun finish() = done()
+}
+val LocalSheetCloser = staticCompositionLocalOf<SheetCloser?> { null }
+
 /** A bottom sheet: 28 dp top corners, grab handle, optional title. Opens fully (no half state). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DfBottomSheet(onDismissRequest: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val closer = LocalSheetCloser.current
+    // a close asked for from inside the sheet slides it down first, like Back or a swipe
+    if (closer != null) LaunchedEffect(closer.requested) { if (closer.requested) { state.hide(); closer.finish() } }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, sheetState = state,
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),

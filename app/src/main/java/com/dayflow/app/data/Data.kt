@@ -215,13 +215,19 @@ import kotlinx.coroutines.flow.Flow
     @Query("DELETE FROM moment_runs WHERE date < :d") suspend fun delRunsBefore(d: String)
     @Query("DELETE FROM med_logs WHERE medId = :id OR medId LIKE :id || '@%'") suspend fun delMedLogsOf(id: String)
     @Query("DELETE FROM reviews") suspend fun delReviews()
+
+    // plan history (DB v7, History.kt): the first version kept for a day wins
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun putVersion(v: PlanVersion)
+    @Query("SELECT * FROM plan_versions") fun versions(): Flow<List<PlanVersion>>
+    @Query("SELECT * FROM plan_versions") suspend fun versionsOnce(): List<PlanVersion>
 }
 
 @Database(entities = [Habit::class, HabitLog::class, Task::class, TaskItem::class, Moment::class,
     MomentItem::class, MomentRun::class, SleepEntry::class, Medicine::class, MedLog::class,
     Review::class, SavedView::class, Active::class, Notified::class, Snooze::class, TaskDone::class,
-    MedTime::class, RunMissed::class, DayKind::class, DayKindChange::class, DayEdit::class, RoutineSkip::class],
-    version = 6, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
+    MedTime::class, RunMissed::class, DayKind::class, DayKindChange::class, DayEdit::class, RoutineSkip::class,
+    PlanVersion::class],
+    version = 7, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao

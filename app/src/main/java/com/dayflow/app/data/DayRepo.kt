@@ -19,6 +19,8 @@ object DayRepo {
     val kinds get() = dao.kinds()
     val kindChanges get() = dao.kindChanges()
     val skips get() = dao.skips()
+    /** Plan history (History.kt). */
+    val versions get() = dao.versions()
     val edits get() = dao.edits()
 
     /** Everything that decides a day's kind (settings + tables). */
@@ -42,8 +44,10 @@ object DayRepo {
      */
     suspend fun fixDay(day: String, waterMl: Int, habits: Map<String, Boolean>, routines: Map<String, Boolean>, kind: String?) {
         HabitRepo.setLog(day, WATER_ID, waterMl.coerceIn(0, MAX_WATER_ML))
+        val history = PlanHistory(dao.versionsOnce())
         habits.forEach { (id, on) ->
-            val h = dao.habit(id) ?: return@forEach; val goal = if (h.type == HabitType.Count) h.goal else 1
+            // "done" means that day's goal, not today's (plan history)
+            val h = history.habitOn(day, dao.habit(id), id) ?: return@forEach; val goal = if (h.type == HabitType.Count) h.goal else 1
             val v = HabitRepo.logVal(day, id)
             if (on && v < goal) HabitRepo.setLog(day, id, goal) else if (!on && v >= goal) HabitRepo.setLog(day, id, 0)
         }

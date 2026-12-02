@@ -25,13 +25,15 @@ enum class BriefPart(val key: String) { Kind("type"), Routine("routine"), Tasks(
 
 /**
  * How one home-screen widget is set up when added (RELEASE_1.1.0 §12). [show] and [rows] are for Today,
- * [waterAdd] for Water ("glass", "500" or "1000" ml), [routines] (up to 4 ids) for Routines.
+ * [waterAdd] for Water ("glass", "500" or "1000" ml). Routines: [routines] are the picked ids (none = all of today's),
+ * [doneRoutines] what happens to one finished today: "hide" (the default) or "dim".
  */
 data class WidgetSetup(
     val show: Set<String> = setOf("next", "tasks", "habits"),
     val rows: Int = 4,
     val waterAdd: String = "glass",
     val routines: List<String> = emptyList(),
+    val doneRoutines: String = "hide",
 )
 
 data class Prefs(
@@ -87,6 +89,8 @@ data class Prefs(
     val lastGlass: String? = null,
     /** when everything was last exported to a file (ms), or 0 */
     val lastExport: Long = 0L,
+    /** First day plan history is kept from (a new install's day); null = always (DB v7, see History.kt). */
+    val historyFrom: String? = null,
 ) {
     /** Minutes since midnight of the last glass on [day], or null. */
     fun lastGlassOn(day: String): Int? = lastGlass?.split('|')?.takeIf { it.size == 2 && it[0] == day }?.get(1)?.toIntOrNull()
@@ -123,7 +127,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         val wrapped = stringPreferencesKey("wrapped_on")
         val quietSleep = booleanPreferencesKey("quiet_sleep")
         val lastGlass = stringPreferencesKey("last_glass")
-        val lastExport = longPreferencesKey("last_export")
+        val lastExport = longPreferencesKey("last_export"); val historyFrom = stringPreferencesKey("history_from")
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
@@ -141,7 +145,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
             beforeBedOn = p[K.bOn] ?: true, beforeBedMin = p[K.bMin] ?: 30,
             liveLock = p[K.lLock] ?: true, liveLate = p[K.lLate] ?: true, exactMedAlarms = p[K.exact] ?: false,
             wrappedOn = p[K.wrapped], quietSleep = p[K.quietSleep] ?: true, lastGlass = p[K.lastGlass],
-            lastExport = p[K.lastExport] ?: 0L)
+            lastExport = p[K.lastExport] ?: 0L, historyFrom = p[K.historyFrom])
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
@@ -154,6 +158,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun wrappedOn(d: String) = set { it[K.wrapped] = d }
     suspend fun quietSleep(v: Boolean) = set { it[K.quietSleep] = v }
     suspend fun lastExport(ms: Long) = set { it[K.lastExport] = ms }
+    suspend fun historyFrom(day: String) = set { it[K.historyFrom] = day }
 
     /** Every setting as JSON with its type, for a backup file. */
     suspend fun toJson(): org.json.JSONObject {
@@ -220,13 +225,14 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         }
         /** "show=a,b;rows=4;add=glass;r=id1,id2" (ids never contain "," or ";"). */
         internal fun encodeWidget(w: WidgetSetup) =
-            "show=${w.show.sorted().joinToString(",")};rows=${w.rows};add=${w.waterAdd};r=${w.routines.joinToString(",")}"
+            "show=${w.show.sorted().joinToString(",")};rows=${w.rows};add=${w.waterAdd};r=${w.routines.joinToString(",")};done=${w.doneRoutines}"
         internal fun decodeWidget(s: String?): WidgetSetup {
             if (s == null) return WidgetSetup()
             val m = s.split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 } }.associate { it[0] to it[1] }
             fun list(k: String) = m[k]?.split(',')?.filter { it.isNotEmpty() }
             val d = WidgetSetup()
-            return WidgetSetup(list("show")?.toSet() ?: d.show, m["rows"]?.toIntOrNull() ?: d.rows, m["add"] ?: d.waterAdd, list("r") ?: d.routines)
+            return WidgetSetup(list("show")?.toSet() ?: d.show, m["rows"]?.toIntOrNull() ?: d.rows, m["add"] ?: d.waterAdd, list("r") ?: d.routines,
+                m["done"]?.takeIf { it == "hide" || it == "dim" } ?: d.doneRoutines)
         }
     }
 }

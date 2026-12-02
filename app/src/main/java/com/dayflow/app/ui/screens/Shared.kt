@@ -213,8 +213,11 @@ fun TaskRow(vm: Vm, t: Task, fromPlan: Boolean, divider: Boolean = true, selecti
 /** Shows whichever 1.1.0 sheet is open ([Vm.uiSheet]). */
 @Composable
 fun UiSheets(vm: Vm) {
-    val close = { vm.uiSheet = null }
-    when (val s = vm.uiSheet) {
+    val current = vm.uiSheet
+    // one closer per sheet: it slides the sheet down, then clears it only if it's still the sheet on screen
+    val closer = remember(current) { SheetCloser { if (vm.uiSheet == current) vm.uiSheet = null } }
+    val close = { closer.request() }
+    CompositionLocalProvider(LocalSheetCloser provides closer) { when (val s = current) {
         null -> {}
         UiSheet.WaterAmount -> WaterAmountSheet(vm, close)
         is UiSheet.Kind -> KindSheet(vm, LocalDate.parse(s.date), close)
@@ -223,12 +226,16 @@ fun UiSheets(vm: Vm) {
         UiSheet.FixYesterday -> FixYesterdaySheet(vm, close)
         is UiSheet.KindEdit -> KindEditSheet(vm, s.id, close)
         UiSheet.KindPresets -> KindPresetsSheet(vm, close)
-    }
+    } }
 }
+
+/** The sheet's subject is gone (e.g. the task was finished elsewhere): nothing is drawn, so clear it straight away. */
+@Composable
+private fun SheetGone(vm: Vm) { LaunchedEffect(Unit) { vm.uiSheet = null } }
 
 @Composable
 private fun WaterAmountSheet(vm: Vm, close: () -> Unit) {
-    val w = vm.water() ?: return close()
+    val w = vm.water() ?: return SheetGone(vm)
     val ml = vm.habitValue(WATER_ID, LocalDate.parse(today()))
     DfBottomSheet(close, title = stringResource(R.string.water_sheet_title)) {
         Text(stringResource(R.string.water_sheet_now, fmtMl(ml), fmtMl(w.goal)), style = Df.type.body, color = Df.colors.mut)
@@ -400,7 +407,7 @@ fun EmojiGrid(selected: String, onPick: (String) -> Unit) {
 /** A task, read-only (RELEASE_1.1.0 §6): a checklist ticks here; a note has Mark done. Edit only from Plan. */
 @Composable
 private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Unit) {
-    val t = vm.tasks.value.find { it.id == id } ?: return close()
+    val t = vm.tasks.value.find { it.id == id } ?: return SheetGone(vm)
     val its = vm.itemsOf(t.id); val list = t.kind == TaskKind.Checklist && its.isNotEmpty()
     val place = vm.moments.value.find { it.id == t.placeId }
     val listDone = stringResource(R.string.checklist_done_toast)

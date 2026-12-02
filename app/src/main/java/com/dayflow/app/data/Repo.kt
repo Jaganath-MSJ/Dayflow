@@ -29,7 +29,7 @@ object Repo {
     @Synchronized fun setup(ctx: Context) {
         if (::db.isInitialized) return
         app = ctx.applicationContext
-        db = Db.build(app); dao = db.dao(); SettingsRepo.store = PrefsStore(appSettings(app))
+        db = Db.build(app); dao = HistoryDao(db.dao()); SettingsRepo.store = PrefsStore(appSettings(app))
     }
 
     /**
@@ -39,7 +39,7 @@ object Repo {
     @Synchronized fun setupForTests(ctx: Context) {
         check(!::db.isInitialized) { "setupForTests must run before anything opens the real database" }
         app = ctx.applicationContext
-        db = Db.inMemory(app); dao = db.dao(); SettingsRepo.store = PrefsStore(testSettings(app))
+        db = Db.inMemory(app); dao = HistoryDao(db.dao()); SettingsRepo.store = PrefsStore(testSettings(app))
     }
 
     /** setup() plus first-run seeding and the daily roll; runs once per process even under concurrent callers. */
@@ -50,7 +50,7 @@ object Repo {
             if (initialized) return
             var fresh = false
             if (!SettingsRepo.store.sampleRemoved()) {
-                if (dao.count() == 0) { seedEssentials(); fresh = true } else removeSampleData()   // fresh install vs. early test install that still has demo data
+                if (dao.count() == 0) { SettingsRepo.store.historyFrom(routineDay()); seedEssentials(); fresh = true } else removeSampleData()   // fresh install vs. early test install that still has demo data
                 SettingsRepo.store.markSampleRemoved()
             }
             if (!SettingsRepo.store.v6Upgraded()) {
@@ -86,7 +86,7 @@ object Repo {
     }
     suspend fun resetAll() {
         withContext(Dispatchers.IO) { db.clearAllTables() }  // blocking call; Room forbids it on the main thread
-        SettingsRepo.store.clear(); seedEssentials(); SettingsRepo.store.markSampleRemoved(); SettingsRepo.store.markV6Upgraded()
+        SettingsRepo.store.clear(); SettingsRepo.store.historyFrom(routineDay()); seedEssentials(); SettingsRepo.store.markSampleRemoved(); SettingsRepo.store.markV6Upgraded()
         SettingsRepo.store.welcome(true, emptyList())   // Erase everything turns the welcome back on itself
         touch()
     }
@@ -119,6 +119,7 @@ object Repo {
      * anything the user created, used or edited is kept. Internal for tests.
      */
     internal suspend fun removeSampleData() {
+        val dao = db.dao()   // not HistoryDao: removing demo data isn't a change to the user's plan
         // 1) Install day. The demo sleep entries have these exact durations with start/end exactly that far apart
         //    (a real tracked sleep is measured in ms, so an exact match is practically impossible).
         val demoSleeps = dao.sleepsOnce().filter { it.minutes in LEGACY_SLEEP_MINUTES && it.end - it.start == it.minutes * 60_000L }

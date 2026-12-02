@@ -162,4 +162,15 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
 }
 
 /** Every migration, oldest first. Room picks the chain it needs for each installed version. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+/**
+ * 6 → 7 (1.1.0): plan history, so changing a goal or schedule today doesn't rewrite past days (History.kt).
+ * Starts empty: days before the upgrade keep using the plan as it is.
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `plan_versions` (`kind` TEXT NOT NULL, `itemId` TEXT NOT NULL, `until` TEXT NOT NULL, " +
+            "`data` TEXT, PRIMARY KEY(`kind`, `itemId`, `until`))")
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)

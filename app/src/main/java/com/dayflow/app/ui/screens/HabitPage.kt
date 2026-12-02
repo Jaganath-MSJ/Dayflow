@@ -40,7 +40,8 @@ fun HabitPage(vm: Vm, id: String) {
     val h = vm.habits.value.find { it.id == id } ?: run { LaunchedEffect(id) { vm.nav.back() }; return }
     val water = h.id == WATER_ID
     val today = vm.appDate(); val ks = vm.kindSetup()
-    val planned = { d: LocalDate -> habitPlanned(h, dowOf(d), kindOf(d, ks)) }
+    // each day by the habit as it was then (plan history): not planned before it existed or on its old weekdays
+    val planned = { d: LocalDate -> vm.habitAt(h, d)?.let { habitPlanned(it, dowOf(d), kindOf(d, ks)) } ?: false }
     val done = { d: LocalDate -> vm.habitDone(h, d) }
     val days14 = (13 downTo 0).map { today.minusDays(it.toLong()) }
     val p14 = days14.filter(planned)

@@ -44,11 +44,14 @@ object HabitRepo {
     }
     /** Adds or updates a habit. */
     suspend fun save(h: Habit) { dao.putHabit(h); Repo.touch() }
-    /** Deletes a habit and its history; returns what Undo needs. */
+    /**
+     * Deletes a habit; returns what Undo needs. Its logs stay, so its past days don't change (plan history keeps
+     * the habit as it was).
+     */
     suspend fun delete(id: String): (suspend () -> Unit)? {
-        val h = dao.habit(id) ?: return null; val logs = dao.logsFor(id)
-        dao.delHabit(id); dao.delLogsOf(id); Repo.touch()
-        return { dao.putHabit(h); logs.forEach { dao.putLog(it) }; Repo.touch() }
+        val h = dao.habit(id) ?: return null
+        dao.delHabit(id); Repo.touch()
+        return { dao.putHabit(h); Repo.touch() }
     }
     fun scheduled(h: Habit, c: Calendar) = uncsv(h.days).contains(dow(c).toString())
     suspend fun doneHabit(h: Habit, d: String): Boolean {

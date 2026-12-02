@@ -26,8 +26,6 @@ sealed interface Route {
     data class SettingsPage(val page: SettingsSection) : Route
     /** The full-screen routine runner. */
     data object Runner : Route
-    /** Debug builds: every design-system component, in light and dark. */
-    data object DesignSample : Route
     /** A habit's page: streaks, weekly chart, last 14 days. */
     data class HabitPage(val id: String) : Route
     /** New (id null) or edit routine or place. */

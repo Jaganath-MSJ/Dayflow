@@ -33,9 +33,8 @@ import com.dayflow.app.ui.design.*
 import com.dayflow.app.ui.screens.*
 
 /**
- * The 1.1.0 frame around every screen: the four tabs, Settings (from the gear on Today), the full-screen routine
- * runner, the legacy sheets and the toast. Tab contents are still the 1.0 screens until phase 3 rebuilds them;
- * they keep their own dark look inside [Legacy].
+ * The frame around every screen: the page stack (with its transitions, see Motion.kt), the tab bar, the sheets
+ * and the toast.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -43,6 +42,8 @@ fun AppShell(vm: Vm) {
     val nav = vm.nav
     val keyboard = WindowInsets.isImeVisible
     val showBar = nav.top is Route.Tab && !keyboard
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val reduce = androidx.compose.runtime.remember { reduceMotion(ctx) }
     Box(Modifier.fillMaxSize().background(Df.colors.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)
@@ -51,10 +52,20 @@ fun AppShell(vm: Vm) {
                 NavDisplay(
                     backStack = nav.backStack,
                     onBack = { nav.back() },
-                    entryProvider = { route -> NavEntry(route) { Page(vm, it) } },
+                    // every page paints the screen background itself: during a transition the page underneath must
+                    // never show through the empty parts of the one sliding over it (the editors' top bar did)
+                    entryProvider = { route -> NavEntry(route, metadata = motionMetadata(route, reduce)) {
+                        Box(Modifier.fillMaxSize().background(Df.colors.bg)) { Page(vm, it) } } },
                 )
             }
-            if (showBar) TabBar(nav.tab) { nav.selectTab(it) }
+            // slides away when a page opens and back when it closes, instead of popping
+            androidx.compose.animation.AnimatedVisibility(showBar,
+                enter = if (reduce) androidx.compose.animation.EnterTransition.None else
+                    androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(250), expandFrom = Alignment.Top),
+                exit = if (reduce) androidx.compose.animation.ExitTransition.None else
+                    androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200), shrinkTowards = Alignment.Top)) {
+                TabBar(nav.tab) { nav.selectTab(it) }
+            }
         }
         UiSheets(vm)
         DfToastHost(vm.toasts, Modifier.align(Alignment.BottomCenter)
@@ -80,7 +91,6 @@ private fun Page(vm: Vm, route: Route) {
             SettingsSection.About -> AboutSettings(vm)
         }
         Route.Runner -> RunnerScreen(vm)
-        Route.DesignSample -> DesignSampleScreen(onBack = { vm.nav.back() })
         is Route.HabitPage -> HabitPage(vm, route.id)
         is Route.RoutineEdit -> RoutineEditor(vm, route.id)
         is Route.TaskEdit -> TaskEditor(vm, route.id, route.date)

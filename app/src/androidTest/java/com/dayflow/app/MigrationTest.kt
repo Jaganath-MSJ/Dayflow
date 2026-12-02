@@ -11,6 +11,7 @@ import com.dayflow.app.data.MIGRATION_2_3
 import com.dayflow.app.data.MIGRATION_3_4
 import com.dayflow.app.data.MIGRATION_4_5
 import com.dayflow.app.data.MIGRATION_5_6
+import com.dayflow.app.data.MIGRATION_6_7
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -186,5 +187,21 @@ class MigrationTest {
             assertEquals(1, dao.taskDoneOnce().size); assertEquals(1, dao.sleepsOnce().size)
             assertTrue(dao.kindsOnce().isEmpty() && dao.kindChangesOnce().isEmpty() && dao.skipsOnce().isEmpty())
         } finally { room.close(); ctx.deleteDatabase(file.name) }
+    }
+
+    /** 6 → 7 adds plan history and leaves everything else as it was. */
+    @Test fun v6ToV7AddsPlanHistory() {
+        helper.createDatabase(name, 6).apply {
+            execSQL("INSERT INTO habits VALUES ('water','Drink water','💧','#39D0D8','count',1500,'ml','0|1|2|3|4|5|6',NULL,1,0,NULL)")
+            execSQL("INSERT INTO habit_logs VALUES ('2026-12-01','water',1500)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 7, true, MIGRATION_6_7).apply {
+            query("SELECT goal FROM habits WHERE id = 'water'").use { it.moveToFirst(); assertEquals(1500, it.getInt(0)) }
+            query("SELECT value FROM habit_logs WHERE habitId = 'water'").use { it.moveToFirst(); assertEquals(1500, it.getInt(0)) }
+            execSQL("INSERT INTO plan_versions VALUES ('habit','water','2026-12-01','{}')")
+            query("SELECT COUNT(*) FROM plan_versions").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+            close()
+        }
     }
 }

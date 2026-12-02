@@ -41,6 +41,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val kinds = DayRepo.kinds.asState(emptyList())
     val kindChanges = DayRepo.kindChanges.asState(emptyList())
     val skips = DayRepo.skips.asState(emptyList())
+    private val versions = DayRepo.versions.asState(emptyList())
+    /** The plan as it was on past days (History.kt), rebuilt only when the history changes. */
+    val history by androidx.compose.runtime.derivedStateOf { PlanHistory(versions.value) }
     val edits = DayRepo.edits.asState(emptyList())
     /** (date, habitId) -> value; streak() calls logVal hundreds of times per row, so avoid a linear scan each time. */
     internal val logIndex by derivedStateOf { logs.value.associate { (it.date to it.habitId) to it.value } }

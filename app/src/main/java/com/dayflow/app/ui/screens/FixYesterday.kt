@@ -31,9 +31,11 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
     var kind by remember { mutableStateOf(vm.kindOn(day)) }
     var water by remember { mutableIntStateOf(vm.habitValue(WATER_ID, day)) }
     val dw = dowOf(day)
-    val hs = vm.habits.value.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }
+    // yesterday's plan as it was then (a goal or schedule changed today doesn't apply to it)
+    val plan = vm.habitsAt(day); val tasks = vm.tasksAt(day); val moments = vm.momentsAt(day)
+    val hs = plan.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }
     val skipped = vm.skips.value.filter { it.date == day.toString() }.map { it.momentId }.toSet()
-    val rs = vm.moments.value.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime }
+    val rs = moments.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime }
     val habitOn = remember { mutableStateMapOf<String, Boolean>() }
     val routineOn = remember { mutableStateMapOf<String, Boolean>() }
     fun hOn(h: Habit) = habitOn[h.id] ?: vm.habitDone(h, day)
@@ -41,10 +43,10 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
     val d = day.toString()
     val tasksDone = vm.taskDone.value.filter { it.date == d }.map { it.taskId }.toSet()
     val before = vm.scoreOn(day).pct
-    val after = dayScore(d, dw, false, vm.habits.value, { id ->
-        when (id) { WATER_ID -> water; else -> vm.habits.value.find { it.id == id }?.let { h -> if (hOn(h)) (if (h.type == HabitType.Count) h.goal else 1) else 0 } ?: 0 } },
-        vm.tasks.value, tasksDone, vm.moments.value, rs.filter { rOn(it.id) }.map { it.id }.toSet(), kind = kind, skipped = skipped).pct
-    val glass = vm.prefs.value.glassMl; val goal = vm.water()?.goal ?: DEFAULT_WATER_GOAL_ML
+    val after = dayScore(d, dw, false, plan, { id ->
+        when (id) { WATER_ID -> water; else -> plan.find { it.id == id }?.let { h -> if (hOn(h)) (if (h.type == HabitType.Count) h.goal else 1) else 0 } ?: 0 } },
+        tasks, tasksDone, moments, rs.filter { rOn(it.id) }.map { it.id }.toSet(), kind = kind, skipped = skipped).pct
+    val glass = vm.prefs.value.glassMl; val goal = plan.find { it.id == WATER_ID }?.goal ?: DEFAULT_WATER_GOAL_ML
     DfBottomSheet(close) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.fix_title), style = Df.type.title, color = Df.colors.ink, modifier = Modifier.weight(1f).semantics { heading() })

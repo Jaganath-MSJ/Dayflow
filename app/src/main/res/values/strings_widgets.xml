@@ -10,7 +10,8 @@
     <string name="w_more">+%d more in Dayflow</string>
     <string name="w_add">+%s</string>
     <string name="w_of">of %s</string>
-    <string name="w_no_routines">No routines yet</string>
+    <string name="w_routines_all_done">All done for today</string>
+    <string name="w_routine_done_desc">%s, done today</string>
 
     <!-- widget setup screen -->
     <string name="ws_title_today">Today widget</string>
@@ -24,7 +25,11 @@
     <string name="ws_rows">Rows</string>
     <string name="ws_add_amount">What + adds</string>
     <string name="ws_glass">Your glass (%s)</string>
-    <string name="ws_pick">Pick up to 4 routines</string>
+    <string name="ws_pick">Routines to show</string>
+    <string name="ws_pick_note">None picked: all of today\'s routines, in time order. The widget shows as many as fit its size.</string>
+    <string name="ws_done">Finished today</string>
+    <string name="ws_done_hide">Hide</string>
+    <string name="ws_done_dim">Show as done</string>
     <string name="ws_add_widget">Add widget</string>
     <string name="ws_bg_note">The background (solid to clear) is in Settings › Look and widgets.</string>
 
