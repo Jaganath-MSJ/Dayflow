@@ -1,15 +1,25 @@
 package com.dayflow.app.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.dayflow.app.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+
+/** How long after a write widgets and reminders are refreshed (more writes in that time share the refresh). */
+const val REFRESH_DELAY_MS = 300L
+/** The longest [Repo.settle] waits. */
+const val SETTLE_TIMEOUT_MS = 8_000L
 
 /**
  * The storage core: opens the database and settings, seeds a fresh install, and [touch]es widgets and reminders
@@ -79,13 +89,50 @@ object Repo {
     /** Removes posted reminders whose key starts with [prefix] (keys of fired reminders are kept in `notified`). */
     internal suspend fun clearReminders(prefix: String) =
         dao.notified().filter { it.key.startsWith(prefix) }.forEach { com.dayflow.app.notify.Notifier.cancel(app, it.key) }
+    /*
+     * After a write: the screens update at once (they watch the database), and widgets and reminder planning are
+     * refreshed by one background job a moment later (R4). A burst of writes (a preset, the welcome, an import)
+     * refreshes once, and the tap that wrote doesn't wait for it.
+     */
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val refreshRequests = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val requested = MutableStateFlow(0L); private val refreshed = MutableStateFlow(0L)
+    private val refresher by lazy {
+        refreshScope.launch {
+            for (r in refreshRequests) {
+                kotlinx.coroutines.delay(REFRESH_DELAY_MS)
+                refreshRequests.tryReceive()   // writes during the wait are covered by this refresh
+                val upTo = requested.value
+                try { com.dayflow.app.widget.refreshAll(app); com.dayflow.app.notify.refresh(app) }
+                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; android.util.Log.w("Dayflow", "refresh failed", e) }
+                finally { refreshCount++; refreshed.value = upTo }   // count first: settle() returns once refreshed moves
+            }
+        }
+    }
+    /** Runs [block] in one database transaction: all of it is saved, or none (B7). */
+    suspend fun <T> tx(block: suspend () -> T): T = db.withTransaction { block() }
+    /** How many background refreshes have run (tests check that a burst of writes makes one). */
+    @Volatile var refreshCount = 0L; private set
     suspend fun touch() {
-        _changes.value = _changes.value + 1
-        com.dayflow.app.widget.refreshAll(app)
-        com.dayflow.app.notify.refresh(app)
+        _changes.update { it + 1 }   // atomic: writes come from the app, widgets and receivers at once (B9)
+        requested.update { it + 1 }
+        refresher; refreshRequests.trySend(Unit)
+    }
+    /**
+     * Waits until widgets and reminders reflect every write so far. Code that runs without the app open (notification
+     * buttons, alarms, workers, widget taps, the water shortcut) calls it before returning, so Android can't stop the
+     * process with a refresh still pending.
+     */
+    suspend fun settle() {
+        val want = requested.value
+        // bounded: a receiver must finish within Android's broadcast limit even if a refresh is slow (B9)
+        if (refreshed.value < want) kotlinx.coroutines.withTimeoutOrNull(SETTLE_TIMEOUT_MS) { refreshed.first { it >= want } }
     }
     suspend fun resetAll() {
-        withContext(Dispatchers.IO) { db.clearAllTables() }  // blocking call; Room forbids it on the main thread
+        withContext(Dispatchers.IO) {   // blocking calls; Room forbids them on the main thread
+            db.clearAllTables()
+            db.openHelper.writableDatabase.execSQL("VACUUM")   // give the freed space back (R8)
+        }
         SettingsRepo.store.clear(); SettingsRepo.store.historyFrom(routineDay()); seedEssentials(); SettingsRepo.store.markSampleRemoved(); SettingsRepo.store.markV6Upgraded()
         SettingsRepo.store.welcome(true, emptyList())   // Erase everything turns the welcome back on itself
         touch()
@@ -100,10 +147,10 @@ object Repo {
         val p = SettingsRepo.current()
         dao.putHabit(Habit(WATER_ID,"Drink water","💧","#39D0D8",HabitType.Count,DEFAULT_WATER_GOAL_ML,"ml","0|1|2|3|4|5|6",null,true,0))
         listOf(
-            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347","wake|wake up|woke up|walk up|good morning|morning",0,null,0, usualTime = tmin(p.wake)),
-            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF","office|work|leaving for office|going to office",0,null,1, usualTime = 540),
-            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80","home|back home|reached home|returned",0,null,2, usualTime = 1110),
-            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF","sleep|night|bed|going to bed|good night",0,null,3, usualTime = tmin(p.sleep))
+            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347",0,null,0, usualTime = tmin(p.wake)),
+            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF",0,null,1, usualTime = 540),
+            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80",0,null,2, usualTime = 1110),
+            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF",0,null,3, usualTime = tmin(p.sleep))
         ).forEach { dao.putMoment(it) }
         mapOf(
             "m-wake" to listOf("Drink a glass of water","Brush & freshen up","5-minute stretch","Make the bed","Check today's plan"),
@@ -152,11 +199,9 @@ object Repo {
                 dao.delMoment(id); dao.delMItemsOf(id)
             }
         }
-        // 5) Example medicine (seeded disabled), saved views, and reviews computed from the fake history.
+        // 5) Example medicine (seeded disabled). Saved views and reviews are gone since DB v8.
         dao.medsOnce().find { it.id == "med-example" && it.name == "Example medicine" && !it.enabled }
             ?.let { dao.delMed(it.id); dao.delMedLogsOf(it.id) }
-        dao.viewsOnce().filter { v -> LEGACY_VIEWS.any { it == listOf(v.name, v.filter, v.place, v.q, v.sort) } }.forEach { dao.delView(it.id) }
-        dao.delReviews()
     }
 
     private val LEGACY_SLEEP_MINUTES = (1..6).map { 390 + (it * 17) % 120 }.toSet()
@@ -172,5 +217,4 @@ object Repo {
     private val LEGACY_HABITS = listOf("walk" to "Morning walk", "meditate" to "Meditate 10 min", "gym" to "Gym workout",
         "read" to "Read", "sleepby" to "Lights out by 11")
     private val LEGACY_PLACES = listOf("m-market" to "Market", "m-gym" to "Gym", "m-pharmacy" to "Pharmacy")
-    private val LEGACY_VIEWS = listOf(listOf("🛒 Market run", "all", "m-market", "", "manual"), listOf("⏰ Timed today", "timed", "all", "", "time"))
 }

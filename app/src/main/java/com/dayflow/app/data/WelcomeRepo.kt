@@ -18,7 +18,7 @@ object WelcomeRepo {
      * kept). Medicine reminders follow the switch. Day types are applied if turned on. The answers are kept.
      */
     suspend fun apply(answers: List<String>, rows: List<Row>, habits: List<String>, medicineOn: Boolean, trackSleepWork: Boolean,
-                      name: String, wake: Int, sleep: Int, dayTypes: Boolean, reminders: Boolean) {
+                      name: String, wake: Int, sleep: Int, dayTypes: Boolean, reminders: Boolean) = Repo.tx {
         val s = SettingsRepo.store
         s.name(name.trim()); s.wake(hhmm(wake)); s.sleepTime(hhmm(sleep)); s.trackSleepWork(trackSleepWork); s.notifications(reminders)
         val moments = dao.momentsOnce()
@@ -29,7 +29,7 @@ object WelcomeRepo {
                 r.on && existing != null -> dao.putMoment(existing.copy(usualTime = r.time, showOnHome = true,
                     days = if (existing.id in SEEDED && t != null) csv(t.days.sorted().map { it.toString() }) else existing.days))
                 r.on && t != null -> {
-                    val m = Moment(uid(), t.key, MomentType.Routine, t.name, t.icon, t.color, "", 0, null, (moments.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+                    val m = Moment(uid(), t.key, MomentType.Routine, t.name, t.icon, t.color, 0, null, (moments.maxOfOrNull { it.sortOrder } ?: 0) + 1,
                         showOnHome = true, days = csv(t.days.sorted().map { it.toString() }), usualTime = r.time)
                     dao.putMoment(m); t.steps.forEachIndexed { i, x -> dao.putMItem(MomentItem(uid(), m.id, x, i)) }
                 }

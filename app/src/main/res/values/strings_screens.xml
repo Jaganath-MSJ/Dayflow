@@ -360,4 +360,6 @@
     <string name="wrap_moved">Moved to tomorrow</string>
     <string name="wrap_wrapped">Day wrapped up. Good night</string>
     <string name="sheet_handle">Sheet handle</string>
+    <string name="pr_all_habits">All habits</string>
+    <string name="pr_all_habits_note">Each habit and its streak today. Not part of the day, week or month above.</string>
 </resources>

@@ -65,6 +65,8 @@ fun PlanScreen(vm: Vm) {
     var selecting by rememberSaveable { mutableStateOf(false) }
     var sel by remember { mutableStateOf(setOf<String>()) }
     var doneOpen by rememberSaveable { mutableStateOf(false) }
+    // the Done list and search include tasks finished long ago, which aren't loaded otherwise (R6)
+    LaunchedEffect(doneOpen, q, show) { vm.needAllTasks(doneOpen || q.isNotBlank() || show == Show.Done) }
     val all = vm.tasks.value.filter { t -> q.isBlank() || t.title.contains(q.trim(), true) || vm.itemsOf(t.id).any { it.text.contains(q.trim(), true) } }
     val dayD = day?.let { LocalDate.parse(it) }
     val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(wk.toLong())
@@ -193,17 +195,21 @@ private fun RowScope.DayCell(vm: Vm, d: LocalDate, today: LocalDate, selected: B
     val late = d == today && open.any { it.date != null && it.date < today.toString() }
     val mark = if (vm.prefs.value.dayTypesOn && com.dayflow.app.rules.changedByHand(d, vm.kindSetup())) vm.kind(vm.kindOn(d))?.icon else null
     val desc = stringResource(R.string.plan_day_desc, fmtLongDate(d), open.size) + (mark?.let { ", ${vm.kind(vm.kindOn(d))?.name}" } ?: "")
-    Column(Modifier.weight(1f).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp))
-        .background(if (selected) c.acc else androidx.compose.ui.graphics.Color.Transparent)
-        .then(if (d == today && !selected) Modifier.border(2.dp, c.acc, RoundedCornerShape(14.dp)) else Modifier)
-        .selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = desc }
-        .alpha(if (d.isBefore(today) && !selected) .6f else 1f).padding(vertical = 6.dp),
+    // the whole column is the tap target; the highlight is a snug pill round the weekday and date only, with the
+    // open-tasks dot and the kind mark below it
+    Column(Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = desc }
+        .alpha(if (d.isBefore(today) && !selected) .6f else 1f).padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(d.format(DateTimeFormatter.ofPattern("EEE", locale())), style = Df.type.caption.copy(fontSize = 12.sp), color = if (selected) c.accInk else c.mut)
-        Text("${d.dayOfMonth}", style = Df.type.bodyStrong, color = if (selected) c.accInk else c.ink)
+        Column(Modifier.clip(RoundedCornerShape(14.dp))
+            .background(if (selected) c.acc else androidx.compose.ui.graphics.Color.Transparent)
+            .then(if (d == today && !selected) Modifier.border(2.dp, c.acc, RoundedCornerShape(14.dp)) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(d.format(DateTimeFormatter.ofPattern("EEE", locale())), style = Df.type.caption.copy(fontSize = 12.sp), color = if (selected) c.accInk else c.mut)
+            Text("${d.dayOfMonth}", style = Df.type.bodyStrong, color = if (selected) c.accInk else c.ink)
+        }
         Box(Modifier.padding(top = 4.dp).size(6.dp).clip(CircleShape).background(when { open.isEmpty() -> androidx.compose.ui.graphics.Color.Transparent
-            selected -> c.accInk; late -> c.alert; else -> c.acc }))
-        Text(mark ?: " ", fontSize = 11.sp, modifier = Modifier.height(16.dp))
+            late -> c.alert; else -> c.acc }))
+        if (mark != null) Text(mark, fontSize = 11.sp)
     }
 }
 

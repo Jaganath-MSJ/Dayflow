@@ -173,4 +173,26 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+/**
+ * 7 → 8 (1.1.0, docs/DB_OPTIMIZATION.md): today's routine runs and task completions are looked up by day (two
+ * indexes); the 1.0 weekly review, saved task views and routine aliases (the old command bar) are removed.
+ * `moments` is rebuilt because SQLite 3.32 (Android 12) can't drop a column.
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_moment_runs_date` ON `moment_runs` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_task_done_date` ON `task_done` (`date`)")
+        db.execSQL("DROP TABLE IF EXISTS `reviews`")
+        db.execSQL("DROP TABLE IF EXISTS `saved_views`")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `moments_new` (`id` TEXT NOT NULL, `mkey` TEXT, `type` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+            "`icon` TEXT NOT NULL, `color` TEXT NOT NULL, `runs` INTEGER NOT NULL, `lastRun` INTEGER, `sortOrder` INTEGER NOT NULL, " +
+            "`showOnHome` INTEGER NOT NULL DEFAULT 1, `optionalChecklist` INTEGER NOT NULL DEFAULT 0, `days` TEXT NOT NULL DEFAULT '0|1|2|3|4|5|6', " +
+            "`usualTime` INTEGER, `readyBy` INTEGER, `kinds` TEXT, PRIMARY KEY(`id`))")
+        db.execSQL("INSERT INTO moments_new (id, mkey, type, name, icon, color, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days, usualTime, readyBy, kinds) " +
+            "SELECT id, mkey, type, name, icon, color, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days, usualTime, readyBy, kinds FROM moments")
+        db.execSQL("DROP TABLE moments")
+        db.execSQL("ALTER TABLE moments_new RENAME TO moments")
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)

@@ -22,7 +22,8 @@ const val H_HABIT = "habit"; const val H_ROUTINE = "routine"; const val H_TASK =
 // ── what counts as a change to the plan (names, icons, ticks and run counts don't) ──
 internal fun planKey(h: Habit) = listOf(h.type, h.goal, h.days, h.kinds)
 internal fun planKey(m: Moment) = listOf(m.type, m.days, m.kinds, m.showOnHome, m.usualTime)
-internal fun planKey(t: Task) = listOf(t.date, t.repeat, t.createdAt)
+// a repeating task's date is moved forward by the daily roll every day; it isn't a change to the plan (B2)
+internal fun planKey(t: Task) = listOf(if (t.repeat == Repeat.None) t.date else null, t.repeat, t.createdAt)
 
 // ── JSON (org.json; the whole row, so a deleted item can still be shown on its past days) ──
 internal fun Habit.toJson(): String = JSONObject().put("id", id).put("name", name).put("icon", icon).put("color", color)
@@ -33,12 +34,11 @@ internal fun habitOf(s: String): Habit = JSONObject(s).run {
         getString("unit"), getString("days"), nStr("time"), getBoolean("remind"), getInt("sortOrder"), nStr("kinds"))
 }
 internal fun Moment.toJson(): String = JSONObject().put("id", id).put("mkey", mkey ?: JSONObject.NULL).put("type", type.db).put("name", name)
-    .put("icon", icon).put("color", color).put("aliases", aliases).put("runs", runs).put("lastRun", lastRun ?: JSONObject.NULL)
+    .put("icon", icon).put("color", color).put("runs", runs).put("lastRun", lastRun ?: JSONObject.NULL)
     .put("sortOrder", sortOrder).put("showOnHome", showOnHome).put("optionalChecklist", optionalChecklist).put("days", days)
     .put("usualTime", usualTime ?: JSONObject.NULL).put("readyBy", readyBy ?: JSONObject.NULL).put("kinds", kinds ?: JSONObject.NULL).toString()
 internal fun momentOf(s: String): Moment = JSONObject(s).run {
-    Moment(getString("id"), nStr("mkey"), MomentType.of(getString("type")), getString("name"), getString("icon"), getString("color"),
-        getString("aliases"), getInt("runs"), nLong("lastRun"), getInt("sortOrder"), getBoolean("showOnHome"), getBoolean("optionalChecklist"),
+    Moment(getString("id"), nStr("mkey"), MomentType.of(getString("type")), getString("name"), getString("icon"), getString("color"), getInt("runs"), nLong("lastRun"), getInt("sortOrder"), getBoolean("showOnHome"), getBoolean("optionalChecklist"),
         getString("days"), nInt("usualTime"), nInt("readyBy"), nStr("kinds"))
 }
 internal fun Task.toJson(): String = JSONObject().put("id", id).put("title", title).put("kind", kind.db).put("date", date ?: JSONObject.NULL)

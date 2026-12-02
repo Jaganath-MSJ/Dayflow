@@ -31,7 +31,7 @@ class ReminderTest {
     private fun at(h: Int, m: Int = 0) = LocalDateTime.of(LocalDate.now(), LocalTime.of(h, m))
     private fun keys() = runBlocking { dao.notified().map { it.key }.toSet() }
 
-    @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); dao.wipeNotified(); nm.cancelAll() }
+    @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); Repo.settle(); dao.wipeNotified(); nm.cancelAll() }
 
     @Test fun aReminderFiresOnce() = runBlocking {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "10:00", true, 1))
@@ -130,12 +130,12 @@ class ReminderTest {
     }
 
     @Test fun runningRoutineShowsOngoingAndGoesWhenFinished() = runBlocking {
-        RoutineRepo.startMoment("m-office")
+        RoutineRepo.startMoment("m-office"); Repo.settle()       // the ongoing notification comes with the background refresh
         assertTrue(nm.activeNotifications.any { it.id == RUNNING_NOTIF_ID })
         val a = dao.activeOnce()!!; val first = dao.mitemsOnce().filter { it.momentId == "m-office" }.minBy { it.sortOrder }
         handleAction(ctx, A.RUN_DONE, "run:${a.startedAt}", d, first.id)
         assertTrue(first.id in uncsv(dao.activeOnce()!!.checked))
-        RoutineRepo.finishMoment()
+        RoutineRepo.finishMoment(); Repo.settle()
         assertTrue(nm.activeNotifications.none { it.id == RUNNING_NOTIF_ID })
     }
 

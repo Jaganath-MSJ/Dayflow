@@ -15,7 +15,7 @@ class PrototypeScoreTest {
     private val walk = Habit("walk", "Morning walk", "🚶", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "07:00", true, 1)
     private val read = Habit("read", "Read", "📖", "#fff", HabitType.Count, 20, "pages", "1|2|3|4|5|6", "21:00", true, 2)
     private fun routine(id: String, time: Int?, days: String = ALL_DAYS, kinds: String? = null, place: Boolean = false) =
-        Moment(id, id, if (place) MomentType.Place else MomentType.Routine, id, "•", "#fff", "", 0, null, 0,
+        Moment(id, id, if (place) MomentType.Place else MomentType.Routine, id, "•", "#fff", 0, null, 0,
             showOnHome = !place, days = days, usualTime = time, kinds = kinds)
     private fun task(id: String, date: String?, repeat: Repeat = Repeat.None, done: Boolean = false) =
         Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, calOf("2026-11-01").timeInMillis, 0)

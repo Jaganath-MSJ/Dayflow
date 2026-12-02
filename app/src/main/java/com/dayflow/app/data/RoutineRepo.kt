@@ -77,8 +77,10 @@ object RoutineRepo {
      * are measured from) and the steps left unticked. Going to sleep starts sleep and quiet hours; I woke up
      * ends them and records the night.
      */
-    suspend fun finishMoment() {
-        val a = dao.activeOnce() ?: return; val m = dao.moment(a.momentId) ?: return
+    // one transaction: the run, its missed steps, the counters and clearing the running routine are saved together,
+    // and a notification "Finish" racing the app's records one run, not two (B7)
+    suspend fun finishMoment() = Repo.tx {
+        val a = dao.activeOnce() ?: return@tx; val m = dao.moment(a.momentId) ?: return@tx
         val its = dao.mitemsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked); val now = nowMs()
         val run = MomentRun(uid(), m.id, routineDay(now), now, ck.size, its.size, a.note)
         dao.putRun(run)
@@ -96,7 +98,7 @@ object RoutineRepo {
     suspend fun discard() { dao.clearActive(); Repo.touch() }
 
     /** Saves a routine or place and its checklist ([items] in order; their sortOrder is renumbered). */
-    suspend fun save(m: Moment, items: List<MomentItem>) {
+    suspend fun save(m: Moment, items: List<MomentItem>) = Repo.tx {
         dao.putMoment(m)
         val keep = items.map { it.id }.toSet()
         dao.mitemsOnce().filter { it.momentId == m.id && it.id !in keep }.forEach { dao.delMItem(it.id) }

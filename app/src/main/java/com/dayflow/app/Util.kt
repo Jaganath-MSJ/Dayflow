@@ -9,9 +9,16 @@ import java.util.UUID
 fun uid(): String = UUID.randomUUID().toString().take(18)
 fun pad(n: Int) = if (n < 10) "0$n" else "$n"
 fun dstr(c: Calendar): String = "${c.get(Calendar.YEAR)}-${pad(c.get(Calendar.MONTH)+1)}-${pad(c.get(Calendar.DAY_OF_MONTH))}"
-fun today(): String = dstr(Calendar.getInstance())
-fun nowMs() = System.currentTimeMillis()
-fun addDays(n: Int): Calendar { val c = Calendar.getInstance(); c.add(Calendar.DAY_OF_YEAR, n); return c }
+/**
+ * The app's clock. Everything that asks "what time is it" goes through [nowMs]; tests set [AppClock.now] (e.g. to
+ * 01:00, to check the hours before the app day ends at 4 am).
+ */
+object AppClock { @Volatile var now: () -> Long = { System.currentTimeMillis() } }
+fun nowMs() = AppClock.now()
+fun nowCal(): Calendar = Calendar.getInstance().apply { timeInMillis = nowMs() }
+/** The calendar day. For the day the person is living (Today, habits, water, tasks) use routineDay(), which ends at 4 am. */
+fun today(): String = dstr(nowCal())
+fun addDays(n: Int): Calendar { val c = nowCal(); c.add(Calendar.DAY_OF_YEAR, n); return c }
 fun calOf(date: String): Calendar {
     val p = date.split("-"); val c = Calendar.getInstance()
     c.set(p[0].toInt(), p[1].toInt()-1, p[2].toInt(), 0, 0, 0); c.set(Calendar.MILLISECOND, 0); return c
@@ -26,7 +33,7 @@ fun tmin(t: String?): Int? {
 }
 /** Canonical "HH:mm" for a valid time string, else null. */
 fun normTime(t: String?): String? = tmin(t)?.let { "${pad(it / 60)}:${pad(it % 60)}" }
-fun nowMin(): Int { val c = Calendar.getInstance(); return c.get(Calendar.HOUR_OF_DAY)*60 + c.get(Calendar.MINUTE) }
+fun nowMin(): Int { val c = nowCal(); return c.get(Calendar.HOUR_OF_DAY)*60 + c.get(Calendar.MINUTE) }
 fun fmtMin(m: Int) = fmtT("${pad(m/60)}:${pad(m%60)}")
 fun fmtT(t: String?): String {
     if (t.isNullOrBlank()) return ""

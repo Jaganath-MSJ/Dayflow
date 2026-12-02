@@ -67,7 +67,6 @@ class Batch2Test {
         TaskRepo.toggleTask("c")                               // completed again today
         val days = dao.taskDoneOnce().filter { it.taskId == "c" }.map { it.date }.toSet()
         assertEquals(setOf(dstr(addDays(-1)), today()), days)
-        assertEquals("weekly review counts both", 2, DayRepo.generateReview().tasksDone)
     }
 
     @Test fun undoRemovesOnlyThatDay() = runBlocking {
@@ -81,7 +80,7 @@ class Batch2Test {
         dao.putTask(task("x")); TaskRepo.completeTask("x")
         dao.delTask("x"); dao.delItemsOf("x")
         assertEquals(1, dao.taskDoneOnce().size)
-        assertEquals(1, DayRepo.generateReview().tasksDone)
+        assertEquals("found by day too (DB v8 index)", listOf("x"), dao.taskDoneOn(today()).map { it.taskId })
     }
 
     // ---- #7 ----

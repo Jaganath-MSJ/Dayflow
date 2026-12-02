@@ -10,6 +10,8 @@ import kotlin.math.floor
 /** Smallest tile that's still easy to tap (and fits the 22 sp icon). */
 const val MIN_TILE_DP = 44f
 const val TILE_GAP_DP = 6f
+/** Largest tile: on a big widget with few routines they stay this size and sit in the middle. */
+const val MAX_TILE_DP = 96f
 
 /** [shown] tiles in [cols] × [rows]; each tile is [tileW] × [tileH] dp. */
 data class RoutineGrid(val shown: Int, val cols: Int, val rows: Int, val tileW: Float, val tileH: Float)
@@ -17,7 +19,9 @@ data class RoutineGrid(val shown: Int, val cols: Int, val rows: Int, val tileW: 
 /**
  * How many of [count] routines fit in a [w] × [h] dp area, and in what grid. Shows as many as fit (at least
  * [MIN_TILE_DP] a side); among grids that show that many, picks the one with the largest tiles, so a few routines
- * get big tiles and many get small ones. RemoteViews containers hold at most 10 children, so rows and columns ≤ 10.
+ * get big tiles and many get small ones. Tiles are at most [MAX_TILE_DP] a side; ties go to fewer empty cells, then
+ * more columns (2 routines side by side rather than stacked). RemoteViews containers hold at most 10 children, so
+ * rows and columns ≤ 10.
  */
 fun routineGrid(count: Int, w: Float, h: Float): RoutineGrid {
     if (count <= 0 || w < MIN_TILE_DP || h < MIN_TILE_DP) return RoutineGrid(0, 1, 1, w, h)
@@ -28,13 +32,15 @@ fun routineGrid(count: Int, w: Float, h: Float): RoutineGrid {
     for (cols in 1..minOf(maxCols, shown)) {
         val rows = ceil(shown / cols.toFloat()).toInt()
         if (rows > maxRows) continue
-        val tw = (w - TILE_GAP_DP * (cols - 1)) / cols; val th = (h - TILE_GAP_DP * (rows - 1)) / rows
+        val tw = minOf(MAX_TILE_DP, (w - TILE_GAP_DP * (cols - 1)) / cols); val th = minOf(MAX_TILE_DP, (h - TILE_GAP_DP * (rows - 1)) / rows)
         val g = RoutineGrid(shown, cols, rows, tw, th)
-        // the larger the smaller side, the better; ties go to fewer empty cells
-        if (best == null || minOf(tw, th) > minOf(best.tileW, best.tileH) + 0.5f ||
-            (kotlin.math.abs(minOf(tw, th) - minOf(best.tileW, best.tileH)) <= 0.5f && cols * rows < best.cols * best.rows)) best = g
+        val side = minOf(tw, th); val bestSide = best?.let { minOf(it.tileW, it.tileH) } ?: -1f
+        val tie = kotlin.math.abs(side - bestSide) <= 0.5f
+        // the larger the smaller side, the better; then fewer empty cells; then more columns
+        if (best == null || side > bestSide + 0.5f || (tie && cols * rows < best.cols * best.rows) ||
+            (tie && cols * rows == best.cols * best.rows && cols > best.cols)) best = g
     }
-    return best ?: RoutineGrid(shown, 1, shown, w, h)
+    return best ?: RoutineGrid(shown, 1, shown, minOf(w, MAX_TILE_DP), minOf(h, MAX_TILE_DP))
 }
 
 /** How a tile shows its routine: the icon with the whole name on 1 or 2 lines beside/below it, or the icon alone. */

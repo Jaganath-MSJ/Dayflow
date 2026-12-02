@@ -25,6 +25,7 @@ class ActionReceiver : BroadcastReceiver() {
             try {
                 Repo.init(ctx)
                 handleAction(ctx, intent.action, key, date, ref, minutes)
+                Repo.settle()
             } finally { pending.finish() }
         }
     }
@@ -85,7 +86,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { Repo.init(ctx); Notifier.init(ctx); runReminders(ctx) } finally { pending.finish() }
+            try { Repo.init(ctx); Notifier.init(ctx); runReminders(ctx); Repo.settle() } finally { pending.finish() }
         }
     }
 }

@@ -38,7 +38,7 @@ private enum class View { Day, Week, Month }
 /** The earliest day to show: the first with any history, and always at least yesterday so Fix yesterday is reachable
  *  even when nothing was logged yesterday. */
 private fun Vm.firstDay(today: LocalDate): LocalDate =
-    ((logs.value.map { it.date } + runs.value.map { it.date } + taskDone.value.map { it.date }).minOrNull()?.let { LocalDate.parse(it) } ?: today)
+    (firstDay.value?.let { LocalDate.parse(it) } ?: today)   // from the database, not the loaded window
         .coerceAtMost(today.minusDays(1))
 
 /** Progress (RELEASE_1.1.0 §7): Day (today and every past day, Fix yesterday), Week, Month, sleep and work, habits. */
@@ -78,6 +78,7 @@ private fun NavRow(title: String, canBack: Boolean, canForward: Boolean, onBack:
 
 @Composable
 private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, earlier: () -> Unit, later: () -> Unit) {
+    LaunchedEffect(d) { vm.needHistoryFrom(d) }   // older than the loaded window: load it
     val isToday = d == today
     val label = when (d) { today -> stringResource(R.string.pr_today_x, fmtLongDate(d)); today.minusDays(1) -> stringResource(R.string.pr_yesterday_x, fmtLongDate(d)); else -> fmtLongDate(d) }
     NavRow(label, d.isAfter(first), !isToday, earlier, later)
@@ -86,7 +87,7 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
     val ml = vm.habitValue(WATER_ID, d)
     val hd = hs.count { vm.habitDone(it, d) }; val rd = rs.count { vm.routineDone(it.id, d) }
     val tasksTotal = sc.items - (if (w != null) 1 else 0) - hs.size - rs.size
-    val td = vm.taskDone.value.count { it.date == d.toString() }
+    val td = vm.doneByDay[d.toString()].orEmpty().size
     val k = vm.kind(vm.kindOn(d)); val edited = vm.edits.value.any { it.date == d.toString() }
     val canEdit = canEditDay(d, LocalDateTime.now())
     DfCard {
@@ -159,7 +160,7 @@ private fun MedicineDay(vm: Vm, d: LocalDate, isToday: Boolean) {
     SecHead(stringResource(R.string.medicine), trailing = stringResource(R.string.pr_not_counted))
     ListCard {
         doses.forEachIndexed { i, (m, t) ->
-            val taken = vm.medLogs.value.any { it.date == d.toString() && it.medId == MedicineRepo.doseKey(m.id, t) && it.takenAt != null }
+            val taken = vm.medLogIndex[d.toString() to MedicineRepo.doseKey(m.id, t)]?.takenAt != null
             val at = tmin(t) ?: 0
             val (s, c) = when {
                 taken -> R.string.med_taken to Df.colors.done
@@ -176,6 +177,7 @@ private fun MedicineDay(vm: Vm, d: LocalDate, isToday: Boolean) {
 @Composable
 private fun WeekView(vm: Vm, today: LocalDate, wkBack: Int, earlier: () -> Unit, later: () -> Unit, openDay: (LocalDate) -> Unit) {
     val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(wkBack.toLong())
+    LaunchedEffect(monday) { vm.needHistoryFrom(monday) }
     val days = (0..6).map { monday.plusDays(it.toLong()) }; val past = days.filter { !it.isAfter(today) }
     val cur = days.map { if (it.isAfter(today)) null else vm.scoreOn(it).pct }
     val last = days.map { vm.scoreOn(it.minusWeeks(1)).pct }
@@ -217,6 +219,7 @@ private fun WeekView(vm: Vm, today: LocalDate, wkBack: Int, earlier: () -> Unit,
 @Composable
 private fun MonthView(vm: Vm, today: LocalDate, moBack: Int, earlier: () -> Unit, later: () -> Unit, openDay: (LocalDate) -> Unit) {
     val first = today.withDayOfMonth(1).minusMonths(moBack.toLong())
+    LaunchedEffect(first) { vm.needHistoryFrom(first) }
     val days = (0 until first.lengthOfMonth()).map { first.plusDays(it.toLong()) }
     val past = days.filter { !it.isAfter(today) }
     val pct = past.map { vm.scoreOn(it).pct ?: 0 }
@@ -276,7 +279,10 @@ private fun SleepWorkSummary(vm: Vm, nights: List<Night?>, work: List<WorkDay?>,
 
 @Composable
 private fun HabitsList(vm: Vm) {
-    SecHead(stringResource(R.string.habits), stringResource(R.string.add_habit), { vm.uiSheet = UiSheet.Habit(null) })
+    // its own section, apart from Day / Week / Month: every habit with its streak now, whatever is chosen above
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(top = Space.xl, bottom = Space.s), color = Df.colors.line)
+    SecHead(stringResource(R.string.pr_all_habits), stringResource(R.string.add_habit), { vm.uiSheet = UiSheet.Habit(null) })
+    Text(stringResource(R.string.pr_all_habits_note), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(bottom = Space.s))
     val hs = vm.habits.value.sortedWith(compareBy({ it.id != WATER_ID }, { it.sortOrder }))
     ListCard {
         hs.forEachIndexed { i, h ->

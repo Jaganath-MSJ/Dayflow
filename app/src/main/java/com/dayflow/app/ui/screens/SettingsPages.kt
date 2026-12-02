@@ -239,8 +239,11 @@ fun DfSwitchCompact(checked: Boolean, label: String, onChange: (Boolean) -> Unit
 @Composable
 fun MedicineEditor(vm: Vm, id: String?) {
     val existing = vm.meds.value.find { it.id == id }
-    var m by remember(id) { mutableStateOf(existing ?: Medicine(uid(), "", "", 10, false, true, nowMs())) }
-    var times by remember(id) { mutableStateOf(vm.timesOf(m.id).ifEmpty { listOf("09:00") }) }
+    // keyed to what's loaded: editing a medicine before the list arrives must not start a blank copy with a new id,
+    // and its dose times must not default to 09:00 and overwrite the real ones on Save (B8)
+    val savedTimes = id?.let { vm.timesOf(it) }.orEmpty()
+    var m by remember(id, existing != null) { mutableStateOf(existing ?: Medicine(id ?: uid(), "", "", 10, false, true, nowMs())) }
+    var times by remember(id, savedTimes) { mutableStateOf(savedTimes.ifEmpty { listOf("09:00") }) }
     var confirmDelete by remember { mutableStateOf(false) }
     val needName = stringResource(R.string.md_name_needed); val saved = stringResource(R.string.md_saved); val deleted = stringResource(R.string.undo_deleted, m.name)
     fun save() {
@@ -316,8 +319,10 @@ fun BackupSettings(vm: Vm) {
             is BackupRepo.Check.Ok -> pending = c.info; BackupRepo.Check.Bad -> vm.say(msgBad); BackupRepo.Check.Newer -> vm.say(msgNewer) } }
     }
     val counts = vm.moments.value.size to vm.habits.value.count { it.id != WATER_ID }
-    val countsText = stringResource(R.string.bk_counts, counts.first, counts.second, vm.tasks.value.size, vm.meds.value.size,
-        (vm.logs.value.map { it.date } + vm.runs.value.map { it.date }).toSet().size)
+    // tasks and days of history counted in the database: the screens only hold a window of them
+    val tick by Repo.changes.collectAsState()
+    val dbCounts by produceState(0 to 0, tick) { value = Repo.dao.taskCount() to Repo.dao.historyDays() }
+    val countsText = stringResource(R.string.bk_counts, counts.first, counts.second, dbCounts.first, vm.meds.value.size, dbCounts.second)
     val okText = stringResource(R.string.bk_check_ok); val res = androidx.compose.ui.platform.LocalResources.current
     SettingsPage(vm, stringResource(R.string.settings_backup)) {
         DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {

@@ -236,7 +236,7 @@ private fun SheetGone(vm: Vm) { LaunchedEffect(Unit) { vm.uiSheet = null } }
 @Composable
 private fun WaterAmountSheet(vm: Vm, close: () -> Unit) {
     val w = vm.water() ?: return SheetGone(vm)
-    val ml = vm.habitValue(WATER_ID, LocalDate.parse(today()))
+    val ml = vm.habitValue(WATER_ID, vm.appDate())
     DfBottomSheet(close, title = stringResource(R.string.water_sheet_title)) {
         Text(stringResource(R.string.water_sheet_now, fmtMl(ml), fmtMl(w.goal)), style = Df.type.body, color = Df.colors.mut)
         Spacer(Modifier.height(Space.m))

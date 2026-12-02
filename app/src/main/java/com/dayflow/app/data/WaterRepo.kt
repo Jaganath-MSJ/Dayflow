@@ -23,7 +23,7 @@ object WaterRepo {
         if (water() == null) return
         // water is counted on the routine day (until 4 AM, like Today); the next reminder counts from this glass (ISS-39)
         if (ml > 0 && day == routineDay()) SettingsRepo.store.lastGlass(today(), nowMin())
-        HabitRepo.setLog(day, WATER_ID, (ml(day) + ml).coerceIn(0, MAX_WATER_ML))
+        HabitRepo.addLog(day, WATER_ID, ml, MAX_WATER_ML)   // one SQL update: quick taps can't lose a glass (B7)
     }
     /** The daily goal in ml: 0.5 to 6 L in 250 ml steps. */
     suspend fun setGoal(ml: Int) {

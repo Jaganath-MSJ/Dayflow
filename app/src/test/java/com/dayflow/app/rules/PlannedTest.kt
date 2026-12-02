@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PlannedTest {
     private fun routine(id: String, days: String = ALL_DAYS, kinds: String? = null, paused: Boolean = false, time: Int? = 540, type: MomentType = MomentType.Routine) =
-        Moment(id, null, type, id, "•", "#fff", "", 0, null, 0, showOnHome = !paused, days = days, usualTime = time, kinds = kinds)
+        Moment(id, null, type, id, "•", "#fff", 0, null, 0, showOnHome = !paused, days = days, usualTime = time, kinds = kinds)
     private fun habit(id: String, days: String = ALL_DAYS, kinds: String? = null) =
         Habit(id, id, "•", "#fff", HabitType.Tick, 1, "", days, null, false, 0, kinds)
     private val wed = 3

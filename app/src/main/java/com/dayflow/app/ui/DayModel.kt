@@ -3,6 +3,7 @@ package com.dayflow.app.ui
 import com.dayflow.app.calOfMs
 import com.dayflow.app.data.*
 import com.dayflow.app.dstr
+import com.dayflow.app.nowCal
 import com.dayflow.app.rules.*
 import java.time.LocalDate
 import java.util.Calendar
@@ -22,7 +23,7 @@ fun Vm.kindOn(date: LocalDate): String? = kindOf(date, kindSetup())
 fun Vm.usualKind(date: LocalDate): String? = if (prefs.value.dayTypesOn) prefs.value.usualWeek.getOrNull(dowOf(date)) else null
 fun Vm.kind(id: String?): DayKind? = kinds.value.find { it.id == id }
 
-private fun Vm.skippedOn(date: LocalDate) = skips.value.filter { it.date == date.toString() }.map { it.momentId }.toSet()
+private fun Vm.skippedOn(date: LocalDate) = skipsByDay[date.toString()].orEmpty().map { it.momentId }.toSet()
 
 /*
  * The plan of a day: today (and later) uses the live habits, routines and tasks; a past day uses them as they were
@@ -48,7 +49,7 @@ fun Vm.habitsOn(date: LocalDate): List<Habit> {
 /** Names of routines and habits paused on [date] by its kind of day. */
 fun Vm.pausedOn(date: LocalDate): List<String> = pausedBy(kindOn(date), dowOf(date), momentsAt(date), habitsAt(date))
 
-fun Vm.routineDone(id: String, date: LocalDate) = runs.value.any { it.momentId == id && it.date == date.toString() }
+fun Vm.routineDone(id: String, date: LocalDate) = runsByDay[date.toString()].orEmpty().any { it.momentId == id }
 fun Vm.habitValue(id: String, date: LocalDate) = logIndex[date.toString() to id] ?: 0
 /** Was [h] done on [date], by the goal it had that day? */
 fun Vm.habitDone(h: Habit, date: LocalDate): Boolean {
@@ -61,8 +62,8 @@ fun Vm.water(): Habit? = habits.value.find { it.id == WATER_ID }
 fun Vm.scoreOn(date: LocalDate): DayScore {
     val d = date.toString(); val today = date == appDate()
     return dayScore(d, dowOf(date), today, habitsAt(date), { habitValue(it, date) }, tasksAt(date),
-        taskDone.value.filter { it.date == d }.map { it.taskId }.toSet(),
-        momentsAt(date), runs.value.filter { it.date == d }.map { it.momentId }.toSet(),
+        doneByDay[d].orEmpty().map { it.taskId }.toSet(),
+        momentsAt(date), runsByDay[d].orEmpty().map { it.momentId }.toSet(),
         kind = kindOn(date), skipped = skippedOn(date))
 }
 
@@ -95,7 +96,7 @@ fun minuteOf(ms: Long): Int = calOfMs(ms).let { it.get(Calendar.HOUR_OF_DAY) * 6
 
 private fun Vm.finishOf(mkey: String, date: LocalDate): Int? {
     val id = moments.value.find { it.mkey == mkey }?.id ?: return null
-    return runs.value.filter { it.momentId == id && it.date == date.toString() }.maxByOrNull { it.ts }?.let { minuteOf(it.ts) }
+    return runsByDay[date.toString()].orEmpty().filter { it.momentId == id }.maxByOrNull { it.ts }?.let { minuteOf(it.ts) }
 }
 /** The night that ended on the morning of [date]: Going to sleep finished the evening before → I woke up finished. */
 fun Vm.nightEnding(date: LocalDate): Night? = nightOf(finishOf("sleep", date.minusDays(1)), finishOf("wake", date))
@@ -104,9 +105,9 @@ fun Vm.workOn(date: LocalDate): WorkDay? = workOf(finishOf("office", date), fini
 
 /** Medicine doses due within the next 90 minutes and not taken (Today). */
 fun Vm.medsDueSoon(): List<Pair<Medicine, String>> {
-    val d = dstr(Calendar.getInstance()); val now = minute
+    val d = dstr(nowCal()); val now = minute   // medicine follows the clock (calendar day)
     return meds.value.filter { it.enabled }.flatMap { m -> timesOf(m.id).map { m to it } }
         .filter { (m, t) -> (com.dayflow.app.tmin(t) ?: 9999) <= now + 90 &&
-            medLogs.value.none { it.date == d && it.medId == MedicineRepo.doseKey(m.id, t) && it.takenAt != null } }
+            medLogIndex[d to MedicineRepo.doseKey(m.id, t)]?.takenAt == null }
         .sortedBy { com.dayflow.app.tmin(it.second) }
 }

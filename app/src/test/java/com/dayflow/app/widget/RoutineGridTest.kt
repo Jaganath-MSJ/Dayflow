@@ -8,7 +8,14 @@ class RoutineGridTest {
     @Test fun fewRoutinesGetBigTiles() {
         val g = routineGrid(2, 276f, 86f)          // 4×2 widget, 2 routines: one row of two
         assertEquals(2, g.shown); assertEquals(2, g.cols); assertEquals(1, g.rows)
-        assertTrue(g.tileW > 130f)
+        assertEquals("capped", MAX_TILE_DP, g.tileW, 0.01f)
+    }
+
+    @Test fun tilesNeverGrowPastTheMaximum() {
+        val g = routineGrid(1, 400f, 400f)          // one routine on a big widget: one 96 dp square, not the whole widget
+        assertEquals(1, g.shown); assertEquals(MAX_TILE_DP, g.tileW, 0.01f); assertEquals(MAX_TILE_DP, g.tileH, 0.01f)
+        val two = routineGrid(2, 400f, 400f)        // two: side by side, not stacked
+        assertEquals(2, two.cols); assertEquals(1, two.rows)
     }
 
     @Test fun manyRoutinesFillTheSpace() {

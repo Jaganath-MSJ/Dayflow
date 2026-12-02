@@ -75,7 +75,7 @@ object Notifier {
             }
             Kind.Task -> {
                 val t = Repo.dao.task(n.ref)
-                val list = t?.kind == TaskKind.Checklist && Repo.dao.itemsOnce().any { it.taskId == t.id }
+                val list = t?.kind == TaskKind.Checklist && Repo.dao.itemsOf(t.id).isNotEmpty()
                 if (list) b.addAction(0, ctx.getString(R.string.n_open), open(ctx, Open.TASK, arg = n.ref))
                 else b.addAction(0, ctx.getString(R.string.n_done), action(ctx, A.TASK, n.key, n.date, n.ref))
                 if (t?.repeat == Repeat.None) b.addAction(0, ctx.getString(R.string.n_tomorrow), action(ctx, A.TASK_TOMORROW, n.key, n.date, n.ref))

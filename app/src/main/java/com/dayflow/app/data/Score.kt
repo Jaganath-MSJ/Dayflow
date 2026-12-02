@@ -20,8 +20,10 @@ fun onDays(days: String, dow: Int) = uncsv(days).contains(dow.toString())
  */
 const val ROUTINE_DAY_ENDS_AT_HOUR = 4
 private const val ROUTINE_SHIFT_MS = ROUTINE_DAY_ENDS_AT_HOUR * 3_600_000L
-/** The day a routine run at [ms] counts for (yyyy-MM-dd). */
+/** The day a routine run at [ms] counts for (yyyy-MM-dd). The app day: Today, habits, water and tasks all use it. */
 fun routineDay(ms: Long = nowMs()): String = dstr(calOfMs(ms - ROUTINE_SHIFT_MS))
+/** The app day after [routineDay] ("Tomorrow" in the wrap-up and task moves). */
+fun routineTomorrow(): String = java.time.LocalDate.parse(routineDay()).plusDays(1).toString()
 /** Weekday (0 = Sunday) of [routineDay]. */
 fun routineDow(ms: Long = nowMs()): Int = dow(calOfMs(ms - ROUTINE_SHIFT_MS))
 
@@ -43,7 +45,7 @@ fun plannedOpen(x: Task, day: String, dow: Int, isToday: Boolean): Boolean = whe
 }
 
 /** Was [x] already finished by the end of [day]? (A repeating task's done flag is only about today.) */
-fun doneBy(x: Task, day: String): Boolean = x.done && x.repeat == Repeat.None && (x.doneAt == null || dstr(calOfMs(x.doneAt)) <= day)
+fun doneBy(x: Task, day: String): Boolean = x.done && x.repeat == Repeat.None && (x.doneAt == null || routineDay(x.doneAt) <= day)
 
 /**
  * The day score (RELEASE_1.1.0 §3) — one rule for Today, the widget and Progress. Each item is worth 1:
@@ -75,7 +77,7 @@ fun dayScore(
     }
     // a task created after that day wasn't part of its plan (matters for past days in Progress); one finished later
     // than [day] was still open on it (a missed task stays missed)
-    repeat(tasks.count { !doneBy(it, day) && it.id !in doneTaskIds && dstr(calOfMs(it.createdAt)) <= day && plannedOpen(it, day, dow, isToday) }) { add(0.0) }
+    repeat(tasks.count { !doneBy(it, day) && it.id !in doneTaskIds && routineDay(it.createdAt) <= day && plannedOpen(it, day, dow, isToday) }) { add(0.0) }
     repeat(doneTaskIds.size) { add(1.0) }
     moments.filter { routinePlanned(it, dow, kind, it.id in skipped) }.forEach { m -> add(if (m.id in doneMomentIds) 1.0 else 0.0) }
     return DayScore(credit, items, full)

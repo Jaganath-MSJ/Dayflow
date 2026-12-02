@@ -11,9 +11,9 @@ class ScoreTest {
     private fun habit(id: String, type: HabitType = HabitType.Tick, goal: Int = 1, days: String = ALL_DAYS) =
         Habit(id, id, "•", "#fff", type, goal, "", days, null, false, 0)
     private fun task(id: String, date: String? = null, repeat: Repeat = Repeat.None, done: Boolean = false, created: String = "2026-11-01") =
-        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, calOf(created).timeInMillis, 0)
+        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, calOf(created).timeInMillis + 12 * 3_600_000L, 0)   // created at midday (00:00–04:00 is the evening before)
     private fun routine(id: String, days: String = ALL_DAYS, home: Boolean = true, type: MomentType = MomentType.Routine) =
-        Moment(id, null, type, id, "•", "#fff", "", 0, null, 0, showOnHome = home, days = days, usualTime = if (type == MomentType.Routine) 540 else null)
+        Moment(id, null, type, id, "•", "#fff", 0, null, 0, showOnHome = home, days = days, usualTime = if (type == MomentType.Routine) 540 else null)
 
     private fun score(habits: List<Habit> = emptyList(), logs: Map<String, Int> = emptyMap(), tasks: List<Task> = emptyList(),
                       doneTasks: Set<String> = emptySet(), moments: List<Moment> = emptyList(), doneMoments: Set<String> = emptySet(),

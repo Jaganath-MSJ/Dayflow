@@ -70,8 +70,12 @@ fun RemindersSettings(vm: Vm) {
             DfCard(padding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) {
                 DfSwitchRow(stringResource(R.string.rem_bed), p.beforeBedOn, { vm.run { SettingsRepo.store.beforeBed(it, p.beforeBedMin) } },
                     subtitle = stringResource(R.string.rem_bed_sub), divider = false)
-                if (p.beforeBedOn) DfSegmented(listOf(15, 30, 60).map { it to stringResource(R.string.rem_bed_min, it) }, p.beforeBedMin,
-                    { vm.run { SettingsRepo.store.beforeBed(true, it) } }, Modifier.padding(bottom = Space.s))
+                // short labels under a heading, so the three choices stay on one line
+                if (p.beforeBedOn) {
+                    Text(stringResource(R.string.rem_bed_when), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(bottom = Space.xs))
+                    DfSegmented(listOf(15, 30, 60).map { it to (if (it % 60 == 0) stringResource(R.string.wa_h, "${it / 60}") else stringResource(R.string.wa_min, it)) },
+                        p.beforeBedMin, { vm.run { SettingsRepo.store.beforeBed(true, it) } }, Modifier.padding(bottom = Space.s))
+                }
             }
             SecHead(stringResource(R.string.rem_battery))
             DfCard {

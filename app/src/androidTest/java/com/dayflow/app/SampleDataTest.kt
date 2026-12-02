@@ -23,12 +23,8 @@ class SampleDataTest {
         assertEquals(setOf("m-wake", "m-office", "m-home", "m-sleep"), dao.momentsOnce().map { it.id }.toSet())
         assertTrue(dao.momentsOnce().none { it.type == MomentType.Place })
         assertTrue(dao.logsOnce().isEmpty()); assertTrue(dao.sleepsOnce().isEmpty()); assertTrue(dao.runsOnce().isEmpty())
-        assertTrue(dao.tasksOnce().isEmpty()); assertTrue(dao.medsOnce().isEmpty()); assertTrue(dao.viewsOnce().isEmpty())
-        assertTrue(dao.reviewsOnce().isEmpty())
-        // derived stats are therefore all zero
+        assertTrue(dao.tasksOnce().isEmpty()); assertTrue(dao.medsOnce().isEmpty())
         assertEquals(0, HabitRepo.logVal(today(), "water"))
-        assertEquals(0, HabitRepo.streak(dao.habit("water")!!))
-        assertEquals("0% habits · 0 tasks done · 0h 00m avg sleep", DayRepo.generateReview().headline)
     }
 
     @Test fun cleanupRemovesDemoButKeepsUserDataInstalledToday() = runBlocking {
@@ -50,7 +46,7 @@ class SampleDataTest {
         assertTrue("demo checklist items gone", dao.itemsOnce().isEmpty())
         assertEquals(setOf("m-wake", "m-office", "m-home", "m-sleep"), dao.momentsOnce().map { it.id }.toSet())
         assertTrue(dao.mitemsOnce().none { it.momentId in setOf("m-market", "m-gym", "m-pharmacy") })
-        assertTrue(dao.medsOnce().isEmpty()); assertTrue(dao.viewsOnce().isEmpty())
+        assertTrue(dao.medsOnce().isEmpty())
     }
 
     @Test fun cleanupKeepsUserActivityFromAfterAnEarlierInstall() = runBlocking {

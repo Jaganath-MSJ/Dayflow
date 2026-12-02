@@ -46,15 +46,6 @@ class RepoTest {
         HabitRepo.tickHabit("gym"); assertEquals(0, HabitRepo.logVal(today(), "gym"))
     }
 
-    @Test fun streakCountsConsecutiveDaysAndSkipsUnfinishedToday() = runBlocking {
-        val h = Habit("t1", "T", "✨", "#FFB347", HabitType.Tick, 1, "", "0|1|2|3|4|5|6", null, false, 99)
-        Repo.dao.putHabit(h)
-        Repo.dao.putLog(HabitLog(dstr(addDays(-1)), "t1", 1))
-        Repo.dao.putLog(HabitLog(dstr(addDays(-2)), "t1", 1))
-        assertEquals(2, HabitRepo.streak(h))
-        Repo.dao.putLog(HabitLog(today(), "t1", 1))
-        assertEquals(3, HabitRepo.streak(h))
-    }
 
     // ---- tasks / rollDay ----
     @Test fun rollDayKeepsDailyTaskCompletedToday() = runBlocking {
@@ -129,11 +120,6 @@ class RepoTest {
         assertEquals(before + 1, Repo.dao.sleepsOnce().size)
     }
 
-    @Test fun generateReviewProducesHeadline() = runBlocking {
-        val r = DayRepo.generateReview()
-        assertTrue(r.headline.contains("% habits"))
-        assertTrue(r.pct in 0..100)
-    }
 
     // ---- regressions from code review ----
     @Test fun resetAllWorksFromMainThread() = runBlocking {
@@ -180,15 +166,6 @@ class RepoTest {
         assertEquals(today(), Repo.dao.task(call.id)!!.date)
     }
 
-    @Test fun regeneratingReviewReplacesThisWeeksRow() = runBlocking {
-        DayRepo.generateReview(); DayRepo.generateReview()
-        assertEquals(1, Repo.dao.reviewsOnce().size)
-    }
 
 
-    @Test fun streakMatchesAfterSingleQueryRewrite() = runBlocking {
-        val h = Repo.dao.habit("walk")!!
-        Repo.dao.putLog(HabitLog(today(), "walk", 1))
-        assertTrue(HabitRepo.streak(h) >= 1)
-    }
 }

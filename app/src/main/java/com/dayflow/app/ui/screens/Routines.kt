@@ -111,7 +111,7 @@ private fun RoutineCard(vm: Vm, m: Moment, date: LocalDate, isNext: Boolean) {
     val short = stringArrayResource(R.array.dow_short)
     val paused = m.type == MomentType.Routine && !m.showOnHome
     val done = vm.routineDone(m.id, date)
-    val skipped = vm.skips.value.any { it.momentId == m.id && it.date == date.toString() }
+    val skipped = vm.skipsByDay[date.toString()].orEmpty().any { it.momentId == m.id }
     val sub = buildList {
         add(pluralStringResource(R.plurals.routine_things, its.size, its.size))
         if (mins != null) add(stringResource(R.string.routine_about_min, mins))
@@ -161,8 +161,7 @@ private data class StepDraft(val id: String, val text: String, val minutes: Stri
 fun RoutineEditor(vm: Vm, id: String?) {
     val existing = vm.moments.value.find { it.id == id }
     val ks = vm.kindSetup()
-    var m by remember(id) { mutableStateOf(existing ?: Moment(uid(), null, MomentType.Routine, "", "✨", PALETTE[vm.moments.value.size % PALETTE.size],
-        "", 0, null, (vm.moments.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, showOnHome = true, usualTime = 540, kinds = storeKinds(newItemKinds(ks)))) }
+    var m by remember(id) { mutableStateOf(existing ?: Moment(uid(), null, MomentType.Routine, "", "✨", PALETTE[vm.moments.value.size % PALETTE.size], 0, null, (vm.moments.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, showOnHome = true, usualTime = 540, kinds = storeKinds(newItemKinds(ks)))) }
     var steps by remember(id) { mutableStateOf(vm.mitemsOf(m.id).map { StepDraft(it.id, it.text, it.minutes?.toString() ?: "") }.ifEmpty { listOf(StepDraft(uid(), "", "")) }) }
     var pickIcon by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }

@@ -57,13 +57,13 @@ object TestData {
             dao.putItem(TaskItem(uid(), ts[0].id, p.first, p.second, i)) }
         listOf("Milk 1L","Eggs ×6","Vegetables","Fruits").forEachIndexed { i, s -> dao.putItem(TaskItem(uid(), ts[2].id, s, false, i)) }
         listOf(
-            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347","wake|wake up|woke up|walk up|good morning|morning",0,null,0),
-            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF","office|work|leaving for office|going to office",0,null,1),
-            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80","home|back home|reached home|returned",0,null,2),
-            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF","sleep|night|bed|going to bed|good night",0,null,3),
-            Moment("m-market",null,MomentType.Place,"Market","🛒","#F472B6","market|grocery|shop|shopping",0,null,4),
-            Moment("m-gym",null,MomentType.Place,"Gym","🏋️","#FF8A5C","gym|workout",0,null,5),
-            Moment("m-pharmacy",null,MomentType.Place,"Pharmacy","💊","#39D0D8","pharmacy|medical|chemist",0,null,6)
+            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347",0,null,0),
+            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF",0,null,1),
+            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80",0,null,2),
+            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF",0,null,3),
+            Moment("m-market",null,MomentType.Place,"Market","🛒","#F472B6",0,null,4),
+            Moment("m-gym",null,MomentType.Place,"Gym","🏋️","#FF8A5C",0,null,5),
+            Moment("m-pharmacy",null,MomentType.Place,"Pharmacy","💊","#39D0D8",0,null,6)
         ).forEach { dao.putMoment(it) }
         dao.delMItemsOf("m-wake"); dao.delMItemsOf("m-office"); dao.delMItemsOf("m-home"); dao.delMItemsOf("m-sleep")
         mapOf(
@@ -77,7 +77,5 @@ object TestData {
         ).forEach { (k, l) -> l.forEachIndexed { i, s -> dao.putMItem(MomentItem(uid(), k, s, i)) } }
         dao.putMed(Medicine("med-example","Example medicine","1 tablet",10,true,false,now))
         listOf("09:00","21:00").forEach { dao.putMedTime(MedTime("med-example", it)) }
-        dao.putView(SavedView(uid(),"🛒 Market run","all","m-market","","manual"))
-        dao.putView(SavedView(uid(),"⏰ Timed today","timed","all","","time"))
     }
 }

@@ -32,14 +32,14 @@ class Batch3Test {
     private fun shown() = nm.activeNotifications.map { it.id }.toSet()
 
     @Before fun reset() = runBlocking {
-        Repo.init(ctx); Repo.resetAll(); dao.wipeNotified(); nm.cancelAll()
+        Repo.init(ctx); Repo.resetAll(); Repo.settle(); dao.wipeNotified(); nm.cancelAll()   // settle: the reset's background refresh is done
         SettingsRepo.store.waterStart("00:00"); SettingsRepo.store.waterEnd("23:59")   // water reminders due at any test time
     }
 
     @Test fun waterReminderClearsWhenAGlassIsAdded() = runBlocking {
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         assertTrue("water reminder posted", WATER_NOTIF_ID in shown())
-        WaterRepo.addGlasses(1)                                    // e.g. "+1 glass" on the widget or in the app
+        WaterRepo.addGlasses(1); Repo.settle()                     // e.g. "+1 glass"; reminders refresh in the background
         assertFalse("water reminder gone", WATER_NOTIF_ID in shown())
     }
 
@@ -54,7 +54,7 @@ class Batch3Test {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#FFB347", HabitType.Tick, 1, "", "0|1|2|3|4|5|6", "00:00", true, 1))
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         val id = Notifier.nid("h:h1:${today()}:00:00"); assertTrue(id in shown())
-        HabitRepo.tickHabit("h1")
+        HabitRepo.tickHabit("h1"); Repo.settle()
         assertFalse(id in shown())
     }
 
@@ -62,7 +62,7 @@ class Batch3Test {
         dao.putTask(Task("t1", "Call bank", TaskKind.Note, null, "00:00", null, Repeat.None, true, false, null, nowMs(), 0))
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         val id = Notifier.nid("t:t1:${today()}:00:00"); assertTrue(id in shown())
-        TaskRepo.toggleTask("t1")                               // app checkbox / Today widget tap
+        TaskRepo.toggleTask("t1"); Repo.settle()                // app checkbox / Today widget tap
         assertFalse(id in shown())
     }
 

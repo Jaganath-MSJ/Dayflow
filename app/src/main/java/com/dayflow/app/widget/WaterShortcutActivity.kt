@@ -20,7 +20,7 @@ class WaterShortcutActivity : ComponentActivity() {
             Repo.init(applicationContext)
             val glass = SettingsRepo.current().glassMl
             WaterRepo.addMl(glass)
-            refreshAll(applicationContext)
+            Repo.settle()   // widgets and reminders updated before the activity (and maybe the process) goes
             Toast.makeText(applicationContext, getString(R.string.sc_water_added, fmtMl(glass), fmtMl(WaterRepo.ml(routineDay()))), Toast.LENGTH_SHORT).show()
             finish()
         }

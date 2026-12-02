@@ -17,8 +17,8 @@ object DayTypesRepo {
      * Starts from a suggested list: replaces the kinds and the usual week, and sets what's on each kind for every
      * routine and habit (items the preset doesn't know stay on for every kind). Day types turn on.
      */
-    suspend fun applyPreset(key: String) {
-        val p = KIND_PRESETS[key] ?: return
+    suspend fun applyPreset(key: String) = Repo.tx {
+        val p = KIND_PRESETS[key] ?: return@tx
         dao.kindsOnce().forEach { dao.delKind(it.id) }
         dao.kindChangesOnce().forEach { dao.delKindChange(it.date) }
         p.kinds.forEachIndexed { i, k -> dao.putKind(DayKind(k.id, k.name, k.icon, i, k.newPaused)) }
@@ -41,8 +41,8 @@ object DayTypesRepo {
      * Adds a kind (up to [MAX_KINDS]). [copyFrom]: another kind's id (same things on), "all" or "none". With "none" every
      * item gets an explicit list without the new kind.
      */
-    suspend fun add(name: String, icon: String, newPaused: Boolean, copyFrom: String): String? {
-        val kinds = dao.kindsOnce(); if (kinds.size >= MAX_KINDS) return null
+    suspend fun add(name: String, icon: String, newPaused: Boolean, copyFrom: String): String? = Repo.tx {
+        val kinds = dao.kindsOnce(); if (kinds.size >= MAX_KINDS) return@tx null
         val id = uid(); dao.putKind(DayKind(id, name.trim(), icon, kinds.size, newPaused))
         val all = kinds.map { it.id }.toSet()
         fun next(cur: String?): String? {
@@ -53,15 +53,15 @@ object DayTypesRepo {
         }
         dao.momentsOnce().filter { it.type == MomentType.Routine }.forEach { dao.putMoment(it.copy(kinds = next(it.kinds))) }
         dao.habitsOnce().filter { it.id != WATER_ID }.forEach { dao.putHabit(it.copy(kinds = next(it.kinds))) }
-        Repo.touch(); return id
+        Repo.touch(); return@tx id
     }
 
     suspend fun edit(k: DayKind) { dao.putKind(k); Repo.touch() }
 
     /** Deletes a kind (never below [MIN_KINDS]): its usual weekdays move to the first other kind; days set to it go back. */
-    suspend fun delete(id: String) {
+    suspend fun delete(id: String) = Repo.tx {
         val setup = DayRepo.kindSetup(); val (after, _) = deleteKind(setup, id)
-        if (after === setup) return
+        if (after === setup) return@tx
         SettingsRepo.store.usualWeek(after.usual)
         dao.delKind(id); dao.delKindChangesTo(id)
         dao.kindsOnce().sortedBy { it.sortOrder }.forEachIndexed { i, k -> if (k.sortOrder != i) dao.putKind(k.copy(sortOrder = i)) }

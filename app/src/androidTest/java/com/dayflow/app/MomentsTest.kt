@@ -46,7 +46,7 @@ class MomentsTest {
     }
 
     @Test fun placeCanBeSwitchedOntoHome() = runBlocking {
-        dao.putMoment(Moment("p1", null, MomentType.Place, "Market", "🛒", "#F472B6", "", 0, null, 9, showOnHome = false))
+        dao.putMoment(Moment("p1", null, MomentType.Place, "Market", "🛒", "#F472B6", 0, null, 9, showOnHome = false))
         assertFalse("p1" in home())
         dao.putMoment(dao.moment("p1")!!.copy(showOnHome = true))
         assertEquals("p1", home().last())

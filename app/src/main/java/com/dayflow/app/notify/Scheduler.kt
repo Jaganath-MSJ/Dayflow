@@ -22,10 +22,21 @@ import java.util.concurrent.TimeUnit
 
 class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        Repo.init(applicationContext); Notifier.init(applicationContext)
-        runReminders(applicationContext); return Result.success()
+        val slot = inputData.getString(SLOT)
+        runningNext = slot
+        try {
+            Repo.init(applicationContext); Notifier.init(applicationContext)
+            runReminders(applicationContext); Repo.settle(); return Result.success()
+        } finally { if (runningNext == slot) runningNext = null }
     }
 }
+
+/*
+ * The pass at the next reminder runs under one of two unique names. A pass that plans the following one uses the
+ * other name, so REPLACE never cancels the pass that is still running (B9).
+ */
+private const val NEXT_A = "dayflow-next"; private const val NEXT_B = "dayflow-next-b"; private const val SLOT = "slot"
+@Volatile private var runningNext: String? = null
 
 /** The periodic safety net and the after-midnight pass. Cheap; called on every start and change. */
 fun schedule(ctx: Context) {
@@ -69,8 +80,13 @@ suspend fun refresh(ctx: Context) {
     val upcoming = planDay(ctx, now).filter { it.at > minute && it.key !in shown }
     upcoming.minOfOrNull { it.at }?.let { at ->
         val delay = java.time.Duration.between(now, now.toLocalDate().atStartOfDay().plusMinutes(at.toLong())).toMillis().coerceAtLeast(0)
-        WorkManager.getInstance(ctx).enqueueUniqueWork("dayflow-next", ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay, TimeUnit.MILLISECONDS).build())
+        val wm = WorkManager.getInstance(ctx)
+        val running = runningNext
+        val slot = if (running == NEXT_A) NEXT_B else NEXT_A
+        wm.enqueueUniqueWork(slot, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ReminderWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(workDataOf(SLOT to slot)).build())
+        val other = if (slot == NEXT_A) NEXT_B else NEXT_A
+        if (other != running) wm.cancelUniqueWork(other)   // a stale plan under the other name, not the running pass
     }
     scheduleExactMedicine(ctx, upcoming.filter { it.kind == Kind.Med }.minOfOrNull { it.at }?.let { now.toLocalDate().atStartOfDay().plusMinutes(it.toLong()) })
     Notifier.updateRunning(ctx)

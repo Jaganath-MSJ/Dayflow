@@ -84,22 +84,22 @@ class WaterAdd : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         Repo.init(context); val ml = parameters[AMOUNT] ?: 0
         if (ml > 0) WaterRepo.addMl(ml) else WaterRepo.addGlasses(1)
-        refreshAll(context)
+        Repo.settle()
     }
 }
 class HabitTick : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); HabitRepo.tickHabit(parameters[ID] ?: return); refreshAll(context)
+        Repo.init(context); HabitRepo.tickHabit(parameters[ID] ?: return); Repo.settle()
     }
 }
 class HabitBump : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); HabitRepo.bumpHabit(parameters[ID] ?: return, parameters[DELTA] ?: 1); refreshAll(context)
+        Repo.init(context); HabitRepo.bumpHabit(parameters[ID] ?: return, parameters[DELTA] ?: 1); Repo.settle()
     }
 }
 class TaskToggle : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); TaskRepo.toggleTask(parameters[ID] ?: return); refreshAll(context)
+        Repo.init(context); TaskRepo.toggleTask(parameters[ID] ?: return); Repo.settle()
     }
 }
 
@@ -165,18 +165,20 @@ private data class TodayData(
 private suspend fun loadToday(): TodayData {
     val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
     val kind = kindOf(day, DayRepo.kindSetup())
-    val hs = dao.habitsOnce(); val ms = dao.momentsOnce(); val ts = dao.tasksOnce()
-    val doneRoutines = dao.runsOnce().filter { it.date == d }.map { it.momentId }.toSet()
-    val skipped = dao.skipsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    // one day only (R1): open tasks, and today's runs, skips and completions by their date index
+    val hs = dao.habitsOnce(); val ms = dao.momentsOnce(); val ts = dao.openTasksOnce()
+    val doneRoutines = dao.runsOn(d).map { it.momentId }.toSet()
+    val skipped = dao.skipsOn(d).map { it.momentId }.toSet()
     val logs = hs.associate { it.id to HabitRepo.logVal(d, it.id) }
-    val score = dayScore(d, dw, true, hs, { logs[it] ?: 0 }, ts, dao.taskDoneOnce().filter { it.date == d }.map { it.taskId }.toSet(),
+    val score = dayScore(d, dw, true, hs, { logs[it] ?: 0 }, ts, dao.taskDoneOn(d).map { it.taskId }.toSet(),
         ms, doneRoutines, kind = kind, skipped = skipped)
     val active = dao.activeOnce()
     val open = ms.filter { routinePlanned(it, dw, kind, it.id in skipped) && it.id !in doneRoutines }.sortedBy { it.usualTime ?: 9999 }
     val now = nowMin().let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
     val next = open.find { it.id == active?.momentId } ?: open.find { (it.usualTime ?: 9999) >= now - 60 } ?: open.firstOrNull()
-    val items = dao.itemsOnce()
-    val tasks = ts.filter { TaskRepo.onToday(it, d, dw) }.sortedWith(compareBy({ it.date == null || it.date >= d }, { tmin(it.time) ?: 9999 }))
+    val onToday = ts.filter { TaskRepo.onToday(it, d, dw) }
+    val items = dao.itemsOf(onToday.filter { it.kind == TaskKind.Checklist }.map { it.id })
+    val tasks = onToday.sortedWith(compareBy({ it.date == null || it.date >= d }, { tmin(it.time) ?: 9999 }))
         .map { t -> t to items.filter { it.taskId == t.id }.takeIf { t.kind == TaskKind.Checklist && it.isNotEmpty() }?.let { l -> l.count { it.done } to l.size } }
     val habits = hs.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }.sortedBy { it.sortOrder }
         .map { Triple(it, logs[it.id] ?: 0, HabitRepo.doneHabit(it, d)) }
@@ -328,8 +330,8 @@ private data class RoutineItem(val m: Moment, val done: Boolean)
 private suspend fun loadRoutines(setup: WidgetSetup): List<RoutineItem> {
     val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
     val kind = kindOf(day, DayRepo.kindSetup())
-    val skipped = dao.skipsOnce().filter { it.date == d }.map { it.momentId }.toSet()
-    val done = dao.runsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    val skipped = dao.skipsOn(d).map { it.momentId }.toSet()
+    val done = dao.runsOn(d).map { it.momentId }.toSet()
     val all = dao.momentsOnce().filter { it.type == MomentType.Routine }
     val pool = if (setup.routines.isEmpty()) all else all.filter { it.id in setup.routines }
     return pool.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: 9999 }
@@ -361,12 +363,19 @@ class MomentsWidget : GlanceAppWidget() {
                     return@Shell
                 }
                 val lines = list.take(grid.shown).chunked(grid.cols)
-                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (showTitle) 6.dp else 0.dp)) {
-                    lines.forEachIndexed { r, line ->
-                        Row(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (r > 0) TILE_GAP_DP.dp else 0.dp)) {
-                            line.forEachIndexed { i, it -> Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = if (i > 0) TILE_GAP_DP.dp else 0.dp)) {
-                                RoutineTile(it, label, grid.tileW, grid.tileH) } }
-                            repeat(grid.cols - line.size) { Box(GlanceModifier.defaultWeight().padding(start = TILE_GAP_DP.dp)) {} }
+                // tiles keep their size (at most 96 dp); the group sits in the middle of the space left
+                Box(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (showTitle) 6.dp else 0.dp), contentAlignment = Alignment.Center) {
+                    Column {
+                        lines.forEachIndexed { r, line ->
+                            Row(GlanceModifier.padding(top = if (r > 0) TILE_GAP_DP.dp else 0.dp)) {
+                                line.forEachIndexed { i, it ->
+                                    Box(GlanceModifier.padding(start = if (i > 0) TILE_GAP_DP.dp else 0.dp)) {
+                                        Box(GlanceModifier.width(grid.tileW.dp).height(grid.tileH.dp)) { RoutineTile(it, label, grid.tileW, grid.tileH) }
+                                    }
+                                }
+                                // keep a short last row lined up with the grid
+                                repeat(grid.cols - line.size) { Box(GlanceModifier.padding(start = TILE_GAP_DP.dp).width(grid.tileW.dp).height(grid.tileH.dp)) {} }
+                            }
                         }
                     }
                 }

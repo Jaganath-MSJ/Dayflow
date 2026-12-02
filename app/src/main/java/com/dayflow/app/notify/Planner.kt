@@ -55,7 +55,7 @@ suspend fun planDay(ctx: Context, now: LocalDateTime): List<Notice> {
     val dao = Repo.dao; val p = SettingsRepo.current()
     val date = now.toLocalDate(); val d = date.toString(); val dw = dowOf(date)
     val ks = DayRepo.kindSetup(); val kind = kindOf(date, ks)
-    val moments = dao.momentsOnce(); val runsToday = dao.runsOnce().filter { it.date == d }
+    val moments = dao.momentsOnce(); val runsToday = dao.runsOn(d)
     val active = dao.activeOnce()
     val out = mutableListOf<Notice>()
     val wake = tmin(p.wake) ?: 390; val sleep = tmin(p.sleep) ?: 1380
@@ -83,7 +83,7 @@ suspend fun planDay(ctx: Context, now: LocalDateTime): List<Notice> {
         out += Notice("h:${h.id}:$d:${h.time}", Kind.Habit, at, d, "${h.icon} ${h.name}", ctx.getString(R.string.n_habit_body, fmtT(h.time)), h.id)
     }
     // tasks with "Remind me at the time"
-    dao.tasksOnce().filter { !it.done && it.notify && it.time != null && TaskRepo.dueOn(it, d, dw) }.forEach { t ->
+    dao.openTasksOnce().filter { !it.done && it.notify && it.time != null && TaskRepo.dueOn(it, d, dw) }.forEach { t ->
         val at = tmin(t.time) ?: return@forEach
         out += Notice("t:${t.id}:$d:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(t.time)), t.id)
     }
@@ -97,7 +97,7 @@ suspend fun planDay(ctx: Context, now: LocalDateTime): List<Notice> {
         }
     }
     // routines at their usual time, unless done, running or skipped
-    val skipped = dao.skipsOnce().filter { it.date == d }.map { it.momentId }.toSet()
+    val skipped = dao.skipsOn(d).map { it.momentId }.toSet()
     val items = dao.mitemsOnce()
     moments.filter { routinePlanned(it, dw, kind, it.id in skipped) && runsToday.none { r -> r.momentId == it.id } && active?.momentId != it.id }.forEach { m ->
         val at = m.usualTime ?: return@forEach
@@ -137,7 +137,7 @@ suspend fun planDay(ctx: Context, now: LocalDateTime): List<Notice> {
     }
     if (p.wrapUpOn && p.wrappedOn != d && !bedStarted) {
         val at = tmin(p.wrapUpAt) ?: (sleep - 60)
-        val tasks = dao.tasksOnce().count { TaskRepo.onToday(it, d, dw) }
+        val tasks = dao.openTasksOnce().count { TaskRepo.onToday(it, d, dw) }
         val left = habitsLeft.size + tasks
         out += Notice("wrap:$d", Kind.WrapUp, at, d, ctx.getString(R.string.n_wrap_title),
             if (left > 0) ctx.resources.getQuantityString(R.plurals.n_wrap_left, left, left) else ctx.getString(R.string.n_wrap_done), lateBy = 180)
@@ -158,7 +158,7 @@ private suspend fun briefing(ctx: Context, p: Prefs, date: LocalDate, kind: Stri
         }
     }
     if (BriefPart.Tasks in p.morningParts) {
-        val open = dao.tasksOnce().filter { TaskRepo.onToday(it, d, dw) }
+        val open = dao.openTasksOnce().filter { TaskRepo.onToday(it, d, dw) }
         if (open.isNotEmpty()) {
             val overdue = open.count { it.date != null && it.date < d }
             lines += "📝 " + ctx.resources.getQuantityString(R.plurals.n_brief_tasks, open.size, open.size) + (if (overdue > 0) ctx.getString(R.string.n_brief_overdue, overdue) else "")
@@ -184,7 +184,7 @@ suspend fun runReminders(ctx: Context, now: LocalDateTime = LocalDateTime.now())
         val snoozes = Repo.dao.snoozes().associate { it.key to it.until }
         val shown = Repo.dao.notified().map { it.key }.toSet()
         val wakeId = Repo.dao.momentsOnce().find { it.mkey == "wake" }?.id
-        val woke = Repo.dao.runsOnce().any { it.date == now.toLocalDate().toString() && it.momentId == wakeId }
+        val woke = Repo.dao.runsOn(now.toLocalDate().toString()).any { it.momentId == wakeId }
         val quiet = isQuiet(p, minute, woke)
         val due = plan.filter { n -> n.at <= minute && (n.lateBy == null || minute - n.at <= n.lateBy) && n.key !in shown &&
             (snoozes[n.key]?.let { nowMs >= it } ?: true) && (!quiet || n.ringsInQuiet) }

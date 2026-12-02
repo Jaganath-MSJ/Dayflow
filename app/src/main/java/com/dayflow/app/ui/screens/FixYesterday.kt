@@ -28,20 +28,24 @@ import com.dayflow.app.ui.design.*
 @Composable
 fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
     val day = vm.appDate().minusDays(1)
-    var kind by remember { mutableStateOf(vm.kindOn(day)) }
-    var water by remember { mutableIntStateOf(vm.habitValue(WATER_ID, day)) }
+    // the live value until it's changed here, and keyed to the day: data that loads after the sheet opens (or a new
+    // app day at 4 am) is shown, never a stale copy (B8)
+    var kindEdit by remember(day) { mutableStateOf<Pair<String?, Boolean>>(null to false) }
+    val kind = if (kindEdit.second) kindEdit.first else vm.kindOn(day)
+    var waterEdit by remember(day) { mutableStateOf<Int?>(null) }
+    val water = waterEdit ?: vm.habitValue(WATER_ID, day)
     val dw = dowOf(day)
     // yesterday's plan as it was then (a goal or schedule changed today doesn't apply to it)
     val plan = vm.habitsAt(day); val tasks = vm.tasksAt(day); val moments = vm.momentsAt(day)
     val hs = plan.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }
-    val skipped = vm.skips.value.filter { it.date == day.toString() }.map { it.momentId }.toSet()
+    val skipped = vm.skipsByDay[day.toString()].orEmpty().map { it.momentId }.toSet()
     val rs = moments.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime }
-    val habitOn = remember { mutableStateMapOf<String, Boolean>() }
-    val routineOn = remember { mutableStateMapOf<String, Boolean>() }
+    val habitOn = remember(day) { mutableStateMapOf<String, Boolean>() }
+    val routineOn = remember(day) { mutableStateMapOf<String, Boolean>() }
     fun hOn(h: Habit) = habitOn[h.id] ?: vm.habitDone(h, day)
     fun rOn(id: String) = routineOn[id] ?: vm.routineDone(id, day)
     val d = day.toString()
-    val tasksDone = vm.taskDone.value.filter { it.date == d }.map { it.taskId }.toSet()
+    val tasksDone = vm.doneByDay[d].orEmpty().map { it.taskId }.toSet()
     val before = vm.scoreOn(day).pct
     val after = dayScore(d, dw, false, plan, { id ->
         when (id) { WATER_ID -> water; else -> plan.find { it.id == id }?.let { h -> if (hOn(h)) (if (h.type == HabitType.Count) h.goal else 1) else 0 } ?: 0 } },
@@ -55,15 +59,15 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
         }
         Text(fmtLongDate(day), style = Df.type.body, color = Df.colors.mut, modifier = Modifier.padding(bottom = Space.s))
         if (vm.prefs.value.dayTypesOn && vm.kinds.value.isNotEmpty()) FlowRowCompat {
-            vm.kinds.value.forEach { k -> DfPill("${k.icon} ${k.name}", selected = kind == k.id, onClick = { kind = k.id }) }
+            vm.kinds.value.forEach { k -> DfPill("${k.icon} ${k.name}", selected = kind == k.id, onClick = { kindEdit = k.id to true }) }
         }
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(top = Space.s)) {
             ListCard {
                 DfListRow(stringResource(R.string.water), subtitle = "${fmtMl(water)} " + stringResource(R.string.water_of, fmtMl(goal)),
                     leading = { Emoji("💧") }, trailing = {
                         Row {
-                            DfIconButton(minusIcon(), stringResource(R.string.water_remove, fmtMl(glass)), { water = (water - glass).coerceAtLeast(0) }, tint = Df.colors.mut)
-                            DfIconButton(Icons.Filled.Add, stringResource(R.string.water_add, fmtMl(glass)), { water = (water + glass).coerceAtMost(MAX_WATER_ML) }, filled = true)
+                            DfIconButton(minusIcon(), stringResource(R.string.water_remove, fmtMl(glass)), { waterEdit = (water - glass).coerceAtLeast(0) }, tint = Df.colors.mut)
+                            DfIconButton(Icons.Filled.Add, stringResource(R.string.water_add, fmtMl(glass)), { waterEdit = (water + glass).coerceAtMost(MAX_WATER_ML) }, filled = true)
                         }
                     }, divider = hs.isNotEmpty() || rs.isNotEmpty())
                 hs.forEachIndexed { i, h ->

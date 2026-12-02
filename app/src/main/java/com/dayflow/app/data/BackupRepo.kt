@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream
 object BackupRepo {
     const val FORMAT = "dayflow-backup"
     const val VERSION = 1
-    private const val DB_VERSION = 7
+    private const val DB_VERSION = 8
 
     /** What a backup file holds, shown before it replaces anything. */
     data class Info(val exportedAt: Long, val appVersion: String, val routines: Int, val habits: Int, val tasks: Int, val meds: Int, val days: Int)
@@ -103,6 +103,9 @@ object BackupRepo {
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
         } finally { db.execSQL("DETACH DATABASE b") }
+        db.execSQL("VACUUM")   // the replaced rows' space goes back (R8)
+        // these writes went round Room's own transactions: tell the screens' queries the tables changed
+        Repo.db.invalidationTracker.refreshVersionsAsync()
         File(dir, "settings.json").takeIf { it.exists() }?.let { SettingsRepo.store.fromJson(JSONObject(it.readText())) }
         SettingsRepo.store.welcome(true, SettingsRepo.current().welcomeAnswers)   // a restored phone doesn't need the welcome again
         dir.listFiles()?.forEach { it.delete() }
@@ -123,7 +126,9 @@ object BackupRepo {
         dao.medTimesOnce().filter { it.medId !in meds }.forEach { dao.delTimesOf(it.medId); fixed++ }
         dao.missedOnce().filter { it.runId !in runs }.map { it.runId }.distinct().forEach { fixed++ ; Repo.db.openHelper.writableDatabase.execSQL("DELETE FROM run_missed WHERE runId = ?", arrayOf(it)) }
         dao.kindChangesOnce().filter { it.kindId !in kinds }.forEach { dao.delKindChange(it.date); fixed++ }
-        dao.skipsOnce().filter { it.momentId !in moments }.forEach { dao.delSkip(it.momentId, it.date); fixed++ }
+        // a deleted routine's skips stay while plan history keeps it on its past days, so those scores don't change (B5)
+        val knownRoutines = moments + dao.versionsOnce().filter { it.kind == H_ROUTINE }.map { it.itemId }
+        dao.skipsOnce().filter { it.momentId !in knownRoutines }.forEach { dao.delSkip(it.momentId, it.date); fixed++ }
         dao.activeOnce()?.let { if (it.momentId !in moments) { dao.clearActive(); fixed++ } }
         Repo.touch(); return fixed
     }

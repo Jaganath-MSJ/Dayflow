@@ -97,7 +97,7 @@ class HistoryTest {
 
     @Test fun aRoutineAddedTodayIsNotMissedYesterday() {
         val before = read { scoreOn(yesterday) }
-        runBlocking { dao.putMoment(Moment("m-new", null, MomentType.Routine, "Gym", "🏋️", "#fff", "", 0, null, 9, usualTime = 1100)) }
+        runBlocking { dao.putMoment(Moment("m-new", null, MomentType.Routine, "Gym", "🏋️", "#fff", 0, null, 9, usualTime = 1100)) }
         assertFalse(read { routinesOn(yesterday).any { it.id == "m-new" } })
         assertEquals(before, read { scoreOn(yesterday) })
     }

@@ -23,11 +23,11 @@ import kotlinx.coroutines.flow.Flow
  * alone only remembers the latest completion — Stats and the weekly review count these rows instead.
  * Rows are kept when a task is deleted, so past weeks still show what was done.
  */
-@Entity("task_done", primaryKeys = ["taskId", "date"]) data class TaskDone(val taskId: String, val date: String, val ts: Long)
+@Entity("task_done", primaryKeys = ["taskId", "date"], indices = [Index("date")]) data class TaskDone(val taskId: String, val date: String, val ts: Long)
 @Entity("task_items") data class TaskItem(@PrimaryKey val id: String, val taskId: String, val text: String, val done: Boolean, val sortOrder: Int)
 @Entity("moments") data class Moment(
     @PrimaryKey val id: String, val mkey: String?, val type: MomentType, val name: String, val icon: String,
-    val color: String, val aliases: String, val runs: Int, val lastRun: Long?, val sortOrder: Int,
+    val color: String, val runs: Int, val lastRun: Long?, val sortOrder: Int,
     /**
      * On Today (DB v2). Since 1.1.0 a routine is on Today unless **paused**, so false = paused ("Pause routine":
      * not counted, no reminders, streak kept). Places are always false.
@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.Flow
 @Entity("moment_items") data class MomentItem(@PrimaryKey val id: String, val momentId: String, val text: String, val sortOrder: Int,
     val minutes: Int? = null)
 /** A finished routine. The steps left unticked are rows in [RunMissed] (DB v6; "|"-joined text before). */
-@Entity("moment_runs") data class MomentRun(
+/** Indexed by [date] (DB v8): today's runs are looked up by day. */
+@Entity("moment_runs", indices = [Index("date")]) data class MomentRun(
     @PrimaryKey val id: String, val momentId: String, val date: String, val ts: Long,
     val done: Int, val total: Int, val note: String)
 /** A step left unticked when a routine was finished; "Did you forget?" counts these (DB v6, ISS-26). */
@@ -60,10 +61,6 @@ import kotlinx.coroutines.flow.Flow
 /** One dose time ("HH:mm") of a medicine (DB v6). */
 @Entity("med_times", primaryKeys = ["medId", "time"]) data class MedTime(val medId: String, val time: String)
 @Entity("med_logs", primaryKeys = ["date","medId"]) data class MedLog(val date: String, val medId: String, val takenAt: Long?, val snoozedUntil: Long?)
-@Entity("reviews") data class Review(
-    @PrimaryKey val id: String, val week: String, val date: String, val headline: String, val pct: Int,
-    val tasksDone: Int, val waterAvg: String, val sleepAvg: Int, val runs: Int, val best: Int, val createdAt: Long)
-@Entity("saved_views") data class SavedView(@PrimaryKey val id: String, val name: String, val filter: String, val place: String, val q: String, val sort: String)
 /** The routine running now. [checked] and [skipped]: step ids, "|"-joined (ids never contain "|"). */
 @Entity("active") data class Active(@PrimaryKey val id: String = "active", val momentId: String, val startedAt: Long, val checked: String, val note: String,
     /** steps skipped in the runner (DB v6) */
@@ -101,6 +98,9 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM habit_logs WHERE date=:d AND habitId=:h") suspend fun log(d: String, h: String): HabitLog?
     @Query("SELECT * FROM habit_logs WHERE habitId=:h") suspend fun logsFor(h: String): List<HabitLog>
     @Upsert suspend fun putLog(l: HabitLog)
+    @Query("INSERT OR IGNORE INTO habit_logs (date, habitId, value) VALUES (:d, :h, 0)") suspend fun ensureLog(d: String, h: String)
+    @Query("UPDATE habit_logs SET value = MIN(MAX(value + :delta, 0), :max) WHERE date = :d AND habitId = :h")
+    suspend fun addToLog(d: String, h: String, delta: Int, max: Int)
 
     @Query("SELECT * FROM tasks ORDER BY sortOrder") fun tasks(): Flow<List<Task>>
     @Query("SELECT * FROM tasks ORDER BY sortOrder") suspend fun tasksOnce(): List<Task>
@@ -150,14 +150,7 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM med_logs WHERE date=:d AND medId=:m") suspend fun medLog(d: String, m: String): MedLog?
     @Upsert suspend fun putMedLog(l: MedLog)
 
-    @Query("SELECT * FROM reviews ORDER BY createdAt DESC") fun reviews(): Flow<List<Review>>
-    @Upsert suspend fun putReview(r: Review)
-    @Query("SELECT * FROM reviews") suspend fun reviewsOnce(): List<Review>
 
-    @Query("SELECT * FROM saved_views") fun views(): Flow<List<SavedView>>
-    @Query("SELECT * FROM saved_views") suspend fun viewsOnce(): List<SavedView>
-    @Upsert suspend fun putView(v: SavedView)
-    @Query("DELETE FROM saved_views WHERE id=:id") suspend fun delView(id: String)
 
     @Query("SELECT * FROM active WHERE id='active'") fun active(): Flow<Active?>
     @Query("SELECT * FROM active WHERE id='active'") suspend fun activeOnce(): Active?
@@ -214,20 +207,51 @@ import kotlinx.coroutines.flow.Flow
     @Query("DELETE FROM sleep WHERE date < :d") suspend fun delSleepsBefore(d: String)
     @Query("DELETE FROM moment_runs WHERE date < :d") suspend fun delRunsBefore(d: String)
     @Query("DELETE FROM med_logs WHERE medId = :id OR medId LIKE :id || '@%'") suspend fun delMedLogsOf(id: String)
-    @Query("DELETE FROM reviews") suspend fun delReviews()
 
     // plan history (DB v7, History.kt): the first version kept for a day wins
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun putVersion(v: PlanVersion)
     @Query("SELECT * FROM plan_versions") fun versions(): Flow<List<PlanVersion>>
+    /** Versions that matter for days from [from] on (a version applies up to its `until`). */
+    @Query("SELECT * FROM plan_versions WHERE until >= :from") fun versionsSince(from: String): Flow<List<PlanVersion>>
     @Query("SELECT * FROM plan_versions") suspend fun versionsOnce(): List<PlanVersion>
+
+    // ── DB v8: read only what's needed (docs/DB_OPTIMIZATION.md R1, R5, R6) ──
+    // one day (widgets, reminders, the daily roll); moment_runs and task_done are indexed by date
+    @Query("SELECT * FROM moment_runs WHERE date = :d ORDER BY ts DESC") suspend fun runsOn(d: String): List<MomentRun>
+    @Query("SELECT * FROM routine_skips WHERE date = :d") suspend fun skipsOn(d: String): List<RoutineSkip>
+    @Query("SELECT * FROM task_done WHERE date = :d") suspend fun taskDoneOn(d: String): List<TaskDone>
+    @Query("SELECT * FROM task_items WHERE taskId IN (:ids) ORDER BY sortOrder") suspend fun itemsOf(ids: List<String>): List<TaskItem>
+    @Query("SELECT * FROM task_items WHERE taskId = :id ORDER BY sortOrder") suspend fun itemsOf(id: String): List<TaskItem>
+    @Query("SELECT * FROM task_items WHERE id = :id") suspend fun item(id: String): TaskItem?
+    @Query("SELECT * FROM moment_items WHERE momentId = :id ORDER BY sortOrder") suspend fun mitemsOf(id: String): List<MomentItem>
+    /** Tasks still in play: open, repeating, or finished since [sinceMs] (finished long ago ones are only read on demand). */
+    @Query("SELECT * FROM tasks WHERE done = 0 OR `repeat` != 'none' OR doneAt IS NULL OR doneAt >= :sinceMs ORDER BY sortOrder")
+    fun liveTasks(sinceMs: Long): Flow<List<Task>>
+    @Query("SELECT * FROM tasks WHERE done = 0 OR `repeat` != 'none' OR doneAt IS NULL OR doneAt >= :sinceMs ORDER BY sortOrder")
+    suspend fun liveTasksOnce(sinceMs: Long): List<Task>
+    @Query("SELECT * FROM tasks WHERE done = 0 OR `repeat` != 'none' ORDER BY sortOrder") suspend fun openTasksOnce(): List<Task>
+    @Query("SELECT i.* FROM task_items i JOIN tasks t ON t.id = i.taskId WHERE t.done = 0 OR t.`repeat` != 'none' OR t.doneAt IS NULL OR t.doneAt >= :sinceMs ORDER BY i.sortOrder")
+    fun liveItems(sinceMs: Long): Flow<List<TaskItem>>
+    // a window of history for the screens (from = the oldest day they need, at least 400 days back)
+    @Query("SELECT * FROM habit_logs WHERE date >= :from") fun logsSince(from: String): Flow<List<HabitLog>>
+    @Query("SELECT * FROM moment_runs WHERE date >= :from ORDER BY ts DESC") fun runsSince(from: String): Flow<List<MomentRun>>
+    @Query("SELECT * FROM task_done WHERE date >= :from") fun taskDoneSince(from: String): Flow<List<TaskDone>>
+    @Query("SELECT * FROM med_logs WHERE date >= :from") fun medLogsSince(from: String): Flow<List<MedLog>>
+    @Query("SELECT * FROM sleep WHERE date >= :from ORDER BY `end` DESC") fun sleepsSince(from: String): Flow<List<SleepEntry>>
+    @Query("SELECT COUNT(*) FROM tasks") suspend fun taskCount(): Int
+    @Query("SELECT MAX(sortOrder) FROM tasks") suspend fun maxTaskOrder(): Int?
+    @Query("SELECT COUNT(*) FROM (SELECT date FROM habit_logs UNION SELECT date FROM moment_runs)") suspend fun historyDays(): Int
+    /** The first day with any history (Progress can go back to it). */
+    @Query("SELECT MIN(d) FROM (SELECT MIN(date) AS d FROM habit_logs UNION ALL SELECT MIN(date) FROM moment_runs UNION ALL SELECT MIN(date) FROM task_done)")
+    fun firstDay(): Flow<String?>
 }
 
 @Database(entities = [Habit::class, HabitLog::class, Task::class, TaskItem::class, Moment::class,
     MomentItem::class, MomentRun::class, SleepEntry::class, Medicine::class, MedLog::class,
-    Review::class, SavedView::class, Active::class, Notified::class, Snooze::class, TaskDone::class,
+    Active::class, Notified::class, Snooze::class, TaskDone::class,
     MedTime::class, RunMissed::class, DayKind::class, DayKindChange::class, DayEdit::class, RoutineSkip::class,
     PlanVersion::class],
-    version = 7, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
+    version = 8, exportSchema = true)   // bump + add a Migration (Migrations.kt) for every schema change
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao

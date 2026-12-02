@@ -81,7 +81,7 @@
     <string name="rem_before_bed">Before bed</string>
     <string name="rem_bed">Habits left before bed</string>
     <string name="rem_bed_sub">Only if a habit is still open</string>
-    <string name="rem_bed_min">%d min before</string>
+    <string name="rem_bed_when">How long before bed</string>
     <string name="rem_battery">Keep reminders on time</string>
     <string name="rem_battery_body">Some phones stop apps in the background to save battery, which delays reminders. Let Dayflow run in the background.</string>
     <string name="rem_battery_xiaomi">On Xiaomi, Redmi and Poco: Settings › Apps › Dayflow › Battery saver › No restrictions, and turn on Autostart.</string>

@@ -12,6 +12,7 @@ import com.dayflow.app.data.MIGRATION_3_4
 import com.dayflow.app.data.MIGRATION_4_5
 import com.dayflow.app.data.MIGRATION_5_6
 import com.dayflow.app.data.MIGRATION_6_7
+import com.dayflow.app.data.MIGRATION_7_8
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -201,6 +202,32 @@ class MigrationTest {
             query("SELECT value FROM habit_logs WHERE habitId = 'water'").use { it.moveToFirst(); assertEquals(1500, it.getInt(0)) }
             execSQL("INSERT INTO plan_versions VALUES ('habit','water','2026-12-01','{}')")
             query("SELECT COUNT(*) FROM plan_versions").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+            close()
+        }
+    }
+
+    /** 7 → 8: two date indexes; the 1.0 review, saved views and routine aliases go; every routine keeps its data. */
+    @Test fun v7ToV8IndexesAndRemovesLegacy() {
+        helper.createDatabase(name, 7).apply {
+            execSQL("INSERT INTO moments (id, mkey, type, name, icon, color, aliases, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days, usualTime, readyBy, kinds) " +
+                "VALUES ('m-office','office','routine','Before office','🏢','#5EA8FF','office|work',4,123,1,0,1,'1|2|3|4|5',540,560,'office')")
+            execSQL("INSERT INTO moment_runs VALUES ('r1','m-office','2026-12-01',5,4,5,'')")
+            execSQL("INSERT INTO task_done VALUES ('t1','2026-12-01',5)")
+            execSQL("INSERT INTO reviews VALUES ('rv','2026-W48','2026-12-01','x',50,1,'1.5',400,3,2,0)")
+            execSQL("INSERT INTO saved_views VALUES ('v','Market','all','m-market','','manual')")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 8, true, MIGRATION_7_8).apply {
+            query("SELECT mkey, name, runs, lastRun, showOnHome, optionalChecklist, days, usualTime, readyBy, kinds FROM moments").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("office", it.getString(0)); assertEquals("Before office", it.getString(1)); assertEquals(4, it.getInt(2))
+                assertEquals(123L, it.getLong(3)); assertEquals(0, it.getInt(4)); assertEquals(1, it.getInt(5)); assertEquals("1|2|3|4|5", it.getString(6))
+                assertEquals(540, it.getInt(7)); assertEquals(560, it.getInt(8)); assertEquals("office", it.getString(9))
+            }
+            query("PRAGMA table_info(moments)").use { c -> val cols = buildList { while (c.moveToNext()) add(c.getString(1)) }; assertFalse("aliases" in cols) }
+            query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('reviews', 'saved_views')").use { assertEquals(0, it.count) }
+            query("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('index_moment_runs_date', 'index_task_done_date')").use { assertEquals(2, it.count) }
+            query("SELECT COUNT(*) FROM moment_runs").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
             close()
         }
     }

@@ -55,7 +55,7 @@ class PlanHistoryTest {
     }
 
     @Test fun routinesAndTasksRoundTrip() {
-        val m = Moment("m1", "office", MomentType.Routine, "Before office", "🏢", "#5EA8FF", "office", 3, 123L, 1,
+        val m = Moment("m1", "office", MomentType.Routine, "Before office", "🏢", "#5EA8FF", 3, 123L, 1,
             showOnHome = true, optionalChecklist = false, days = "1|2|3|4|5", usualTime = 540, readyBy = 560, kinds = "office")
         assertEquals(m, momentOf(m.toJson()))
         val t = Task("t1", "Pay \"rent\"", TaskKind.Checklist, "2026-12-01", "17:00", null, Repeat.None, true, false, null, 5L, 2)

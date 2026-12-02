@@ -235,7 +235,7 @@ private fun UpNext(vm: Vm, date: LocalDate) {
 @Composable
 private fun WaterCard(vm: Vm) {
     val w = vm.water() ?: return
-    val ml = vm.habitValue(WATER_ID, LocalDate.parse(today())); val glass = vm.prefs.value.glassMl
+    val ml = vm.habitValue(WATER_ID, vm.appDate()); val glass = vm.prefs.value.glassMl
     DfCard(Modifier.padding(top = Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji("💧"); Spacer(Modifier.width(Space.s))
