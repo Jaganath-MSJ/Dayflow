@@ -1,5 +1,9 @@
 package com.dayflow.app.ui.screens
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawWithContent
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,25 +46,20 @@ import com.dayflow.app.*
 import com.dayflow.app.R
 import com.dayflow.app.data.*
 import com.dayflow.app.rules.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.dayflow.app.ui.*
 import com.dayflow.app.ui.design.*
 import com.dayflow.app.ui.nav.Route
 import com.dayflow.app.ui.nav.UiSheet
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Calendar
 import java.util.Locale
 
 // ───────────────────────────── formatting ─────────────────────────────
 
 /** Minutes since midnight as the phone shows time (12 or 24 hour, ISS-31). */
 @Composable
-fun fmtMinute(min: Int?): String {
-    if (min == null) return ""
-    val m = ((min % 1440) + 1440) % 1440
-    val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, m / 60); set(Calendar.MINUTE, m % 60) }
-    return DateFormat.getTimeFormat(LocalContext.current).format(cal.time)
-}
+fun fmtMinute(min: Int?): String = if (min == null) "" else fmtClock(LocalContext.current, min)
 /** "Monday 30 November" in the phone's language. */
 fun fmtLongDate(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault()))
 /** "Mon 30 Nov". */
@@ -92,6 +91,29 @@ fun SecHead(title: String, action: String? = null, onAction: (() -> Unit)? = nul
 @Composable
 fun ListCard(content: @Composable ColumnScope.() -> Unit) =
     DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp), content = content)
+
+/**
+ * One row of a card in a lazy list (P4): the rows of [ListCard] as separate lazy items, so only the visible ones are
+ * composed. The first has the card's rounded top, the last its rounded bottom; between them only the side borders.
+ */
+@Composable
+fun Modifier.cardSegment(first: Boolean, last: Boolean): Modifier {
+    val r = Radius.card; val line = Df.colors.line; val zero = 0.dp
+    val shape = RoundedCornerShape(if (first) r else zero, if (first) r else zero, if (last) r else zero, if (last) r else zero)
+    return fillMaxWidth().clip(shape).background(Df.colors.surf).drawWithContent {
+        drawContent()
+        // the outline, run past the clipped edges where this row continues the card, so those edges show no line
+        val extraTop = if (first) 0f else 4.dp.toPx(); val extraBottom = if (last) 0f else 4.dp.toPx()
+        val outline = shape.createOutline(androidx.compose.ui.geometry.Size(size.width, size.height + extraTop + extraBottom), layoutDirection, this)
+        translate(top = -extraTop) { drawOutline(outline, line, style = Stroke(2.dp.toPx())) }   // half inside the clip: 1 dp
+    }.padding(start = Space.l, end = Space.l, top = if (first) 2.dp else zero, bottom = if (last) 2.dp else zero)
+}
+
+/** [list] as the rows of one card, each its own lazy item keyed by [key]. */
+fun <T> androidx.compose.foundation.lazy.LazyListScope.cardItems(list: List<T>, key: (T) -> Any, row: @Composable (Int, T) -> Unit) =
+    itemsIndexed(list, key = { _, t -> key(t) }) { i, t ->
+        Column(Modifier.cardSegment(first = i == 0, last = i == list.lastIndex)) { row(i, t) }
+    }
 
 @Composable
 fun Emoji(e: String, size: Int = 22) = Text(e, fontSize = size.sp, modifier = Modifier.clearAndSetSemantics { })
@@ -141,15 +163,15 @@ fun HabitRow(vm: Vm, h: Habit, date: LocalDate, divider: Boolean = true) {
     val open = { vm.nav.open(Route.HabitPage(h.id)) }
     if (h.type == HabitType.Tick) {
         DfListRow(h.name, subtitle = sub, divider = divider,
-            leading = { DfCheck(done, { vm.run { HabitRepo.tickHabit(h.id) } },
+            leading = { DfCheck(done, { vm.act { HabitRepo.tickHabit(h.id) } },
                 stringResource(R.string.habit_tick_desc, h.name, stringResource(if (done) R.string.done_state else R.string.not_done_state))) },
             trailing = { Emoji(h.icon) }, onClick = open)
     } else {
         DfListRow(h.name, subtitle = sub, divider = divider, leading = { Emoji(h.icon) }, onClick = open, trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (done) DfPill(stringResource(R.string.habit_done))
-                DfIconButton(minusIcon(), stringResource(R.string.habit_one_less), { vm.run { HabitRepo.bumpHabit(h.id, -1) } }, tint = Df.colors.mut)
-                DfIconButton(Icons.Filled.Add, stringResource(R.string.habit_one_more), { vm.run { HabitRepo.bumpHabit(h.id, 1) } }, filled = true)
+                DfIconButton(minusIcon(), stringResource(R.string.habit_one_less), { vm.act { HabitRepo.bumpHabit(h.id, -1) } }, tint = Df.colors.mut)
+                DfIconButton(Icons.Filled.Add, stringResource(R.string.habit_one_more), { vm.act { HabitRepo.bumpHabit(h.id, 1) } }, filled = true)
             }
         })
     }
@@ -174,7 +196,7 @@ fun TaskRow(vm: Vm, t: Task, fromPlan: Boolean, divider: Boolean = true, selecti
     val its = vm.itemsOf(t.id); val list = t.kind == TaskKind.Checklist && its.isNotEmpty()
     val today = vm.appDate().toString()
     val overdue = !t.done && t.date != null && t.date < today
-    val place = vm.moments.value.find { it.id == t.placeId }
+    val place = vm.routines.value.find { it.id == t.placeId }
     val sub = buildList {
         if (overdue) add(stringResource(if (t.date == LocalDate.parse(today).minusDays(1).toString()) R.string.task_due_yesterday else R.string.task_overdue))
         if (t.time != null) add(fmtMinute(tmin(t.time)))
@@ -192,8 +214,8 @@ fun TaskRow(vm: Vm, t: Task, fromPlan: Boolean, divider: Boolean = true, selecti
             when {
                 selecting -> DfCheck(selected, { onSelect?.invoke() }, t.title)
                 list -> ChecklistRing(its.count { it.done }, its.size, stringResource(R.string.task_ring_desc, t.title, its.count { it.done }, its.size), open)
-                else -> DfCheck(t.done, { vm.run { val wasDone = t.done; TaskRepo.toggleTask(t.id)
-                    if (!wasDone) vm.say(doneMsg) { vm.run { TaskRepo.toggleTask(t.id) } } } },
+                else -> DfCheck(t.done, { vm.act { val wasDone = t.done; TaskRepo.toggleTask(t.id)
+                    if (!wasDone) vm.say(doneMsg) { vm.act { TaskRepo.toggleTask(t.id) } } } },
                     stringResource(R.string.habit_tick_desc, t.title, stringResource(if (t.done) R.string.done_state else R.string.not_done_state)))
             }
             Spacer(Modifier.width(Space.m))
@@ -242,7 +264,7 @@ private fun WaterAmountSheet(vm: Vm, close: () -> Unit) {
         Spacer(Modifier.height(Space.m))
         listOf(100, 150, 200, 250, 300, 500, 750, 1000).chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                row.forEach { v -> DfPill(fmtMl(v), Modifier.weight(1f), onClick = { vm.run { WaterRepo.addMl(v) }; close() }) }
+                row.forEach { v -> DfPill(fmtMl(v), Modifier.weight(1f), onClick = { vm.act { WaterRepo.addMl(v) }; close() }) }
             }
         }
         Text(stringResource(R.string.water_sheet_hint), style = Df.type.caption, color = Df.colors.mut)
@@ -262,7 +284,7 @@ private fun KindSheet(vm: Vm, date: LocalDate, close: () -> Unit) {
         Spacer(Modifier.height(Space.m))
         Column(Modifier.semantics { selectableGroup() }) {
             vm.kinds.value.forEach { k ->
-                val pz = pausedBy(k.id, dowOf(date), vm.moments.value, vm.habits.value)
+                val pz = pausedBy(k.id, dowOf(date), vm.routines.value, vm.habits.value)
                 val on = pick == k.id
                 Row(Modifier.fillMaxWidth().padding(bottom = Space.s).clip(RoundedCornerShape(Radius.field))
                     .border(if (on) 2.dp else 1.dp, if (on) Df.colors.acc else Df.colors.line, RoundedCornerShape(Radius.field))
@@ -280,7 +302,8 @@ private fun KindSheet(vm: Vm, date: LocalDate, close: () -> Unit) {
             }
         }
         if (pick != usual) {
-            Text(stringResource(R.string.kind_how_long), style = Df.type.label, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s, bottom = Space.s))
+            Text(stringResource(R.string.kind_how_long), style = Df.type.label, color = Df.colors.mut,
+                modifier = Modifier.padding(top = Space.s, bottom = Space.s))
             DfSegmented(listOf(1 to stringResource(R.string.kind_len_1), 2 to stringResource(R.string.kind_len_2),
                 3 to stringResource(R.string.kind_len_3), 7 to stringResource(R.string.kind_len_7)), len, { len = it })
             Text((if (len > 1) stringResource(R.string.kind_until, fmtShortDate(date.plusDays(len - 1L))) + " " else "") + stringResource(R.string.kind_after),
@@ -289,7 +312,8 @@ private fun KindSheet(vm: Vm, date: LocalDate, close: () -> Unit) {
         Spacer(Modifier.height(Space.l))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             DfButton(stringResource(R.string.cancel), close, Modifier.weight(1f), kind = DfButtonKind.Secondary)
-            DfButton(stringResource(R.string.save), { pick?.let { k -> vm.run { DayRepo.setKind(date, if (k == usual) 1 else len, k) } }; close() }, Modifier.weight(1f))
+            DfButton(stringResource(R.string.save), { pick?.let { k -> vm.act { DayRepo.setKind(date, if (k == usual) 1 else len,
+                k) } }; close() }, Modifier.weight(1f))
         }
     }
 }
@@ -299,9 +323,11 @@ private fun KindSheet(vm: Vm, date: LocalDate, close: () -> Unit) {
 fun HabitSheet(vm: Vm, id: String?, close: () -> Unit) {
     val existing = vm.habits.value.find { it.id == id }
     val ks = vm.kindSetup()
-    var h by remember(id) { mutableStateOf(existing ?: Habit(uid(), "", "✨", PALETTE[0], HabitType.Tick, 1, "", ALL_DAYS, null, true,
+    // saveable: the draft survives Android stopping the app in the background (A5)
+    var h by rememberSaveable(id, stateSaver = HabitDraftSaver) { mutableStateOf(existing ?: Habit(uid(), "", "✨", PALETTE[0],
+        HabitType.Tick, 1, "", ALL_DAYS, null, true,
         (vm.habits.value.maxOfOrNull { it.sortOrder } ?: 0) + 1, storeKinds(newItemKinds(ks)))) }
-    var goalText by remember(id) { mutableStateOf(h.goal.toString()) }
+    var goalText by rememberSaveable(id) { mutableStateOf(h.goal.toString()) }
     var pickIcon by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val short = stringArrayResource(R.array.dow_short).toList(); val long = stringArrayResource(R.array.dow_long).toList()
@@ -316,7 +342,7 @@ fun HabitSheet(vm: Vm, id: String?, close: () -> Unit) {
                     HABIT_TEMPLATES.values.filter { it.id != "water" && vm.habits.value.none { h2 -> h2.name == it.name } }.forEach { t ->
                         DfPill("${t.icon} ${t.name}", onClick = {
                             h = h.copy(name = t.name, icon = t.icon, type = if (t.count) HabitType.Count else HabitType.Tick, goal = t.goal, unit = t.unit,
-                                days = storeDays(t.days), time = t.time?.let { m -> "%02d:%02d".format(m / 60, m % 60) }); goalText = t.goal.toString()
+                                days = storeDays(t.days), time = t.time?.let { m -> hhmm(m) }); goalText = t.goal.toString()
                         })
                     }
                 }
@@ -326,7 +352,8 @@ fun HabitSheet(vm: Vm, id: String?, close: () -> Unit) {
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.icon_choose)) { pickIcon = !pickIcon }
                     .semantics { contentDescription = iconLabel }, contentAlignment = Alignment.Center) { Text(h.icon, fontSize = 28.sp) }
                 Spacer(Modifier.width(Space.m))
-                DfTextField(stringResource(R.string.habit_name), h.name, { h = h.copy(name = it) }, Modifier.weight(1f), stringResource(R.string.habit_name_hint))
+                DfTextField(stringResource(R.string.habit_name), h.name, { h = h.copy(name = it) }, Modifier.weight(1f),
+                    stringResource(R.string.habit_name_hint))
             }
             if (pickIcon) EmojiGrid(h.icon) { h = h.copy(icon = it); pickIcon = false }
             Spacer(Modifier.height(Space.m))
@@ -334,10 +361,12 @@ fun HabitSheet(vm: Vm, id: String?, close: () -> Unit) {
                 { h = h.copy(type = it, goal = if (it == HabitType.Tick) 1 else h.goal.coerceAtLeast(1)); goalText = h.goal.toString() })
             if (h.type == HabitType.Count) Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 DfTextField(stringResource(R.string.habit_goal), goalText, { goalText = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), number = true)
-                DfTextField(stringResource(R.string.habit_unit), h.unit, { h = h.copy(unit = it) }, Modifier.weight(1f), stringResource(R.string.habit_unit_hint))
+                DfTextField(stringResource(R.string.habit_unit), h.unit, { h = h.copy(unit = it) }, Modifier.weight(1f),
+                    stringResource(R.string.habit_unit_hint))
             }
             Label(stringResource(R.string.days))
-            DfDayPills(parseDays(h.days), { d -> val s = parseDays(h.days); h = h.copy(days = storeDays(if (d in s && s.size > 1) s - d else s + d)) }, short, long)
+            DfDayPills(parseDays(h.days),
+                { d -> val s = parseDays(h.days); h = h.copy(days = storeDays(if (d in s && s.size > 1) s - d else s + d)) }, short, long)
             if (ks.on) KindPills(vm, parseKinds(h.kinds)) { h = h.copy(kinds = storeKinds(it)) }
             Spacer(Modifier.height(Space.m))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +377,7 @@ fun HabitSheet(vm: Vm, id: String?, close: () -> Unit) {
             DfButton(stringResource(if (existing == null) R.string.habit_add else R.string.save), {
                 val g = goalText.toIntOrNull()?.coerceAtLeast(1) ?: 1
                 if (h.name.isBlank()) vm.say(needName)
-                else { vm.run { HabitRepo.save(h.copy(name = h.name.trim(), goal = if (h.type == HabitType.Tick) 1 else g)) }; vm.say(saved); close() }
+                else { vm.act { HabitRepo.save(h.copy(name = h.name.trim(), goal = if (h.type == HabitType.Tick) 1 else g)) }; vm.say(saved); close() }
             }, Modifier.fillMaxWidth())
             if (existing != null) {
                 Spacer(Modifier.height(Space.s))
@@ -409,7 +438,7 @@ fun EmojiGrid(selected: String, onPick: (String) -> Unit) {
 private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Unit) {
     val t = vm.tasks.value.find { it.id == id } ?: return SheetGone(vm)
     val its = vm.itemsOf(t.id); val list = t.kind == TaskKind.Checklist && its.isNotEmpty()
-    val place = vm.moments.value.find { it.id == t.placeId }
+    val place = vm.routines.value.find { it.id == t.placeId }
     val listDone = stringResource(R.string.checklist_done_toast)
     val meta = buildList {
         add(when { t.date == null -> stringResource(R.string.task_no_date); t.date == vm.appDate().toString() -> stringResource(R.string.task_today)
@@ -422,23 +451,26 @@ private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Uni
     DfBottomSheet(close) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t.title, style = Df.type.title, color = Df.colors.ink, modifier = Modifier.weight(1f).semantics { heading() })
-            if (canEdit) DfButton(stringResource(R.string.edit), { close(); vm.nav.open(Route.TaskEdit(t.id)) }, kind = DfButtonKind.Secondary, icon = Icons.Filled.Edit)
+            if (canEdit) DfButton(stringResource(R.string.edit), { close(); vm.nav.open(Route.TaskEdit(t.id)) },
+                kind = DfButtonKind.Secondary, icon = Icons.Filled.Edit)
         }
         Text(meta, style = Df.type.body, color = Df.colors.mut, modifier = Modifier.padding(top = 2.dp, bottom = Space.m))
         if (list) {
-            Row { Text(stringResource(R.string.task_ticked, its.count { it.done }, its.size), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.weight(1f))
+            Row { Text(stringResource(R.string.task_ticked, its.count { it.done }, its.size), style = Df.type.caption,
+                color = Df.colors.mut, modifier = Modifier.weight(1f))
                 if (t.done) DfPill(stringResource(R.string.habit_done)) }
             Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 380.dp)) {
                 its.forEachIndexed { i, it ->
-                    DfListRow(it.text, divider = i < its.lastIndex, leading = { DfCheck(it.done, { _ -> vm.run { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } }, it.text) },
-                        onClick = { vm.run { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } })
+                    DfListRow(it.text, divider = i < its.lastIndex, leading = { DfCheck(it.done,
+                        { _ -> vm.act { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } }, it.text) },
+                        onClick = { vm.act { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } })
                 }
             }
             Text(stringResource(R.string.task_done_when) + if (t.repeat != Repeat.None) " " + stringResource(R.string.task_ticks_clear) else "",
                 style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
         } else {
             DfButton(stringResource(if (t.done) R.string.task_mark_not_done else R.string.task_mark_done),
-                { vm.run { TaskRepo.toggleTask(t.id) }; close() }, Modifier.fillMaxWidth(), kind = if (t.done) DfButtonKind.Secondary else DfButtonKind.Primary)
+                { vm.act { TaskRepo.toggleTask(t.id) }; close() }, Modifier.fillMaxWidth(), kind = if (t.done) DfButtonKind.Secondary else DfButtonKind.Primary)
         }
     }
 }

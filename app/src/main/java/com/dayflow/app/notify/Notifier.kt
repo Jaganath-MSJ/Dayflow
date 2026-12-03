@@ -26,7 +26,10 @@ object A {
 }
 
 /** What a tap on a notification opens in the app (MainActivity reads the "open" extra). */
-object Open { const val TODAY = "today"; const val WRAP = "wrap"; const val RUNNER = "runner"; const val KIND = "kind"; const val TASK = "task"; const val NEXT = "next"; const val NEW_TASK = "new_task" }
+object Open {
+    const val TODAY = "today"; const val WRAP = "wrap"; const val RUNNER = "runner"; const val KIND = "kind"
+    const val TASK = "task"; const val NEXT = "next"; const val NEW_TASK = "new_task"
+}
 
 object Notifier {
     fun nid(key: String) = com.dayflow.app.notify.nid(key)
@@ -35,10 +38,14 @@ object Notifier {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("review")   // 1.0.x weekly review channel (the review is gone)
         listOf(
-            NotificationChannel(CH_REMINDERS, ctx.getString(R.string.ch_reminders), NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_reminders_desc) },
-            NotificationChannel(CH_MEDICINE, ctx.getString(R.string.ch_medicine), NotificationManager.IMPORTANCE_HIGH).apply { description = ctx.getString(R.string.ch_medicine_desc) },
-            NotificationChannel(CH_RUNNING, ctx.getString(R.string.ch_running), NotificationManager.IMPORTANCE_LOW).apply { description = ctx.getString(R.string.ch_running_desc); setShowBadge(false) },
-            NotificationChannel(CH_SUMMARIES, ctx.getString(R.string.ch_summaries), NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_summaries_desc) },
+            NotificationChannel(CH_REMINDERS, ctx.getString(R.string.ch_reminders),
+                NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_reminders_desc) },
+            NotificationChannel(CH_MEDICINE, ctx.getString(R.string.ch_medicine),
+                NotificationManager.IMPORTANCE_HIGH).apply { description = ctx.getString(R.string.ch_medicine_desc) },
+            NotificationChannel(CH_RUNNING, ctx.getString(R.string.ch_running),
+                NotificationManager.IMPORTANCE_LOW).apply { description = ctx.getString(R.string.ch_running_desc); setShowBadge(false) },
+            NotificationChannel(CH_SUMMARIES, ctx.getString(R.string.ch_summaries),
+                NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_summaries_desc) },
         ).forEach { nm.createNotificationChannel(it) }
     }
 
@@ -48,11 +55,11 @@ object Notifier {
         return PendingIntent.getBroadcast(ctx, (action + key + ref).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    /** Opens the app: [open] is one of [Open]; [moment] starts that routine; [arg] e.g. the date for the kind sheet. */
-    fun open(ctx: Context, open: String = Open.TODAY, moment: String = "", arg: String = ""): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).putExtra("open", open).putExtra("moment", moment).putExtra("arg", arg)
+    /** Opens the app: [open] is one of [Open]; [routine] starts that routine; [arg] e.g. the date for the kind sheet. */
+    fun open(ctx: Context, open: String = Open.TODAY, routine: String = "", arg: String = ""): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).putExtra("open", open).putExtra("moment", routine).putExtra("arg", arg)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(ctx, (open + moment + arg).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getActivity(ctx, (open + routine + arg).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun builder(ctx: Context, channel: String) = NotificationCompat.Builder(ctx, channel)
@@ -66,7 +73,8 @@ object Notifier {
         n.color?.let { runCatching { b.setColor(android.graphics.Color.parseColor(it)); b.setColorized(false) } }
         val snooze = { minutes: Int -> b.addAction(0, ctx.getString(R.string.n_snooze), action(ctx, A.SNOOZE, n.key, n.date, n.ref, minutes)) }
         when (n.kind) {
-            Kind.Water -> { b.addAction(0, ctx.getString(R.string.n_add_glass, fmtMl(SettingsRepo.current().glassMl)), action(ctx, A.WATER, n.key, n.date)); snooze(30) }
+            Kind.Water -> { b.addAction(0, ctx.getString(R.string.n_add_glass, fmtMl(SettingsRepo.current().glassMl)), action(ctx, A.WATER,
+                n.key, n.date)); snooze(30) }
             Kind.Habit -> { b.addAction(0, ctx.getString(R.string.n_done), action(ctx, A.HABIT, n.key, n.date, n.ref)); snooze(15) }
             Kind.Med -> {
                 val snoozeMin = Repo.dao.medsOnce().find { n.ref.startsWith(it.id + "@") }?.snoozeMin ?: 10
@@ -81,7 +89,7 @@ object Notifier {
                 if (t?.repeat == Repeat.None) b.addAction(0, ctx.getString(R.string.n_tomorrow), action(ctx, A.TASK_TOMORROW, n.key, n.date, n.ref))
             }
             Kind.Routine -> {
-                b.addAction(0, ctx.getString(R.string.n_start), open(ctx, moment = n.ref)).setContentIntent(open(ctx, moment = n.ref))
+                b.addAction(0, ctx.getString(R.string.n_start), open(ctx, routine = n.ref)).setContentIntent(open(ctx, routine = n.ref))
                 b.addAction(0, ctx.getString(R.string.n_not_today), action(ctx, A.NOT_TODAY, n.key, n.date, n.ref))
             }
             Kind.Late -> b.setContentIntent(open(ctx, Open.RUNNER))
@@ -116,10 +124,10 @@ object Notifier {
      */
     suspend fun updateRunning(ctx: Context) {
         val a = Repo.dao.activeOnce(); val p = SettingsRepo.current()
-        val m = a?.let { Repo.dao.moment(it.momentId) }
+        val m = a?.let { Repo.dao.routine(it.momentId) }
         if (a == null || m == null || !p.liveLock || !p.notifications) { NotificationManagerCompat.from(ctx).cancel(RUNNING_NOTIF_ID); return }
         val ck = uncsv(a.checked).toSet(); val sk = uncsv(a.skipped).toSet()
-        val its = Repo.dao.mitemsOnce().filter { it.momentId == m.id }.sortedBy { it.sortOrder }
+        val its = Repo.dao.stepsOnce().filter { it.momentId == m.id }.sortedBy { it.sortOrder }
         val steps = its.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
         val cur = currentStep(steps); val curItem = its.find { it.id == cur?.id }
         val now = nowMin(); val late = lateBy(steps, now, m.readyBy)

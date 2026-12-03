@@ -8,7 +8,7 @@ object DayTypesRepo {
     private val dao get() = Repo.dao
 
     /** The key a preset uses for an item: a routine's mkey, or the habit template with the same name. */
-    private fun keyOf(m: Moment) = m.mkey
+    private fun keyOf(m: Routine) = m.mkey
     private fun keyOf(h: Habit) = HABIT_TEMPLATES.values.find { it.name.equals(h.name, ignoreCase = true) }?.id
 
     suspend fun setOn(on: Boolean) { SettingsRepo.store.dayTypesOn(on); Repo.touch() }
@@ -26,7 +26,7 @@ object DayTypesRepo {
             val on = p.kinds.filter { it.isOn(itemKey) }.map { it.id }.toSet()
             return if (on.size == p.kinds.size || on.isEmpty()) null else storeKinds(on)
         }
-        dao.momentsOnce().filter { it.type == MomentType.Routine }.forEach { dao.putMoment(it.copy(kinds = kindsFor(keyOf(it)))) }
+        dao.routinesOnce().filter { it.type == RoutineType.Routine }.forEach { dao.putRoutine(it.copy(kinds = kindsFor(keyOf(it)))) }
         dao.habitsOnce().filter { it.id != WATER_ID }.forEach { dao.putHabit(it.copy(kinds = kindsFor(keyOf(it)))) }
         SettingsRepo.store.usualWeek(p.usual); SettingsRepo.store.dayTypesOn(true); Repo.touch()
     }
@@ -51,7 +51,7 @@ object DayTypesRepo {
             val res = if (with) on + id else on
             return if (res.containsAll(all + id)) null else storeKinds(res)
         }
-        dao.momentsOnce().filter { it.type == MomentType.Routine }.forEach { dao.putMoment(it.copy(kinds = next(it.kinds))) }
+        dao.routinesOnce().filter { it.type == RoutineType.Routine }.forEach { dao.putRoutine(it.copy(kinds = next(it.kinds))) }
         dao.habitsOnce().filter { it.id != WATER_ID }.forEach { dao.putHabit(it.copy(kinds = next(it.kinds))) }
         Repo.touch(); return@tx id
     }
@@ -65,7 +65,7 @@ object DayTypesRepo {
         SettingsRepo.store.usualWeek(after.usual)
         dao.delKind(id); dao.delKindChangesTo(id)
         dao.kindsOnce().sortedBy { it.sortOrder }.forEachIndexed { i, k -> if (k.sortOrder != i) dao.putKind(k.copy(sortOrder = i)) }
-        dao.momentsOnce().forEach { m -> if (m.kinds != null) dao.putMoment(m.copy(kinds = storeKinds(withoutKind(parseKinds(m.kinds), id)))) }
+        dao.routinesOnce().forEach { m -> if (m.kinds != null) dao.putRoutine(m.copy(kinds = storeKinds(withoutKind(parseKinds(m.kinds), id)))) }
         dao.habitsOnce().forEach { h -> if (h.kinds != null) dao.putHabit(h.copy(kinds = storeKinds(withoutKind(parseKinds(h.kinds), id)))) }
         Repo.touch()
     }
@@ -78,7 +78,7 @@ object DayTypesRepo {
             val res = if (kind in on) on - kind else on + kind
             return when { res.isEmpty() -> cur; res.containsAll(all) -> null; else -> storeKinds(res) }
         }
-        if (routine) dao.moment(itemId)?.let { dao.putMoment(it.copy(kinds = next(it.kinds))) }
+        if (routine) dao.routine(itemId)?.let { dao.putRoutine(it.copy(kinds = next(it.kinds))) }
         else dao.habit(itemId)?.let { dao.putHabit(it.copy(kinds = next(it.kinds))) }
         Repo.touch()
     }

@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 /** The day as a whole: today's score, the next reminder, the weekly review, the daily roll-over. */
 object DayRepo {
@@ -56,9 +55,9 @@ object DayRepo {
             val mine = runs.filter { it.momentId == id }
             if (!on) mine.forEach { dao.delRun(it.id) }
             else if (mine.isEmpty()) {
-                val m = dao.moment(id) ?: return@forEach
-                val ts = calOf(day).timeInMillis + (m.usualTime ?: 720) * 60_000L   // finished "at its usual time"
-                dao.putRun(MomentRun(uid(), id, day, ts, 0, 0, ""))
+                val m = dao.routine(id) ?: return@forEach
+                val ts = startOfDayMs(day) + (m.usualTime ?: NOON) * 60_000L   // finished "at its usual time"
+                dao.putRun(RoutineRun(uid(), id, day, ts, 0, 0, ""))
             }
         }
         if (kind != null) setKind(java.time.LocalDate.parse(day), 1, kind)
@@ -67,43 +66,39 @@ object DayRepo {
 
     /** The evening wrap-up was finished today ("Done for today"). */
     suspend fun wrapUp(day: String = routineDay()) { SettingsRepo.store.wrappedOn(day); Repo.touch() }
-    /** (percent done today — null when nothing is planned, tasks left on Today, habits left). See [dayScore]. */
-    suspend fun todayStats(): Triple<Int?, Int, Int> {
-        val t = today(); val c = Calendar.getInstance(); val dw = dow(c)
-        val hs = dao.habitsOnce(); val ts = dao.openTasksOnce()
-        val logs = hs.associate { it.id to HabitRepo.logVal(t, it.id) }
-        val score = dayScore(t, dw, true, hs, { logs[it] ?: 0 }, ts,
-            dao.taskDoneOn(t).map { it.taskId }.toSet(),
-            dao.momentsOnce(), dao.completedOn(t).toSet())
-        return Triple(score.pct, ts.count { TaskRepo.onToday(it, t, dw) }, hs.count { onDays(it.days, dow(c)) && !HabitRepo.doneHabit(it, t) })
-    }
-    suspend fun nextReminder(): Pair<String, String>? {
-        val nm = nowMin(); val t = today(); var best: Pair<Int, String>? = null
-        WaterRepo.nextWater()?.let { if (it > nm) best = it to "💧 Water" }
-        dao.habitsOnce().forEach { h ->
-            if (h.id == "water" || h.time == null || !onDays(h.days, dow(nowCal())) || HabitRepo.doneHabit(h, t)) return@forEach
-            val m = tmin(h.time) ?: return@forEach; if (m > nm && (best == null || m < best.first)) best = m to "${h.icon} ${h.name}"
-        }
-        dao.openTasksOnce().forEach { x ->
-            if (x.done || x.time == null || !TaskRepo.dueToday(x)) return@forEach
-            val m = tmin(x.time) ?: return@forEach; if (m > nm && (best == null || m < best.first)) best = m to "⏰ ${x.title}"
-        }
-        return best?.let { it.second to fmtMin(it.first) }
+    /**
+     * Today right now, read from the database: the shared model (rules.todayPlan) for the Today widget and its
+     * shortcut. The app's screens build the same model from what they already hold (ui/DayModel.kt).
+     */
+    suspend fun todayPlan(): com.dayflow.app.rules.TodayPlan {
+        val d = routineDay(); val day = java.time.LocalDate.parse(d)
+        val hs = dao.habitsOnce(); val logs = hs.associate { it.id to HabitRepo.logVal(d, it.id) }
+        // one day only (R1): open tasks, and today's runs, skips and completions by their date index
+        return com.dayflow.app.rules.todayPlan(day, nowMin(), com.dayflow.app.rules.kindOf(day, kindSetup()), hs, { logs[it] ?: 0 },
+            dao.routinesOnce(), dao.runsOn(d).map { it.momentId }.toSet(), dao.skipsOn(d).map { it.momentId }.toSet(),
+            dao.activeOnce()?.momentId, dao.openTasksOnce(), dao.taskDoneOn(d).map { it.taskId }.toSet())
     }
     /** Re-opens repeating tasks completed on an earlier day. Runs on every start and reminder tick, so it must be idempotent. */
-    suspend fun rollDay() {
-        Repo.tx { rollTasks() }
+    /** Returns whether anything changed (the screens and widgets are then refreshed, P6). */
+    suspend fun rollDay(): Boolean {
+        val (newDay, changed) = Repo.tx { rollTasks() }
         // keep SQLite's query plans good as tables grow (milliseconds, once a day; R8). Outside the transaction:
         // a raw query on another thread inside it would wait for the transaction to end
-        runCatching { withContext(Dispatchers.IO) { Repo.db.openHelper.writableDatabase.query("PRAGMA optimize").use { it.moveToFirst() } } }
+        if (newDay) runCatching { withContext(Dispatchers.IO) { Repo.db.openHelper.writableDatabase.query("PRAGMA optimize").use { it.moveToFirst() } } }
+            .onFailure { com.dayflow.app.logError("PRAGMA optimize", it) }
+        if (changed) Repo.touch()
+        return changed
     }
-    private suspend fun rollTasks() {
+    /** (the app day moved on since the last roll, a task or checklist step was changed) */
+    private suspend fun rollTasks(): Pair<Boolean, Boolean> {
+        var changed = false
         // the app day: repeating tasks re-open when Today moves on (4 am), not at midnight (B1)
         val t = routineDay(); val dw = routineDow()
         // a repeating checklist's ticks clear each new day, done or not (yesterday's stay in task_done history)
-        if (SettingsRepo.store.lastRollDay() != t) {
+        val newDay = SettingsRepo.store.lastRollDay() != t
+        if (newDay) {
             dao.openTasksOnce().filter { it.kind == TaskKind.Checklist && it.repeat != Repeat.None && !it.done }.forEach { x ->
-                dao.itemsOf(x.id).filter { it.done }.forEach { dao.putItem(it.copy(done = false)) }
+                dao.itemsOf(x.id).filter { it.done }.forEach { dao.putItem(it.copy(done = false)); changed = true }
             }
             SettingsRepo.store.lastRollDay(t)
         }
@@ -112,11 +107,12 @@ object DayRepo {
             if (!repeatsToday) return@forEach
             val doneEarlier = x.done && (x.doneAt == null || routineDay(x.doneAt) != t)
             val missed = !x.done && x.date != null && x.date < t   // open from a past day: bring it forward
-            if (doneEarlier || missed) dao.putTask(x.copy(done = false, doneAt = null, date = t))
+            if (doneEarlier || missed) { dao.putTask(x.copy(done = false, doneAt = null, date = t)); changed = true }
             if (doneEarlier) dao.itemsOf(x.id).forEach { dao.putItem(it.copy(done = false)) }
         }
         // reminder bookkeeping keys are date-scoped; drop anything older than two days so the tables don't grow forever
         val cut = nowMs() - 2 * 86_400_000L
         dao.pruneNotified(cut); dao.pruneSnoozes(cut)
+        return newDay to changed
     }
 }

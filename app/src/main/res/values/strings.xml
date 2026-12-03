@@ -48,41 +48,12 @@
     <string name="ds_change_time">Change time</string>
     <string name="ds_step_of">Step %1$d of %2$d</string>
 
-    <!-- Design system sample screen (debug builds) -->
-    <string name="sample_theme">Theme</string>
-    <string name="sample_follow">Follow phone</string>
-    <string name="sample_light">Light</string>
-    <string name="sample_dark">Dark</string>
-    <string name="sample_cards">Cards and rows</string>
-    <string name="sample_card_title">Morning routine</string>
-    <string name="sample_card_body">5 steps · usually 7:00 AM</string>
-    <string name="sample_row_water">Drink water</string>
-    <string name="sample_row_water_sub">1,250 of 2,000 ml today</string>
-    <string name="sample_row_walk">Evening walk</string>
-    <string name="sample_pills">Pills</string>
-    <string name="sample_pill_all">All</string>
-    <string name="sample_pill_today">Today</string>
-    <string name="sample_pill_week">This week</string>
-    <string name="sample_switches">Switches and time</string>
-    <string name="sample_switch_reminders">Reminders</string>
-    <string name="sample_switch_quiet">Quiet while I sleep</string>
-    <string name="sample_switch_quiet_sub">No sound between sleep and wake-up</string>
-    <string name="sample_wake">Wake-up</string>
-    <string name="sample_buttons">Buttons</string>
-    <string name="sample_primary">Start</string>
-    <string name="sample_secondary">Later</string>
-    <string name="sample_danger">Delete</string>
-    <string name="sample_overlays">Sheet, dialog and toast</string>
-    <string name="sample_open_sheet">Open sheet</string>
-    <string name="sample_open_dialog">Open dialog</string>
-    <string name="sample_show_toast">Show toast</string>
-    <string name="sample_sheet_title">Edit yesterday</string>
-    <string name="sample_sheet_body">Bottom sheets hold short edits like this one.</string>
-    <string name="sample_dialog_title">Delete this habit?</string>
-    <string name="sample_dialog_body">Its history goes too. You can undo straight after.</string>
-    <string name="sample_toast">Habit deleted</string>
-    <string name="sample_undone">Brought back</string>
-    <string name="sample_dots">Progress dots</string>
-    <string name="sample_next">Next step</string>
-    <string name="sample_digits">Digits: 0123456789 · 10:00</string>
+    <!-- errors (A6) -->
+    <string name="err_save">Couldn\'t save. Please try again.</string>
+    <string name="db_problem_title">Dayflow can\'t open your data</string>
+    <string name="db_problem_body">Something went wrong while opening your data, so Dayflow stopped before changing anything. Save a copy of your data now, then update or reinstall the app. Your copy can be sent with a bug report.</string>
+    <string name="db_problem_save">Save a copy of my data</string>
+    <string name="db_problem_saved">Copy saved</string>
+    <string name="db_problem_failed">Couldn\'t save the copy</string>
+    <string name="db_problem_close">Close Dayflow</string>
 </resources>

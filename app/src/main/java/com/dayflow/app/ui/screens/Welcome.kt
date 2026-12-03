@@ -1,5 +1,6 @@
 package com.dayflow.app.ui.screens
 
+import com.dayflow.app.hhmm
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -56,7 +57,6 @@ fun WelcomeScreen(vm: Vm) {
     var plan by remember { mutableStateOf(welcomePlan(emptyList())) }
     var rows by remember { mutableStateOf(listOf<WelcomeRepo.Row>()) }
     var habits by remember { mutableStateOf(listOf<String>()) }
-    var more by remember { mutableStateOf(false) }
     var meds by remember { mutableStateOf(true) }
     var track by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf(vm.prefs.value.name) }
@@ -71,7 +71,7 @@ fun WelcomeScreen(vm: Vm) {
     }
     fun finish(reminders: Boolean) {
         val wake = rows.find { it.key == "wake" }?.time ?: plan.wake; val sleep = rows.find { it.key == "sleep" }?.time ?: plan.sleep
-        vm.run { WelcomeRepo.apply(answers, rows, habits, meds, track, name, wake, sleep, dayTypes, reminders) }
+        vm.act { WelcomeRepo.apply(answers, rows, habits, meds, track, name, wake, sleep, dayTypes, reminders) }
         vm.nav.close(Route.Welcome); vm.nav.selectTab(Route.Tab.Today)
     }
     fun next() { step = steps[(idx + 1).coerceAtMost(steps.lastIndex)] }
@@ -79,112 +79,25 @@ fun WelcomeScreen(vm: Vm) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { finish(true) }
     val bad = stringResource(R.string.bk_import_bad); val newer = stringResource(R.string.bk_import_newer)
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.run { when (val c = BackupRepo.inspect(ctx, uri)) {
+        if (uri != null) vm.act { when (val c = BackupRepo.inspect(ctx, uri)) {
             is BackupRepo.Check.Ok -> pendingImport = c.info; BackupRepo.Check.Bad -> vm.say(bad); BackupRepo.Check.Newer -> vm.say(newer) } }
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            if (idx > 0) DfIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ds_back), { step = steps[idx - 1] }) else Spacer(Modifier.width(Size.touch))
+            if (idx > 0) DfIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ds_back),
+                { step = steps[idx - 1] }) else Spacer(Modifier.width(Size.touch))
             Spacer(Modifier.weight(1f))
             DfProgressDots(steps.size, idx, Modifier.padding(end = Space.l))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter)) {
             if (step != Step.Hello) Text(stringResource(R.string.wl_step, idx + 1, steps.size), style = Df.type.caption, color = Df.colors.mut)
             when (step) {
-                Step.Hello -> {
-                    Spacer(Modifier.height(48.dp)); Text("🌅", fontSize = 64.sp)
-                    Title(stringResource(R.string.wl_hello_title)); Sub(stringResource(R.string.wl_hello_sub))
-                }
-                Step.Groups -> {
-                    Title(stringResource(R.string.wl_groups_title)); Sub(stringResource(R.string.wl_groups_sub))
-                    ANSWERS.values.forEach { a ->
-                        val on = a.key in answers; val (t, s) = GROUP_TEXT.getValue(a.key)
-                        Row(Modifier.fillMaxWidth().padding(top = Space.s).clip(RoundedCornerShape(Radius.card))
-                            .border(if (on) 2.dp else 1.dp, if (on) Df.colors.acc else Df.colors.line, RoundedCornerShape(Radius.card))
-                            .toggleable(on, role = Role.Checkbox) { answers = if (on) answers - a.key else answers + a.key }
-                            .padding(Space.l), verticalAlignment = Alignment.CenterVertically) {
-                            Emoji(a.icon, 26); Spacer(Modifier.width(Space.m))
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(t), style = Df.type.bodyStrong, color = Df.colors.ink)
-                                Text(stringResource(s), style = Df.type.caption, color = Df.colors.mut)
-                            }
-                            if (answers.firstOrNull() == a.key) DfPill(stringResource(R.string.wl_main), selected = true)
-                            else if (on) DfPill("✓")
-                        }
-                    }
-                }
-                Step.Plan -> {
-                    Title(stringResource(R.string.wl_plan_title)); Sub(stringResource(R.string.wl_plan_sub))
-                    ListCard {
-                        rows.forEachIndexed { i, r ->
-                            val t = ROUTINE_TEMPLATES[r.key]; val from = plan.routines.find { it.key == r.key }?.from?.let { ANSWERS[it] }
-                            val fixed = r.key == "wake" || r.key == "sleep"
-                            Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                                DfTimeField("", "%02d:%02d".format(r.time / 60, r.time % 60), { v -> rows = rows.map { if (it.key == r.key) it.copy(time = tmin(v) ?: it.time) else it } },
-                                    Modifier.width(118.dp))
-                                Spacer(Modifier.width(Space.s))
-                                Column(Modifier.weight(1f)) {
-                                    Text("${t?.icon ?: ""} ${t?.name ?: r.key}", style = Df.type.bodyStrong, color = Df.colors.ink)
-                                    from?.let { Text("${it.icon} " + stringResource(GROUP_TEXT.getValue(it.key).first), style = Df.type.caption, color = Df.colors.mut) }
-                                }
-                                if (!fixed) DfCheck(r.on, { v -> rows = rows.map { if (it.key == r.key) it.copy(on = v) else it } },
-                                    stringResource(R.string.wl_tick_desc, t?.name ?: r.key, fmtMinute(r.time)))
-                            }
-                            if (i < rows.lastIndex) androidx.compose.material3.HorizontalDivider(color = Df.colors.line)
-                        }
-                    }
-                    Label(stringResource(R.string.wl_every_day))
-                    FlowRowCompat {
-                        val shown = if (more) HABIT_TEMPLATES.keys.toList() else (habits + plan.habits).distinct()
-                        shown.mapNotNull { HABIT_TEMPLATES[it] }.forEach { h ->
-                            DfPill("${h.icon} ${h.name}", selected = h.id in habits, check = false,
-                                onClick = { if (h.id != "water") habits = if (h.id in habits) habits - h.id else habits + h.id })
-                        }
-                        DfPill(stringResource(if (more) R.string.wl_less else R.string.wl_more), check = false, onClick = { more = !more })
-                    }
-                    DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
-                        DfSwitchRow("💊 " + stringResource(R.string.wl_meds_switch), meds, { meds = it })
-                        DfSwitchRow("😴 " + stringResource(R.string.wl_sleep_switch), track, { track = it }, subtitle = stringResource(R.string.wl_sleep_switch_sub), divider = false)
-                    }
-                }
-                Step.Meds -> {
-                    Title(stringResource(R.string.wl_meds_title)); Sub(stringResource(R.string.wl_meds_sub))
-                    ListCard {
-                        vm.meds.value.forEach { m -> DfListRow(m.name, subtitle = vm.timesOf(m.id).map { fmtMinute(tmin(it)) }.joinToString(", "),
-                            leading = { Emoji("💊") }, onClick = { vm.nav.open(Route.MedEdit(m.id)) }) }
-                        DfListRow(stringResource(R.string.md_add), divider = false, onClick = { vm.nav.open(Route.MedEdit(null)) },
-                            leading = { Text("+", style = Df.type.title, color = Df.colors.accText) })
-                    }
-                    Text(stringResource(R.string.md_disclaimer), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
-                }
-                Step.Day -> {
-                    Title(stringResource(R.string.wl_day_title))
-                    DfTextField(stringResource(R.string.pf_name), name, { name = it.take(40) }, Modifier.padding(top = Space.m))
-                    Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        val wake = rows.find { it.key == "wake" }?.time ?: plan.wake; val sleep = rows.find { it.key == "sleep" }?.time ?: plan.sleep
-                        DfTimeField(stringResource(R.string.pf_wake), "%02d:%02d".format(wake / 60, wake % 60),
-                            { v -> rows = rows.map { if (it.key == "wake") it.copy(time = tmin(v) ?: it.time) else it } }, Modifier.weight(1f))
-                        DfTimeField(stringResource(R.string.pf_sleep), "%02d:%02d".format(sleep / 60, sleep % 60),
-                            { v -> val m = tmin(v) ?: sleep; if (m >= 12 * 60) rows = rows.map { if (it.key == "sleep") it.copy(time = m) else it } }, Modifier.weight(1f))
-                    }
-                    val preset = KIND_PRESETS[suggestedPreset(answers)]
-                    DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
-                        DfSwitchRow(stringResource(R.string.wl_kinds), dayTypes, { dayTypes = it },
-                            subtitle = preset?.let { stringResource(R.string.wl_kinds_sub, it.kinds.joinToString(", ") { k -> "${k.icon} ${k.name}" }) }, divider = false)
-                    }
-                }
-                Step.Remind -> {
-                    Title(stringResource(R.string.wl_remind_title)); Sub(stringResource(R.string.wl_remind_sub))
-                    ListCard {
-                        listOf("⏰" to R.string.wl_remind_routines, "💊" to R.string.wl_remind_meds, "💧" to R.string.wl_remind_water, "🌙" to R.string.wl_remind_sleep)
-                            .forEachIndexed { i, (e, s) -> DfListRow(stringResource(s), leading = { Emoji(e) }, divider = i < 3) }
-                    }
-                    DfCard(Modifier.padding(top = Space.m)) {
-                        Text(stringResource(R.string.rem_battery), style = Df.type.bodyStrong, color = Df.colors.ink)
-                        Text(stringResource(R.string.rem_battery_body), style = Df.type.caption, color = Df.colors.mut)
-                        DfTextButton(stringResource(R.string.rem_open_battery), { runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } })
-                    }
-                }
+                Step.Hello -> HelloStep()
+                Step.Groups -> GroupsStep(answers) { answers = it }
+                Step.Plan -> PlanStep(plan, rows, { rows = it }, habits, { habits = it }, meds, { meds = it }, track, { track = it })
+                Step.Meds -> MedsStep(vm)
+                Step.Day -> DayStep(plan, answers, rows, { rows = it }, name, { name = it }, dayTypes, { dayTypes = it })
+                Step.Remind -> RemindStep()
             }
             Spacer(Modifier.height(Space.xl))
         }
@@ -192,11 +105,13 @@ fun WelcomeScreen(vm: Vm) {
             when (step) {
                 Step.Hello -> {
                     DfButton(stringResource(R.string.wl_get_started), { step = Step.Groups }, Modifier.fillMaxWidth())
-                    DfTextButton(stringResource(R.string.wl_restore), { restore.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }, Modifier.align(Alignment.CenterHorizontally))
+                    DfTextButton(stringResource(R.string.wl_restore), { restore.launch(arrayOf("application/zip",
+                        "application/octet-stream", "*/*")) }, Modifier.align(Alignment.CenterHorizontally))
                 }
                 Step.Groups -> {
                     DfButton(stringResource(R.string.wl_continue), { build(); next() }, Modifier.fillMaxWidth())
-                    DfTextButton(stringResource(R.string.wl_skip), { answers = emptyList(); build(skipped = true); finish(vm.prefs.value.notifications) }, Modifier.align(Alignment.CenterHorizontally))
+                    DfTextButton(stringResource(R.string.wl_skip),
+                        { answers = emptyList(); build(skipped = true); finish(vm.prefs.value.notifications) }, Modifier.align(Alignment.CenterHorizontally))
                 }
                 Step.Meds -> {
                     DfButton(stringResource(R.string.wl_continue), { next() }, Modifier.fillMaxWidth())
@@ -204,7 +119,8 @@ fun WelcomeScreen(vm: Vm) {
                 }
                 Step.Remind -> {
                     DfButton(stringResource(R.string.wl_turn_on), {
-                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx,
+                            Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                             ask.launch(Manifest.permission.POST_NOTIFICATIONS) else finish(true) }, Modifier.fillMaxWidth())
                     DfTextButton(stringResource(R.string.wl_not_now), { finish(false) }, Modifier.align(Alignment.CenterHorizontally))
                 }
@@ -215,11 +131,138 @@ fun WelcomeScreen(vm: Vm) {
     pendingImport?.let { info ->
         val msgImported = stringResource(R.string.bk_imported)
         DfDialog(stringResource(R.string.bk_import_q), confirm = stringResource(R.string.bk_replace) to {
-            pendingImport = null; vm.run { if (BackupRepo.import(ctx)) { vm.say(msgImported); vm.nav.close(Route.Welcome) } } },
+            pendingImport = null; vm.act { if (BackupRepo.import(ctx)) { vm.say(msgImported); vm.nav.close(Route.Welcome) } } },
             onDismissRequest = { pendingImport = null },
             text = stringResource(R.string.bk_import_body, java.text.DateFormat.getDateInstance().format(java.util.Date(info.exportedAt)),
                 stringResource(R.string.bk_counts, info.routines, info.habits, info.tasks, info.meds, info.days)),
             dismiss = stringResource(R.string.cancel) to { pendingImport = null })
+    }
+}
+
+
+// ── the welcome steps (C4: one composable each) ──
+
+@Composable
+private fun HelloStep() {
+    Spacer(Modifier.height(48.dp)); Text("🌅", fontSize = 64.sp)
+    Title(stringResource(R.string.wl_hello_title)); Sub(stringResource(R.string.wl_hello_sub))
+}
+
+/** What fills your days?: the answers, the first one is the main one. */
+@Composable
+private fun GroupsStep(answers: List<String>, setAnswers: (List<String>) -> Unit) {
+    Title(stringResource(R.string.wl_groups_title)); Sub(stringResource(R.string.wl_groups_sub))
+    ANSWERS.values.forEach { a ->
+        val on = a.key in answers; val (t, s) = GROUP_TEXT.getValue(a.key)
+        Row(Modifier.fillMaxWidth().padding(top = Space.s).clip(RoundedCornerShape(Radius.card))
+            .border(if (on) 2.dp else 1.dp, if (on) Df.colors.acc else Df.colors.line, RoundedCornerShape(Radius.card))
+            .toggleable(on, role = Role.Checkbox) { setAnswers(if (on) answers - a.key else answers + a.key) }
+            .padding(Space.l), verticalAlignment = Alignment.CenterVertically) {
+            Emoji(a.icon, 26); Spacer(Modifier.width(Space.m))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(t), style = Df.type.bodyStrong, color = Df.colors.ink)
+                Text(stringResource(s), style = Df.type.caption, color = Df.colors.mut)
+            }
+            if (answers.firstOrNull() == a.key) DfPill(stringResource(R.string.wl_main), selected = true)
+            else if (on) DfPill("✓")
+        }
+    }
+}
+
+/** Your starting plan: routine times, everyday habits, and the medicine and sleep switches. */
+@Composable
+private fun PlanStep(plan: WelcomePlan, rows: List<WelcomeRepo.Row>, setRows: (List<WelcomeRepo.Row>) -> Unit,
+                     habits: List<String>, setHabits: (List<String>) -> Unit, meds: Boolean, setMeds: (Boolean) -> Unit,
+                     track: Boolean, setTrack: (Boolean) -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    Title(stringResource(R.string.wl_plan_title)); Sub(stringResource(R.string.wl_plan_sub))
+    ListCard {
+        rows.forEachIndexed { i, r ->
+            val t = ROUTINE_TEMPLATES[r.key]; val from = plan.routines.find { it.key == r.key }?.from?.let { ANSWERS[it] }
+            val fixed = r.key == "wake" || r.key == "sleep"
+            Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                DfTimeField("", hhmm(r.time), { v -> setRows(rows.map { if (it.key == r.key) it.copy(time = tmin(v) ?: it.time) else it }) },
+                    Modifier.width(118.dp))
+                Spacer(Modifier.width(Space.s))
+                Column(Modifier.weight(1f)) {
+                    Text("${t?.icon ?: ""} ${t?.name ?: r.key}", style = Df.type.bodyStrong, color = Df.colors.ink)
+                    from?.let { Text("${it.icon} " + stringResource(GROUP_TEXT.getValue(it.key).first),
+                        style = Df.type.caption, color = Df.colors.mut) }
+                }
+                if (!fixed) DfCheck(r.on, { v -> setRows(rows.map { if (it.key == r.key) it.copy(on = v) else it }) },
+                    stringResource(R.string.wl_tick_desc, t?.name ?: r.key, fmtMinute(r.time)))
+            }
+            if (i < rows.lastIndex) androidx.compose.material3.HorizontalDivider(color = Df.colors.line)
+        }
+    }
+    Label(stringResource(R.string.wl_every_day))
+    FlowRowCompat {
+        val shown = if (more) HABIT_TEMPLATES.keys.toList() else (habits + plan.habits).distinct()
+        shown.mapNotNull { HABIT_TEMPLATES[it] }.forEach { h ->
+            DfPill("${h.icon} ${h.name}", selected = h.id in habits, check = false,
+                onClick = { if (h.id != "water") setHabits(if (h.id in habits) habits - h.id else habits + h.id) })
+        }
+        DfPill(stringResource(if (more) R.string.wl_less else R.string.wl_more), check = false, onClick = { more = !more })
+    }
+    DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
+        DfSwitchRow("💊 " + stringResource(R.string.wl_meds_switch), meds, setMeds)
+        DfSwitchRow("😴 " + stringResource(R.string.wl_sleep_switch), track, setTrack,
+            subtitle = stringResource(R.string.wl_sleep_switch_sub), divider = false)
+    }
+}
+
+/** Your medicines (only for My health): the list, add and edit. */
+@Composable
+private fun MedsStep(vm: Vm) {
+    Title(stringResource(R.string.wl_meds_title)); Sub(stringResource(R.string.wl_meds_sub))
+    ListCard {
+        vm.meds.value.forEach { m -> DfListRow(m.name, subtitle = vm.timesOf(m.id).map { fmtMinute(tmin(it)) }.joinToString(", "),
+            leading = { Emoji("💊") }, onClick = { vm.nav.open(Route.MedEdit(m.id)) }) }
+        DfListRow(stringResource(R.string.md_add), divider = false, onClick = { vm.nav.open(Route.MedEdit(null)) },
+            leading = { Text("+", style = Df.type.title, color = Df.colors.accText) })
+    }
+    Text(stringResource(R.string.md_disclaimer), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
+}
+
+/** Your day: name, wake-up and sleep times, kinds of day. */
+@Composable
+private fun DayStep(plan: WelcomePlan, answers: List<String>, rows: List<WelcomeRepo.Row>, setRows: (List<WelcomeRepo.Row>) -> Unit,
+                    name: String, setName: (String) -> Unit, dayTypes: Boolean, setDayTypes: (Boolean) -> Unit) {
+    Title(stringResource(R.string.wl_day_title))
+    DfTextField(stringResource(R.string.pf_name), name, { setName(it.take(40)) }, Modifier.padding(top = Space.m))
+    Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        val wake = rows.find { it.key == "wake" }?.time ?: plan.wake; val sleep = rows.find { it.key == "sleep" }?.time ?: plan.sleep
+        DfTimeField(stringResource(R.string.pf_wake), hhmm(wake),
+            { v -> setRows(rows.map { if (it.key == "wake") it.copy(time = tmin(v) ?: it.time) else it }) }, Modifier.weight(1f))
+        DfTimeField(stringResource(R.string.pf_sleep), hhmm(sleep),
+            { v ->
+                val m = tmin(v) ?: sleep
+                if (m >= 12 * 60) setRows(rows.map { if (it.key == "sleep") it.copy(time = m) else it })
+            }, Modifier.weight(1f))
+    }
+    val preset = KIND_PRESETS[suggestedPreset(answers)]
+    DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
+        DfSwitchRow(stringResource(R.string.wl_kinds), dayTypes, setDayTypes,
+            subtitle = preset?.let { stringResource(R.string.wl_kinds_sub,
+                it.kinds.joinToString(", ") { k -> "${k.icon} ${k.name}" }) }, divider = false)
+    }
+}
+
+/** Reminders: what they're for, and the battery setting. */
+@Composable
+private fun RemindStep() {
+    val ctx = LocalContext.current
+    Title(stringResource(R.string.wl_remind_title)); Sub(stringResource(R.string.wl_remind_sub))
+    ListCard {
+        listOf("⏰" to R.string.wl_remind_routines, "💊" to R.string.wl_remind_meds, "💧" to R.string.wl_remind_water,
+            "🌙" to R.string.wl_remind_sleep)
+            .forEachIndexed { i, (e, s) -> DfListRow(stringResource(s), leading = { Emoji(e) }, divider = i < 3) }
+    }
+    DfCard(Modifier.padding(top = Space.m)) {
+        Text(stringResource(R.string.rem_battery), style = Df.type.bodyStrong, color = Df.colors.ink)
+        Text(stringResource(R.string.rem_battery_body), style = Df.type.caption, color = Df.colors.mut)
+        DfTextButton(stringResource(R.string.rem_open_battery),
+            { runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } })
     }
 }
 

@@ -104,7 +104,7 @@ class A11yTest {
         sheet(UiSheet.KindEdit("office"), "Kind edit"); sheet(UiSheet.KindEdit(null), "New kind")
         sheet(UiSheet.KindPresets, "Kind presets")
 
-        ui { startMoment("m-wake") }; check("Runner"); ui { runner = false }
+        ui { startRoutine("m-wake") }; check("Runner"); ui { runner = false }
 
         // the welcome steps: walk forward with the main button
         ui { nav.open(Route.Welcome) }; check("Welcome 1")

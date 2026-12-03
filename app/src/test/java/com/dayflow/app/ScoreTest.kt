@@ -11,14 +11,14 @@ class ScoreTest {
     private fun habit(id: String, type: HabitType = HabitType.Tick, goal: Int = 1, days: String = ALL_DAYS) =
         Habit(id, id, "•", "#fff", type, goal, "", days, null, false, 0)
     private fun task(id: String, date: String? = null, repeat: Repeat = Repeat.None, done: Boolean = false, created: String = "2026-11-01") =
-        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, calOf(created).timeInMillis + 12 * 3_600_000L, 0)   // created at midday (00:00–04:00 is the evening before)
-    private fun routine(id: String, days: String = ALL_DAYS, home: Boolean = true, type: MomentType = MomentType.Routine) =
-        Moment(id, null, type, id, "•", "#fff", 0, null, 0, showOnHome = home, days = days, usualTime = if (type == MomentType.Routine) 540 else null)
+        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, startOfDayMs(created) + 12 * 3_600_000L, 0)   // created at midday (00:00–04:00 is the evening before)
+    private fun routine(id: String, days: String = ALL_DAYS, home: Boolean = true, type: RoutineType = RoutineType.Routine) =
+        Routine(id, null, type, id, "•", "#fff", 0, null, 0, showOnHome = home, days = days, usualTime = if (type == RoutineType.Routine) 540 else null)
 
     private fun score(habits: List<Habit> = emptyList(), logs: Map<String, Int> = emptyMap(), tasks: List<Task> = emptyList(),
-                      doneTasks: Set<String> = emptySet(), moments: List<Moment> = emptyList(), doneMoments: Set<String> = emptySet(),
+                      doneTasks: Set<String> = emptySet(), routines: List<Routine> = emptyList(), doneRoutines: Set<String> = emptySet(),
                       d: String = day, dow: Int = tue, isToday: Boolean = true) =
-        dayScore(d, dow, isToday, habits, { logs[it] ?: 0 }, tasks, doneTasks, moments, doneMoments)
+        dayScore(d, dow, isToday, habits, { logs[it] ?: 0 }, tasks, doneTasks, routines, doneRoutines)
 
     @Test fun nothingPlannedIsNullNotZero() { assertNull(score().pct) }
 
@@ -31,7 +31,7 @@ class ScoreTest {
     @Test fun everyItemWeighsTheSame() {
         // water 8/8 alone no longer outweighs everything else: 1 of 4 items
         val s = score(listOf(habit("water", HabitType.Count, 8), habit("walk")), mapOf("water" to 8),
-            tasks = listOf(task("t1", day)), moments = listOf(routine("m1")))
+            tasks = listOf(task("t1", day)), routines = listOf(routine("m1")))
         assertEquals(4, s.items); assertEquals(25, s.pct)
     }
 
@@ -84,14 +84,14 @@ class ScoreTest {
 
     @Test fun onlyHomeRoutinesOnTheirDays() {
         val ms = listOf(routine("wake"), routine("office", days = "1|2|3|4|5"), routine("hidden", home = false),
-            routine("market", type = MomentType.Place, home = true))
-        assertEquals("wake + office on Tuesday", 2, score(moments = ms).items)
-        assertEquals("office skipped on Sunday", 1, score(moments = ms, d = "2026-11-15", dow = 0).items)
-        assertEquals(50, score(moments = ms, doneMoments = setOf("wake")).pct)
+            routine("market", type = RoutineType.Place, home = true))
+        assertEquals("wake + office on Tuesday", 2, score(routines = ms).items)
+        assertEquals("office skipped on Sunday", 1, score(routines = ms, d = "2026-11-15", dow = 0).items)
+        assertEquals(50, score(routines = ms, doneRoutines = setOf("wake")).pct)
     }
 
     @Test fun routineDayRollsOverAt4am() {
-        fun at(date: String, h: Int, m: Int) = calOf(date).apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, m) }.timeInMillis
+        fun at(date: String, h: Int, m: Int) = startOfDayMs(date) + (h * 60 + m) * 60_000L
         assertEquals("2026-11-16", routineDay(at("2026-11-17", 0, 30)))
         assertEquals("2026-11-16", routineDay(at("2026-11-17", 3, 59)))
         assertEquals("2026-11-17", routineDay(at("2026-11-17", 4, 0)))

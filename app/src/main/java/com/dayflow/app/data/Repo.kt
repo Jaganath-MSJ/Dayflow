@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 /** How long after a write widgets and reminders are refreshed (more writes in that time share the refresh). */
 const val REFRESH_DELAY_MS = 300L
@@ -34,6 +33,28 @@ object Repo {
     private val _changes = MutableStateFlow(0L)
     /** Bumped on every write via touch(); widgets and polled UI re-query when it changes. */
     val changes: StateFlow<Long> = _changes
+    /*
+     * Errors (A6). A write that fails is logged and reported on [writeErrors] (the screens say "Couldn't save"); a
+     * database that can't be opened (a failed upgrade, a damaged file) is kept in [problem], and the app shows a
+     * screen to save a copy of the data instead of crashing on every start.
+     */
+    private val _problem = MutableStateFlow<Throwable?>(null)
+    /** Why the database can't be used, or null when it's fine. */
+    val problem: StateFlow<Throwable?> = _problem
+    fun reportProblem(e: Throwable) { logError("database problem", e); if (_problem.value == null) _problem.value = e }
+    private val _writeErrors = kotlinx.coroutines.flow.MutableSharedFlow<Throwable>(extraBufferCapacity = 8)
+    val writeErrors: kotlinx.coroutines.flow.SharedFlow<Throwable> = _writeErrors
+    /**
+     * Where the screens' writes run (A1): app-wide, so a save finishes even when the screen or activity that started
+     * it closes. On the main thread (writes update screen state after); Room moves the database work off it.
+     */
+    val writes: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+            logError("write failed", e); _writeErrors.tryEmit(e)
+        })
+    }
+    /** Widgets, notifications and alarms; set by the app at start-up (A2). */
+    @Volatile var effects: SideEffects = SideEffects.None
 
     /** Creates the DB/prefs handles. Cheap (Room opens lazily) and safe to call from the main thread. */
     @Synchronized fun setup(ctx: Context) {
@@ -58,19 +79,27 @@ object Repo {
         if (initialized) return
         initLock.withLock {
             if (initialized) return
-            var fresh = false
-            if (!SettingsRepo.store.sampleRemoved()) {
-                if (dao.count() == 0) { SettingsRepo.store.historyFrom(routineDay()); seedEssentials(); fresh = true } else removeSampleData()   // fresh install vs. early test install that still has demo data
-                SettingsRepo.store.markSampleRemoved()
+            try { firstRun() } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                reportProblem(e); throw e
             }
-            if (!SettingsRepo.store.v6Upgraded()) {
-                upgradeV6()
-                // someone upgrading from 1.0.x already has a plan: no welcome screens for them
-                if (!fresh) SettingsRepo.store.welcome(true, emptyList())
-                SettingsRepo.store.markV6Upgraded()
-            }
-            DayRepo.rollDay(); initialized = true
+            initialized = true
         }
+    }
+    private suspend fun firstRun() {
+        var fresh = false
+        if (!SettingsRepo.store.sampleRemoved()) {
+            // fresh install vs. early test install that still has demo data
+            if (dao.count() == 0) { SettingsRepo.store.historyFrom(routineDay()); seedEssentials(); fresh = true } else removeSampleData()
+            SettingsRepo.store.markSampleRemoved()
+        }
+        if (!SettingsRepo.store.v6Upgraded()) {
+            upgradeV6()
+            // someone upgrading from 1.0.x already has a plan: no welcome screens for them
+            if (!fresh) SettingsRepo.store.welcome(true, emptyList())
+            SettingsRepo.store.markV6Upgraded()
+        }
+        DayRepo.rollDay()
     }
 
     /**
@@ -80,18 +109,18 @@ object Repo {
      */
     internal suspend fun upgradeV6() {
         val p = SettingsRepo.current()
-        dao.momentsOnce().forEach { m ->
+        dao.routinesOnce().forEach { m ->
             val t = when (m.mkey) { "wake" -> tmin(p.wake); "sleep" -> tmin(p.sleep); else -> null } ?: return@forEach
-            if (m.usualTime != t) dao.putMoment(m.copy(usualTime = t))
+            if (m.usualTime != t) dao.putRoutine(m.copy(usualTime = t))
         }
     }
 
     /** Removes posted reminders whose key starts with [prefix] (keys of fired reminders are kept in `notified`). */
     internal suspend fun clearReminders(prefix: String) =
-        dao.notified().filter { it.key.startsWith(prefix) }.forEach { com.dayflow.app.notify.Notifier.cancel(app, it.key) }
+        dao.notified().filter { it.key.startsWith(prefix) }.forEach { effects.cancelReminder(it.key) }
     /*
      * After a write: the screens update at once (they watch the database), and widgets and reminder planning are
-     * refreshed by one background job a moment later (R4). A burst of writes (a preset, the welcome, an import)
+     * refreshed by one background job a routine later (R4). A burst of writes (a preset, the welcome, an import)
      * refreshes once, and the tap that wrote doesn't wait for it.
      */
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -103,8 +132,8 @@ object Repo {
                 kotlinx.coroutines.delay(REFRESH_DELAY_MS)
                 refreshRequests.tryReceive()   // writes during the wait are covered by this refresh
                 val upTo = requested.value
-                try { com.dayflow.app.widget.refreshAll(app); com.dayflow.app.notify.refresh(app) }
-                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; android.util.Log.w("Dayflow", "refresh failed", e) }
+                try { effects.afterWrite() }
+                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; logError("refresh failed", e) }
                 finally { refreshCount++; refreshed.value = upTo }   // count first: settle() returns once refreshed moves
             }
         }
@@ -133,7 +162,11 @@ object Repo {
             db.clearAllTables()
             db.openHelper.writableDatabase.execSQL("VACUUM")   // give the freed space back (R8)
         }
-        SettingsRepo.store.clear(); SettingsRepo.store.historyFrom(routineDay()); seedEssentials(); SettingsRepo.store.markSampleRemoved(); SettingsRepo.store.markV6Upgraded()
+        SettingsRepo.store.clear()
+        SettingsRepo.store.historyFrom(routineDay())
+        seedEssentials()
+        SettingsRepo.store.markSampleRemoved()
+        SettingsRepo.store.markV6Upgraded()
         SettingsRepo.store.welcome(true, emptyList())   // Erase everything turns the welcome back on itself
         touch()
     }
@@ -147,17 +180,17 @@ object Repo {
         val p = SettingsRepo.current()
         dao.putHabit(Habit(WATER_ID,"Drink water","💧","#39D0D8",HabitType.Count,DEFAULT_WATER_GOAL_ML,"ml","0|1|2|3|4|5|6",null,true,0))
         listOf(
-            Moment("m-wake","wake",MomentType.Routine,"I woke up","🌅","#FFB347",0,null,0, usualTime = tmin(p.wake)),
-            Moment("m-office","office",MomentType.Routine,"Before office","🏢","#5EA8FF",0,null,1, usualTime = 540),
-            Moment("m-home","home",MomentType.Routine,"Back home","🏡","#4ADE80",0,null,2, usualTime = 1110),
-            Moment("m-sleep","sleep",MomentType.Routine,"Going to sleep","🌙","#8B7BFF",0,null,3, usualTime = tmin(p.sleep))
-        ).forEach { dao.putMoment(it) }
+            Routine("m-wake","wake",RoutineType.Routine,"I woke up","🌅","#FFB347",0,null,0, usualTime = tmin(p.wake)),
+            Routine("m-office","office",RoutineType.Routine,"Before office","🏢","#5EA8FF",0,null,1, usualTime = com.dayflow.app.rules.DEFAULT_OFFICE),
+            Routine("m-home","home",RoutineType.Routine,"Back home","🏡","#4ADE80",0,null,2, usualTime = com.dayflow.app.rules.DEFAULT_HOME),
+            Routine("m-sleep","sleep",RoutineType.Routine,"Going to sleep","🌙","#8B7BFF",0,null,3, usualTime = tmin(p.sleep))
+        ).forEach { dao.putRoutine(it) }
         mapOf(
             "m-wake" to listOf("Drink a glass of water","Brush & freshen up","5-minute stretch","Make the bed","Check today's plan"),
             "m-office" to listOf("ID card","Laptop + charger","Keys & wallet","Water bottle","Check today's meetings"),
             "m-home" to listOf("Wash up","Log water","Gym if scheduled","Family time","Prep tomorrow's bag"),
             "m-sleep" to listOf("Phone on charge","Set alarm","Review tomorrow","Lights off","Gratitude note")
-        ).forEach { (k, l) -> l.forEachIndexed { i, s -> dao.putMItem(MomentItem(uid(), k, s, i)) } }
+        ).forEach { (k, l) -> l.forEachIndexed { i, s -> dao.putStep(RoutineStep(uid(), k, s, i)) } }
     }
 
     /**
@@ -174,7 +207,7 @@ object Repo {
         val demoRuns = dao.runsOnce().filter { r -> LEGACY_RUNS.any { it == listOf(r.momentId, r.done, r.total, missed[r.id] ?: "") } && r.note.isEmpty() }
         val lastFakeDay = (demoSleeps.map { it.date } + demoRuns.map { it.date }).maxOrNull()
         if (lastFakeDay != null && demoSleeps.size + demoRuns.size >= 3) {
-            val installDay = dstr(calOf(lastFakeDay).apply { add(Calendar.DAY_OF_YEAR, 1) })
+            val installDay = java.time.LocalDate.parse(lastFakeDay).plusDays(1).toString()
             // The app only ever records *today*, so nothing real can be dated before the install day.
             dao.delLogsBefore(installDay); dao.delSleepsBefore(installDay); dao.delRunsBefore(installDay)
             // Install day: the demo pre-filled 3 glasses and ticked walk + meditate; keep only what the user added.
@@ -194,9 +227,9 @@ object Repo {
         // 4) Demo places, unless renamed, run by the user, or used by a task.
         val usedPlaces = dao.tasksOnce().mapNotNull { it.placeId }.toSet()
         LEGACY_PLACES.forEach { (id, name) ->
-            val m = dao.moment(id) ?: return@forEach
+            val m = dao.routine(id) ?: return@forEach
             if (m.name == name && m.runs == 0 && id !in usedPlaces && dao.runsOnce().none { it.momentId == id }) {
-                dao.delMoment(id); dao.delMItemsOf(id)
+                dao.delRoutine(id); dao.delStepsOf(id)
             }
         }
         // 5) Example medicine (seeded disabled). Saved views and reviews are gone since DB v8.

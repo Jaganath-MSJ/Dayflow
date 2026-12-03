@@ -38,16 +38,10 @@ data class WidgetSetup(
 
 data class Prefs(
     val name: String = "",
-    /** 1.0.4 water goal in glasses. Read once by the v6 upgrade; the goal now lives on the water habit, in ml. */
-    val waterGoal: Int = 8,
     /** minutes between water reminders, counted from the last glass (60, 90, 120 or 180) */
     val waterInterval: Int = 120,
-    /** 1.0.4 water reminder window; replaced in phase 4 by the routine-based window (RELEASE_1.1.0 §11) */
-    val waterStart: String = "08:00", val waterEnd: String = "22:00",
     val wake: String = "06:30", val sleep: String = "23:00",
-    val quietEnabled: Boolean = false, val quietStart: String = "22:30", val quietEnd: String = "07:00",
-    val notifications: Boolean = true, val sound: Boolean = true, val accent: String = "dawn",
-    val focusMode: Boolean = false, val reviewEnabled: Boolean = true, val reviewTime: String = "20:00",
+    val notifications: Boolean = true,
     val sleeping: Boolean = false, val sleepStart: Long = 0L,
     /** home-screen widget background opacity, percent: 100 solid … 0 clear */
     val widgetAlpha: Int = 100,
@@ -92,19 +86,25 @@ data class Prefs(
     /** First day plan history is kept from (a new install's day); null = always (DB v7, see History.kt). */
     val historyFrom: String? = null,
 ) {
+    /** The wake-up time, minutes since midnight (the default when unreadable). */
+    val wakeMin: Int get() = com.dayflow.app.tmin(wake) ?: com.dayflow.app.rules.DEFAULT_WAKE
+    /** The sleep time, minutes since midnight (the default when unreadable). */
+    val sleepMin: Int get() = com.dayflow.app.tmin(sleep) ?: com.dayflow.app.rules.DEFAULT_SLEEP
+    /** When the morning briefing comes: its own time, or the wake-up time. */
+    val morningMin: Int get() = com.dayflow.app.tmin(morningAt) ?: wakeMin
+    /** When the evening wrap-up comes: its own time, or 1 h before the sleep time. */
+    val wrapUpMin: Int get() = com.dayflow.app.tmin(wrapUpAt) ?: (sleepMin - 60)
     /** Minutes since midnight of the last glass on [day], or null. */
     fun lastGlassOn(day: String): Int? = lastGlass?.split('|')?.takeIf { it.size == 2 && it[0] == day }?.get(1)?.toIntOrNull()
 }
 
 class PrefsStore(private val store: DataStore<Preferences>) {
     private object K {
-        val name = stringPreferencesKey("name"); val wg = intPreferencesKey("wg"); val wi = intPreferencesKey("wi")
-        val ws = stringPreferencesKey("ws"); val we = stringPreferencesKey("we")
+        // 1.0 keys no longer read ("wg", "ws", "we", "qe", "qs", "qn", "sound", "accent", "focus", "re", "rt") stay in old
+        // settings files untouched; they're ignored
+        val name = stringPreferencesKey("name"); val wi = intPreferencesKey("wi")
         val wake = stringPreferencesKey("wake"); val slp = stringPreferencesKey("slp")
-        val qe = booleanPreferencesKey("qe"); val qs = stringPreferencesKey("qs"); val qn = stringPreferencesKey("qn")
-        val notif = booleanPreferencesKey("notif"); val sound = booleanPreferencesKey("sound")
-        val accent = stringPreferencesKey("accent"); val focus = booleanPreferencesKey("focus")
-        val re = booleanPreferencesKey("re"); val rt = stringPreferencesKey("rt")
+        val notif = booleanPreferencesKey("notif")
         val sleeping = booleanPreferencesKey("sleeping"); val ss = longPreferencesKey("ss")
         val wbg = intPreferencesKey("wbg")
         /** true once the old built-in sample data has been removed (or never existed: fresh install). */
@@ -131,10 +131,8 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
-        Prefs(p[K.name] ?: "", p[K.wg] ?: 8, p[K.wi] ?: 120, p[K.ws] ?: "08:00", p[K.we] ?: "22:00",
-            p[K.wake] ?: "06:30", p[K.slp] ?: "23:00", p[K.qe] ?: false, p[K.qs] ?: "22:30", p[K.qn] ?: "07:00",
-            p[K.notif] ?: true, p[K.sound] ?: true, p[K.accent] ?: "dawn", p[K.focus] ?: false,
-            p[K.re] ?: true, p[K.rt] ?: "20:00", p[K.sleeping] ?: false, p[K.ss] ?: 0L, p[K.wbg] ?: 100,
+        Prefs(name = p[K.name] ?: "", waterInterval = p[K.wi] ?: 120, wake = p[K.wake] ?: "06:30", sleep = p[K.slp] ?: "23:00",
+            notifications = p[K.notif] ?: true, sleeping = p[K.sleeping] ?: false, sleepStart = p[K.ss] ?: 0L, widgetAlpha = p[K.wbg] ?: 100,
             theme = Theme.of(p[K.theme]), glassMl = p[K.glass] ?: 250,
             dayTypesOn = p[K.dtOn] ?: false, usualWeek = decodeWeek(p[K.usual]),
             welcomeDone = p[K.wDone] ?: false, welcomeAnswers = p[K.wAns]?.split(',')?.filter { it.isNotEmpty() } ?: emptyList(),
@@ -182,21 +180,10 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     }
     suspend fun lastGlass(day: String, minute: Int) = set { it[K.lastGlass] = "$day|$minute" }
     suspend fun name(v: String) = set { it[K.name] = v }
-    suspend fun waterGoal(v: Int) = set { it[K.wg] = v }
     suspend fun waterInterval(v: Int) = set { it[K.wi] = v }
-    suspend fun waterStart(v: String) = set { it[K.ws] = v }
-    suspend fun waterEnd(v: String) = set { it[K.we] = v }
     suspend fun wake(v: String) = set { it[K.wake] = v }
     suspend fun sleepTime(v: String) = set { it[K.slp] = v }
-    suspend fun quietEnabled(v: Boolean) = set { it[K.qe] = v }
-    suspend fun quietStart(v: String) = set { it[K.qs] = v }
-    suspend fun quietEnd(v: String) = set { it[K.qn] = v }
     suspend fun notifications(v: Boolean) = set { it[K.notif] = v }
-    suspend fun sound(v: Boolean) = set { it[K.sound] = v }
-    suspend fun accent(v: String) = set { it[K.accent] = v }
-    suspend fun focus(v: Boolean) = set { it[K.focus] = v }
-    suspend fun reviewEnabled(v: Boolean) = set { it[K.re] = v }
-    suspend fun reviewTime(v: String) = set { it[K.rt] = v }
     suspend fun sleeping(v: Boolean, start: Long) = set { it[K.sleeping] = v; it[K.ss] = start }
     suspend fun widgetAlpha(v: Int) = set { it[K.wbg] = v.coerceIn(0, 100) }
     // 1.1.0

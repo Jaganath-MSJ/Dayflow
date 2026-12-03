@@ -1,6 +1,5 @@
 package com.dayflow.app.rules
 
-import com.dayflow.app.calOf
 import com.dayflow.app.data.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,10 +14,10 @@ class PrototypeScoreTest {
     private val walk = Habit("walk", "Morning walk", "🚶", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "07:00", true, 1)
     private val read = Habit("read", "Read", "📖", "#fff", HabitType.Count, 20, "pages", "1|2|3|4|5|6", "21:00", true, 2)
     private fun routine(id: String, time: Int?, days: String = ALL_DAYS, kinds: String? = null, place: Boolean = false) =
-        Moment(id, id, if (place) MomentType.Place else MomentType.Routine, id, "•", "#fff", 0, null, 0,
+        Routine(id, id, if (place) RoutineType.Place else RoutineType.Routine, id, "•", "#fff", 0, null, 0,
             showOnHome = !place, days = days, usualTime = time, kinds = kinds)
     private fun task(id: String, date: String?, repeat: Repeat = Repeat.None, done: Boolean = false) =
-        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, calOf("2026-11-01").timeInMillis, 0)
+        Task(id, id, TaskKind.Note, date, null, null, repeat, false, done, null, com.dayflow.app.startOfDayMs("2026-11-01"), 0)
 
     // applyPreset('office'): Holiday pauses Before office and Back home
     private val routines = listOf(routine("wake", 390), routine("office", 540, "1|2|3|4|5", "office|home|sick|travel".replace("home|", "")),

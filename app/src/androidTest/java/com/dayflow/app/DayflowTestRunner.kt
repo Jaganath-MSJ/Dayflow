@@ -11,8 +11,18 @@ import com.dayflow.app.data.Repo
 class DayflowTestRunner : AndroidJUnitRunner() {
     override fun callApplicationOnCreate(app: Application) {
         Repo.setupForTests(app)
+        // WorkManager's reminder passes would run at the real time, in the middle of whatever test is running, and
+        // post or clear its notifications. Tests run passes themselves (runReminders); queued work is still recorded.
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder()
+            .setExecutor(androidx.work.testing.SynchronousExecutor()).setWorkerFactory(NoBackgroundPasses).build())
         // UI tests start on Today, not the welcome screens
         kotlinx.coroutines.runBlocking { com.dayflow.app.data.SettingsRepo.store.welcome(true, emptyList()) }
         super.callApplicationOnCreate(app)
     }
+}
+
+/** Every queued pass finishes at once without doing anything (see [DayflowTestRunner]). */
+private object NoBackgroundPasses : androidx.work.WorkerFactory() {
+    override fun createWorker(appContext: android.content.Context, workerClassName: String, workerParameters: androidx.work.WorkerParameters) =
+        object : androidx.work.Worker(appContext, workerParameters) { override fun doWork() = Result.success() }
 }

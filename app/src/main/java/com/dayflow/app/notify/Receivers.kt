@@ -61,7 +61,7 @@ suspend fun handleAction(ctx: Context, action: String?, key: String, date: Strin
             if (a != null && key == "run:${a.startedAt}") when (action) {
                 A.RUN_DONE -> if (ref !in uncsv(a.checked)) RoutineRepo.toggleStep(ref)
                 A.RUN_SKIP -> if (ref !in uncsv(a.skipped)) RoutineRepo.skipStep(ref)
-                else -> RoutineRepo.finishMoment()
+                else -> RoutineRepo.finishRoutine()
             }
             return   // the running notification updates itself (Repo.touch)
         }

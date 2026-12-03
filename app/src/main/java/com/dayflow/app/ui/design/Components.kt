@@ -113,14 +113,16 @@ fun DfIconTile(icon: ImageVector, hue: Color, modifier: Modifier = Modifier) {
 
 /** A small rounded label. [selected] fills it with the accent; with [onClick] it becomes a 48 dp-tall chip. */
 @Composable
-fun DfPill(text: String, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null, check: Boolean = true, onClick: (() -> Unit)? = null) {
+fun DfPill(text: String, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null, check: Boolean = true,
+    onClick: (() -> Unit)? = null) {
     val bg = if (selected) Df.colors.acc else Df.colors.surf2
     val fg = if (selected) Df.colors.accInk else Df.colors.mut
     val pill = Modifier.clip(RoundedCornerShape(Radius.pill)).background(bg)
     val content: @Composable () -> Unit = {
         Row(pill.padding(horizontal = if (onClick != null) 14.dp else 9.dp, vertical = if (onClick != null) 8.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            if (selected && onClick != null && check) { Icon(Icons.Filled.Check, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.xs)) }
+            if (selected && onClick != null && check) { Icon(Icons.Filled.Check, null, tint = fg,
+                modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.xs)) }
             else if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(Space.xs)) }
             Text(text, style = Df.type.label, color = fg, maxLines = 1)
         }
@@ -255,9 +257,7 @@ fun DfCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String,
 @Composable
 fun formatTime(hhmm: String?): String {
     val t = hhmm?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return ""
-    val ctx = LocalContext.current
-    val cal = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, t.hour); set(java.util.Calendar.MINUTE, t.minute) }
-    return DateFormat.getTimeFormat(ctx).format(cal.time)
+    return com.dayflow.app.fmtClock(LocalContext.current, t.hour * 60 + t.minute)
 }
 
 /**
@@ -283,7 +283,7 @@ fun DfTimeField(label: String, value: String?, onChange: (String) -> Unit, modif
         val state = rememberTimePickerState(start.hour, start.minute, DateFormat.is24HourFormat(LocalContext.current))
         DfDialog(
             title = label,
-            confirm = stringResource(R.string.ds_ok) to { onChange("%02d:%02d".format(state.hour, state.minute)); open = false },
+            confirm = stringResource(R.string.ds_ok) to { onChange(com.dayflow.app.hhmm(state.hour * 60 + state.minute)); open = false },
             dismiss = stringResource(R.string.ds_cancel) to { open = false },
             onDismissRequest = { open = false },
         ) {
@@ -394,7 +394,8 @@ fun DfToastHost(state: DfToastState, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically) {
             Text(m.text, style = Df.type.bodyStrong, color = c.bg, modifier = Modifier.weight(1f).padding(vertical = Space.s),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            m.undo?.let { undo -> DfTextButton(stringResource(R.string.ds_undo), { undo(); state.dismiss() }, color = if (c.isDark) LightColors.accText else DarkColors.acc) }
+            m.undo?.let { undo -> DfTextButton(stringResource(R.string.ds_undo), { undo(); state.dismiss() },
+                color = if (c.isDark) LightColors.accText else DarkColors.acc) }
         }
     }
 }
@@ -492,7 +493,8 @@ fun DfDayPills(days: Set<Int>, onToggle: (Int) -> Unit, short: List<String>, lon
                 .background(if (on) Df.colors.acc else Df.colors.surf2)
                 .toggleable(on, role = Role.Checkbox) { onToggle(d) }
                 .semantics { contentDescription = long[d] }, contentAlignment = Alignment.Center) {
-                Text(short[d], style = if (on) Df.type.label.copy(fontWeight = FontWeight.Bold) else Df.type.label, color = if (on) Df.colors.accInk else Df.colors.mut)
+                Text(short[d], style = if (on) Df.type.label.copy(fontWeight = FontWeight.Bold) else Df.type.label,
+                    color = if (on) Df.colors.accInk else Df.colors.mut)
             }
         }
     }

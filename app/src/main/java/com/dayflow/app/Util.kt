@@ -2,28 +2,36 @@ package com.dayflow.app
 
 import android.graphics.Color as AColor
 import androidx.compose.ui.graphics.Color
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
+/** Logs a handled error (A6): nothing is swallowed without a trace in `adb logcat -s Dayflow`. */
+fun logError(what: String, e: Throwable) { android.util.Log.w("Dayflow", what, e) }
+
 fun uid(): String = UUID.randomUUID().toString().take(18)
 fun pad(n: Int) = if (n < 10) "0$n" else "$n"
-fun dstr(c: Calendar): String = "${c.get(Calendar.YEAR)}-${pad(c.get(Calendar.MONTH)+1)}-${pad(c.get(Calendar.DAY_OF_MONTH))}"
 /**
  * The app's clock. Everything that asks "what time is it" goes through [nowMs]; tests set [AppClock.now] (e.g. to
  * 01:00, to check the hours before the app day ends at 4 am).
  */
 object AppClock { @Volatile var now: () -> Long = { System.currentTimeMillis() } }
 fun nowMs() = AppClock.now()
-fun nowCal(): Calendar = Calendar.getInstance().apply { timeInMillis = nowMs() }
+/*
+ * Dates and times: java.time only (C2), always through the app clock and the phone's time zone. Days are stored as
+ * "yyyy-MM-dd" (LocalDate.toString()), times of day as minutes since midnight or "HH:mm".
+ */
+/** The routine [ms] as the phone's local date and time. */
+fun localOf(ms: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
+/** Now, by the app clock, as the phone's local date and time. */
+fun nowLocal(): LocalDateTime = localOf(nowMs())
 /** The calendar day. For the day the person is living (Today, habits, water, tasks) use routineDay(), which ends at 4 am. */
-fun today(): String = dstr(nowCal())
-fun addDays(n: Int): Calendar { val c = nowCal(); c.add(Calendar.DAY_OF_YEAR, n); return c }
-fun calOf(date: String): Calendar {
-    val p = date.split("-"); val c = Calendar.getInstance()
-    c.set(p[0].toInt(), p[1].toInt()-1, p[2].toInt(), 0, 0, 0); c.set(Calendar.MILLISECOND, 0); return c
-}
-fun calOfMs(ms: Long): Calendar { val c = Calendar.getInstance(); c.timeInMillis = ms; return c }
+fun today(): String = nowLocal().toLocalDate().toString()
+/** The first routine of [date] ("yyyy-MM-dd"), in ms. */
+fun startOfDayMs(date: String): Long = LocalDate.parse(date).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 /** Minutes since midnight for "HH:mm", or null if blank/malformed (user-entered times are free text). */
 fun tmin(t: String?): Int? {
     val p = t?.trim()?.split(":") ?: return null
@@ -31,10 +39,29 @@ fun tmin(t: String?): Int? {
     val h = p[0].toIntOrNull() ?: return null; val m = p[1].toIntOrNull() ?: return null
     return if (h in 0..23 && m in 0..59) h * 60 + m else null
 }
+/** "HH:mm" for minutes since midnight; wraps, so 1500 is "01:00" and -30 is "23:30". */
+fun hhmm(minutes: Int): String { val m = ((minutes % 1440) + 1440) % 1440; return "${pad(m / 60)}:${pad(m % 60)}" }
+/** Minutes since midnight of the routine [ms] (phone time zone). */
+fun minuteOfDay(ms: Long): Int = localOf(ms).let { it.hour * 60 + it.minute }
+/** Sorts after every real time of day: "no time set" goes last. */
+const val NO_TIME = 9999
+/** 12:00, minutes since midnight. */
+const val NOON = 720
 /** Canonical "HH:mm" for a valid time string, else null. */
-fun normTime(t: String?): String? = tmin(t)?.let { "${pad(it / 60)}:${pad(it % 60)}" }
-fun nowMin(): Int { val c = nowCal(); return c.get(Calendar.HOUR_OF_DAY)*60 + c.get(Calendar.MINUTE) }
-fun fmtMin(m: Int) = fmtT("${pad(m/60)}:${pad(m%60)}")
+fun normTime(t: String?): String? = tmin(t)?.let(::hhmm)
+/** Minutes since midnight now, by the app clock. */
+fun nowMin(): Int = minuteOfDay(nowMs())
+fun fmtMin(m: Int) = fmtT(hhmm(m))
+/**
+ * [minutes] since midnight as the phone shows time: 12 or 24 hour, in the phone's language (ISS-31). For screens
+ * and notifications alike.
+ */
+fun fmtClock(ctx: android.content.Context, minutes: Int): String {
+    val m = ((minutes % 1440) + 1440) % 1440
+    val skeleton = if (android.text.format.DateFormat.is24HourFormat(ctx)) "Hm" else "hm"
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
+    return java.time.LocalTime.of(m / 60, m % 60).format(java.time.format.DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+}
 fun fmtT(t: String?): String {
     if (t.isNullOrBlank()) return ""
     val mins = tmin(t) ?: return t
@@ -47,10 +74,6 @@ fun fmtMl(ml: Int): String = if (ml >= 1000) litres(ml) + " L" else "$ml ml"
 /** ml as litres without trailing zeros: 1250 → "1.25", 2000 → "2", 750 → "0.75". */
 fun litres(ml: Int): String = String.format(Locale.US, "%.2f", ml / 1000.0).trimEnd('0').trimEnd('.')
 fun fmtDur(min: Int) = "${min/60}h ${pad(min%60)}m"
-fun dow(c: Calendar) = c.get(Calendar.DAY_OF_WEEK) - 1
-fun last7(): List<String> = (6 downTo 0).map { dstr(addDays(-it)) }
-fun weekDays(offset: Int): List<Calendar> = (6 downTo 0).map { addDays(offset*7 - it) }
-fun weekKey(c: Calendar): String { val x = c.clone() as Calendar; x.add(Calendar.DAY_OF_YEAR, -dow(x)); return dstr(x) }
 fun col(hex: String): Color = Color(AColor.parseColor(hex))
 fun colA(hex: String, a: Float): Color = col(hex).copy(alpha = a)
 fun norm(s: String) = s.lowercase(Locale.US).replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim()

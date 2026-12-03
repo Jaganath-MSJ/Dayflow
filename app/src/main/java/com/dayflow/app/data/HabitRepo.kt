@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 /** Habits and their daily logs: values, done, streaks, schedules. */
 object HabitRepo {
@@ -37,7 +36,8 @@ object HabitRepo {
         else dao.habit(h)?.let { if (doneHabit(it, d)) { Repo.clearReminders("h:$h:$d")
             // "Habits left before bed" goes once the last habit planned today (weekday and kind of day) is done (B6)
             val day = java.time.LocalDate.parse(d); val kind = com.dayflow.app.rules.kindOf(day, DayRepo.kindSetup())
-            if (dao.habitsOnce().none { x -> x.id != WATER_ID && com.dayflow.app.rules.habitPlanned(x, com.dayflow.app.rules.dowOf(day), kind) && !doneHabit(x, d) })
+            if (dao.habitsOnce().none { x -> x.id != WATER_ID && com.dayflow.app.rules.habitPlanned(x, com.dayflow.app.rules.dowOf(day),
+                kind) && !doneHabit(x, d) })
                 Repo.clearReminders("bed:$d") } }
         Repo.touch()
     }
@@ -49,12 +49,6 @@ object HabitRepo {
     suspend fun bumpHabit(id: String, d: Int) {
         val h = dao.habit(id) ?: return
         addLog(routineDay(), id, d, h.goal)
-    }
-    /** Idempotent completion, used by notification actions (which may be stale). */
-    suspend fun completeHabit(id: String) {
-        val h = dao.habit(id) ?: return
-        val goal = if (h.type == HabitType.Count) h.goal else 1
-        if (logVal(routineDay(), id) < goal) setLog(routineDay(), id, goal)
     }
     /** Adds or updates a habit. */
     suspend fun save(h: Habit) { dao.putHabit(h); Repo.touch() }

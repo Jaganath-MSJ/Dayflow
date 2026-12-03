@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.Flow
  */
 @Entity("task_done", primaryKeys = ["taskId", "date"], indices = [Index("date")]) data class TaskDone(val taskId: String, val date: String, val ts: Long)
 @Entity("task_items") data class TaskItem(@PrimaryKey val id: String, val taskId: String, val text: String, val done: Boolean, val sortOrder: Int)
-@Entity("moments") data class Moment(
-    @PrimaryKey val id: String, val mkey: String?, val type: MomentType, val name: String, val icon: String,
+@Entity("moments") data class Routine(
+    @PrimaryKey val id: String, val mkey: String?, val type: RoutineType, val name: String, val icon: String,
     val color: String, val runs: Int, val lastRun: Long?, val sortOrder: Int,
     /**
      * On Today (DB v2). Since 1.1.0 a routine is on Today unless **paused**, so false = paused ("Pause routine":
@@ -44,11 +44,11 @@ import kotlinx.coroutines.flow.Flow
     /** kinds of day it is on ([DayKind] ids, "|"-joined); null = every kind (DB v6) */
     val kinds: String? = null)
 /** A checklist step. [minutes]: how long it usually takes, for "about 11 min" and "x min late" (DB v6). */
-@Entity("moment_items") data class MomentItem(@PrimaryKey val id: String, val momentId: String, val text: String, val sortOrder: Int,
+@Entity("moment_items") data class RoutineStep(@PrimaryKey val id: String, val momentId: String, val text: String, val sortOrder: Int,
     val minutes: Int? = null)
 /** A finished routine. The steps left unticked are rows in [RunMissed] (DB v6; "|"-joined text before). */
 /** Indexed by [date] (DB v8): today's runs are looked up by day. */
-@Entity("moment_runs", indices = [Index("date")]) data class MomentRun(
+@Entity("moment_runs", indices = [Index("date")]) data class RoutineRun(
     @PrimaryKey val id: String, val momentId: String, val date: String, val ts: Long,
     val done: Int, val total: Int, val note: String)
 /** A step left unticked when a routine was finished; "Did you forget?" counts these (DB v6, ISS-26). */
@@ -119,23 +119,23 @@ import kotlinx.coroutines.flow.Flow
     @Upsert suspend fun putTaskDone(d: TaskDone)
     @Query("DELETE FROM task_done WHERE taskId = :id AND date = :d") suspend fun delTaskDone(id: String, d: String)
 
-    @Query("SELECT * FROM moments ORDER BY sortOrder") fun moments(): Flow<List<Moment>>
-    @Query("SELECT * FROM moments ORDER BY sortOrder") suspend fun momentsOnce(): List<Moment>
-    @Query("SELECT * FROM moments WHERE id=:id") suspend fun moment(id: String): Moment?
-    @Upsert suspend fun putMoment(m: Moment)
-    @Query("DELETE FROM moments WHERE id=:id") suspend fun delMoment(id: String)
+    @Query("SELECT * FROM moments ORDER BY sortOrder") fun routines(): Flow<List<Routine>>
+    @Query("SELECT * FROM moments ORDER BY sortOrder") suspend fun routinesOnce(): List<Routine>
+    @Query("SELECT * FROM moments WHERE id=:id") suspend fun routine(id: String): Routine?
+    @Upsert suspend fun putRoutine(m: Routine)
+    @Query("DELETE FROM moments WHERE id=:id") suspend fun delRoutine(id: String)
 
-    @Query("SELECT * FROM moment_items ORDER BY sortOrder") fun mitems(): Flow<List<MomentItem>>
-    @Query("SELECT * FROM moment_items ORDER BY sortOrder") suspend fun mitemsOnce(): List<MomentItem>
-    @Upsert suspend fun putMItem(i: MomentItem)
-    @Query("DELETE FROM moment_items WHERE id=:id") suspend fun delMItem(id: String)
-    @Query("DELETE FROM moment_items WHERE momentId=:id") suspend fun delMItemsOf(id: String)
+    @Query("SELECT * FROM moment_items ORDER BY sortOrder") fun steps(): Flow<List<RoutineStep>>
+    @Query("SELECT * FROM moment_items ORDER BY sortOrder") suspend fun stepsOnce(): List<RoutineStep>
+    @Upsert suspend fun putStep(i: RoutineStep)
+    @Query("DELETE FROM moment_items WHERE id=:id") suspend fun delStep(id: String)
+    @Query("DELETE FROM moment_items WHERE momentId=:id") suspend fun delStepsOf(id: String)
 
-    @Query("SELECT * FROM moment_runs ORDER BY ts DESC") fun runs(): Flow<List<MomentRun>>
-    @Query("SELECT * FROM moment_runs ORDER BY ts DESC") suspend fun runsOnce(): List<MomentRun>
-    /** ids of moments completed on day [d] — they are hidden from home until the next day */
+    @Query("SELECT * FROM moment_runs ORDER BY ts DESC") fun runs(): Flow<List<RoutineRun>>
+    @Query("SELECT * FROM moment_runs ORDER BY ts DESC") suspend fun runsOnce(): List<RoutineRun>
+    /** ids of routines completed on day [d] — they are hidden from home until the next day */
     @Query("SELECT DISTINCT momentId FROM moment_runs WHERE date = :d") suspend fun completedOn(d: String): List<String>
-    @Upsert suspend fun putRun(r: MomentRun)
+    @Upsert suspend fun putRun(r: RoutineRun)
 
     @Query("SELECT * FROM sleep ORDER BY end DESC") fun sleeps(): Flow<List<SleepEntry>>
     @Query("SELECT * FROM sleep ORDER BY end DESC") suspend fun sleepsOnce(): List<SleepEntry>
@@ -176,6 +176,7 @@ import kotlinx.coroutines.flow.Flow
     @Upsert suspend fun putMedTime(t: MedTime)
 
     @Query("SELECT * FROM run_missed") suspend fun missedOnce(): List<RunMissed>
+    @Query("DELETE FROM run_missed WHERE runId = :runId") suspend fun delMissedOf(runId: String)
     @Upsert suspend fun putMissed(m: RunMissed)
     @Query("DELETE FROM moment_runs WHERE id = :id") suspend fun delRun(id: String)
 
@@ -217,24 +218,25 @@ import kotlinx.coroutines.flow.Flow
 
     // ── DB v8: read only what's needed (docs/DB_OPTIMIZATION.md R1, R5, R6) ──
     // one day (widgets, reminders, the daily roll); moment_runs and task_done are indexed by date
-    @Query("SELECT * FROM moment_runs WHERE date = :d ORDER BY ts DESC") suspend fun runsOn(d: String): List<MomentRun>
+    @Query("SELECT * FROM moment_runs WHERE date = :d ORDER BY ts DESC") suspend fun runsOn(d: String): List<RoutineRun>
     @Query("SELECT * FROM routine_skips WHERE date = :d") suspend fun skipsOn(d: String): List<RoutineSkip>
     @Query("SELECT * FROM task_done WHERE date = :d") suspend fun taskDoneOn(d: String): List<TaskDone>
     @Query("SELECT * FROM task_items WHERE taskId IN (:ids) ORDER BY sortOrder") suspend fun itemsOf(ids: List<String>): List<TaskItem>
     @Query("SELECT * FROM task_items WHERE taskId = :id ORDER BY sortOrder") suspend fun itemsOf(id: String): List<TaskItem>
     @Query("SELECT * FROM task_items WHERE id = :id") suspend fun item(id: String): TaskItem?
-    @Query("SELECT * FROM moment_items WHERE momentId = :id ORDER BY sortOrder") suspend fun mitemsOf(id: String): List<MomentItem>
+    @Query("SELECT * FROM moment_items WHERE momentId = :id ORDER BY sortOrder") suspend fun stepsOf(id: String): List<RoutineStep>
     /** Tasks still in play: open, repeating, or finished since [sinceMs] (finished long ago ones are only read on demand). */
     @Query("SELECT * FROM tasks WHERE done = 0 OR `repeat` != 'none' OR doneAt IS NULL OR doneAt >= :sinceMs ORDER BY sortOrder")
     fun liveTasks(sinceMs: Long): Flow<List<Task>>
     @Query("SELECT * FROM tasks WHERE done = 0 OR `repeat` != 'none' OR doneAt IS NULL OR doneAt >= :sinceMs ORDER BY sortOrder")
     suspend fun liveTasksOnce(sinceMs: Long): List<Task>
     @Query("SELECT * FROM tasks WHERE done = 0 OR `repeat` != 'none' ORDER BY sortOrder") suspend fun openTasksOnce(): List<Task>
-    @Query("SELECT i.* FROM task_items i JOIN tasks t ON t.id = i.taskId WHERE t.done = 0 OR t.`repeat` != 'none' OR t.doneAt IS NULL OR t.doneAt >= :sinceMs ORDER BY i.sortOrder")
+    @Query("SELECT i.* FROM task_items i JOIN tasks t ON t.id = i.taskId " +
+        "WHERE t.done = 0 OR t.`repeat` != 'none' OR t.doneAt IS NULL OR t.doneAt >= :sinceMs ORDER BY i.sortOrder")
     fun liveItems(sinceMs: Long): Flow<List<TaskItem>>
     // a window of history for the screens (from = the oldest day they need, at least 400 days back)
     @Query("SELECT * FROM habit_logs WHERE date >= :from") fun logsSince(from: String): Flow<List<HabitLog>>
-    @Query("SELECT * FROM moment_runs WHERE date >= :from ORDER BY ts DESC") fun runsSince(from: String): Flow<List<MomentRun>>
+    @Query("SELECT * FROM moment_runs WHERE date >= :from ORDER BY ts DESC") fun runsSince(from: String): Flow<List<RoutineRun>>
     @Query("SELECT * FROM task_done WHERE date >= :from") fun taskDoneSince(from: String): Flow<List<TaskDone>>
     @Query("SELECT * FROM med_logs WHERE date >= :from") fun medLogsSince(from: String): Flow<List<MedLog>>
     @Query("SELECT * FROM sleep WHERE date >= :from ORDER BY `end` DESC") fun sleepsSince(from: String): Flow<List<SleepEntry>>
@@ -246,8 +248,8 @@ import kotlinx.coroutines.flow.Flow
     fun firstDay(): Flow<String?>
 }
 
-@Database(entities = [Habit::class, HabitLog::class, Task::class, TaskItem::class, Moment::class,
-    MomentItem::class, MomentRun::class, SleepEntry::class, Medicine::class, MedLog::class,
+@Database(entities = [Habit::class, HabitLog::class, Task::class, TaskItem::class, Routine::class,
+    RoutineStep::class, RoutineRun::class, SleepEntry::class, Medicine::class, MedLog::class,
     Active::class, Notified::class, Snooze::class, TaskDone::class,
     MedTime::class, RunMissed::class, DayKind::class, DayKindChange::class, DayEdit::class, RoutineSkip::class,
     PlanVersion::class],

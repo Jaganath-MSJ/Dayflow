@@ -87,7 +87,7 @@ class HistoryTest {
     }
 
     @Test fun aRoutinesWeekdaysChangedTodayKeepYesterday() {
-        val wake = runBlocking { dao.moment("m-wake")!! }
+        val wake = runBlocking { dao.routine("m-wake")!! }
         val before = read { routinesOn(yesterday).map { it.id } }
         assertTrue("m-wake" in before)
         val off = (0..6).filter { it != yesterday.dayOfWeek.value % 7 }.joinToString("|")
@@ -97,7 +97,7 @@ class HistoryTest {
 
     @Test fun aRoutineAddedTodayIsNotMissedYesterday() {
         val before = read { scoreOn(yesterday) }
-        runBlocking { dao.putMoment(Moment("m-new", null, MomentType.Routine, "Gym", "🏋️", "#fff", 0, null, 9, usualTime = 1100)) }
+        runBlocking { dao.putRoutine(Routine("m-new", null, RoutineType.Routine, "Gym", "🏋️", "#fff", 0, null, 9, usualTime = 1100)) }
         assertFalse(read { routinesOn(yesterday).any { it.id == "m-new" } })
         assertEquals(before, read { scoreOn(yesterday) })
     }

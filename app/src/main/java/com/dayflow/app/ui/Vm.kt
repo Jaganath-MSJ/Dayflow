@@ -9,20 +9,27 @@ import com.dayflow.app.data.*
 import com.dayflow.app.ui.design.DfToastState
 import com.dayflow.app.ui.nav.Nav
 import com.dayflow.app.ui.nav.Route
+import com.dayflow.app.ui.nav.UiSheet
+import com.dayflow.app.ui.nav.backStackOf
+import com.dayflow.app.ui.nav.saved
+import com.dayflow.app.ui.nav.sheetOf
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 /** Days of history the screens hold (streaks look back 370 days). */
 const val HISTORY_DAYS = 400L
+private const val NAV_KEY = "nav"; private const val SHEET_KEY = "sheet"
 
-class Vm(app: Application) : AndroidViewModel(app) {
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)   // flatMapLatest
+class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
     /** Compose State backed by a DB flow: reading `.value` in a composable subscribes it to updates. */
     private fun <T> Flow<T>.asState(initial: T): State<T> {
         val s = mutableStateOf(initial)
-        viewModelScope.launch { collect { s.value = it } }
+        // a database that can't be opened shows the problem screen instead of crashing (A6)
+        viewModelScope.launch { catch { Repo.reportProblem(it) }.collect { s.value = it } }
         return s
     }
     /*
@@ -41,6 +48,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun startMs(d: java.time.LocalDate) = d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     val prefs = SettingsRepo.store.flow.asState(Prefs())
+    /** The settings (theme, welcome) have loaded: the launch screen can go (P7). */
+    var ready by mutableStateOf(false); private set
+    init { viewModelScope.launch { runCatching { SettingsRepo.store.flow.first() }; ready = true } }
     val habits = HabitRepo.habits.asState(emptyList())
     val logs = windowed { Repo.dao.logsSince(it) }.asState(emptyList())
     val tasks = kotlinx.coroutines.flow.combine(windowFrom, allTasks) { f, all -> f to all }
@@ -49,8 +59,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { (f, all) -> if (all) Repo.dao.items() else Repo.dao.liveItems(startMs(f)) }.asState(emptyList())
     /** The first day with any history (Progress can go back to it), from the database rather than the window. */
     val firstDay = Repo.dao.firstDay().asState(null)
-    val moments = RoutineRepo.moments.asState(emptyList())
-    val mitems = RoutineRepo.mitems.asState(emptyList())
+    val routines = RoutineRepo.routines.asState(emptyList())
+    val steps = RoutineRepo.steps.asState(emptyList())
     val runs = windowed { Repo.dao.runsSince(it) }.asState(emptyList())
     val sleeps = windowed { Repo.dao.sleepsSince(it) }.asState(emptyList())
     val meds = MedicineRepo.meds.asState(emptyList())
@@ -75,37 +85,76 @@ class Vm(app: Application) : AndroidViewModel(app) {
     internal val skipsByDay by derivedStateOf { skips.value.groupBy { it.date } }
     internal val medLogIndex by derivedStateOf { medLogs.value.associateBy { it.date to it.medId } }
 
-    /** Where the app is: tabs, pages and the runner (survives rotation with the ViewModel). */
-    val nav = Nav()
+    /*
+     * Worked out once and kept until what they're made from changes (P1, P3), not on every redraw or every minute
+     * tick: the app day, the kind-of-day setup, streaks, habit page numbers and day scores.
+     */
+    /** The app day; read [minute] so it flips at 4 am, but only tells its readers when the day really changes. */
+    internal val appDay by derivedStateOf(structuralEqualityPolicy()) { minute; java.time.LocalDate.parse(routineDay()) }
+    internal val kindSetupNow by derivedStateOf(structuralEqualityPolicy()) {
+        com.dayflow.app.rules.KindSetup(prefs.value.dayTypesOn, kinds.value.map { com.dayflow.app.rules.KindDef(it.id, it.newPaused) },
+            prefs.value.usualWeek, kindChanges.value.associate { java.time.LocalDate.parse(it.date) to it.kindId })
+    }
+    /** Every habit's streak now, by id. */
+    internal val streaks by derivedStateOf { habits.value.associate { it.id to computeStreak(it) } }
+    /** Habit page numbers, by habit id; filled as pages are opened. */
+    internal val statsMemo by derivedStateOf { appDay; kindSetupNow; habits.value; history; logIndex; HashMap<String, HabitStats>() }
+    /** Day scores, by day; filled as days are shown, emptied when anything a score uses changes. */
+    internal val scoreMemo by derivedStateOf {
+        appDay; kindSetupNow; habits.value; logIndex; tasks.value; doneByDay; routines.value; runsByDay; skipsByDay; history
+        HashMap<java.time.LocalDate, DayScore>()
+    }
+
+    /**
+     * Where the app is: tabs, pages and the runner. Survives rotation with the ViewModel, and Android stopping the
+     * app in the background through the SavedStateHandle (A5).
+     */
+    val nav = Nav(backStackOf(handle.get<ArrayList<String>>(NAV_KEY)))
     /** Messages at the bottom of the screen, optionally with Undo. */
     val toasts = DfToastState()
     /** The 1.1.0 bottom sheet open now, if any. */
-    var uiSheet by mutableStateOf<com.dayflow.app.ui.nav.UiSheet?>(null)
+    var uiSheet by mutableStateOf<UiSheet?>(handle.get<String>(SHEET_KEY)?.let(::sheetOf))
+    // keep the saved copies current: they're what comes back after the process is stopped (A5)
+    init {
+        viewModelScope.launch { snapshotFlow { ArrayList(nav.backStack.map { it.saved() }) }.collect { handle[NAV_KEY] = it } }
+        viewModelScope.launch { snapshotFlow { uiSheet?.saved() }.collect { handle[SHEET_KEY] = it } }
+    }
 
     /** Runs [action]; when it returns an undo, shows [message] with Undo. */
-    fun undoable(message: String, action: suspend () -> (suspend () -> Unit)?) = run {
-        val undo = action() ?: return@run
-        say(message) { run { undo() } }
+    fun undoable(message: String, action: suspend () -> (suspend () -> Unit)?) = act {
+        val undo = action() ?: return@act
+        say(message) { act { undo() } }
     }
     /** The full-screen routine runner is open. Setting it opens or closes the runner page. */
     var runner: Boolean
         get() = Route.Runner in nav.backStack
         set(v) { if (v) nav.open(Route.Runner) else nav.close(Route.Runner) }
-    /** today's date, kept current while the app stays open (so "completed today" resets after midnight) */
-    var day by mutableStateOf(today()); private set
-    /** minutes since midnight, refreshed with [day]: time-based UI (Up next, greeting, the arc) recomposes on it */
+    /** Minutes since midnight, refreshed every 30 s: time-based UI (Up next, greeting, the arc, the app day) recomposes on it. */
     var minute by mutableStateOf(nowMin()); private set
     // first run: the welcome screens (RELEASE_1.1.0 §2)
-    init { viewModelScope.launch { Repo.init(getApplication()); if (!SettingsRepo.current().welcomeDone) nav.open(Route.Welcome) } }
+    init { viewModelScope.launch {
+        // a failure is in Repo.problem (the database problem screen), not a crash (A6)
+        if (runCatching { Repo.init(getApplication()) }.isFailure) return@launch
+        if (!SettingsRepo.current().welcomeDone) nav.open(Route.Welcome)
+    } }
+    // a write that failed: say so instead of crashing or doing nothing (A6)
+    init { viewModelScope.launch { Repo.writeErrors.collect { say(getApplication<Application>().getString(com.dayflow.app.R.string.err_save)) } } }
     init { viewModelScope.launch { while (true) { kotlinx.coroutines.delay(30_000)
-        today().let { if (it != day) day = it }; minute = nowMin() } } }
+        minute = nowMin() } } }
 
-    fun run(block: suspend () -> Unit) = viewModelScope.launch { block() }
+    /**
+     * Runs a user action. App-wide (Repo.writes), so a save finishes even if the screen closes or the activity is
+     * finished (A1); a failure is logged and shown as "Couldn't save" (A6).
+     */
+    fun act(block: suspend () -> Unit) = Repo.writes.launch { block() }
     fun say(m: String, undo: (() -> Unit)? = null) = toasts.show(m, undo)
-    fun itemsOf(id: String) = items.value.filter { it.taskId == id }.sortedBy { it.sortOrder }
-    fun mitemsOf(id: String) = mitems.value.filter { it.momentId == id }.sortedBy { it.sortOrder }
-    fun moment(id: String?) = moments.value.find { it.id == id }
+    // grouped once per change, not filtered and sorted per row on every redraw (P4)
+    private val itemsByTask by derivedStateOf { items.value.groupBy { it.taskId }.mapValues { (_, l) -> l.sortedBy { it.sortOrder } } }
+    private val stepsByRoutine by derivedStateOf { steps.value.groupBy { it.momentId }.mapValues { (_, l) -> l.sortedBy { it.sortOrder } } }
+    fun itemsOf(id: String): List<TaskItem> = itemsByTask[id].orEmpty()
+    fun stepsOf(id: String): List<RoutineStep> = stepsByRoutine[id].orEmpty()
+    fun routine(id: String?) = routines.value.find { it.id == id }
 
     /** Opens (or continues) a routine in the full-screen runner. */
-    fun startMoment(id: String) = run { RoutineRepo.startMoment(id); runner = true }
+    fun startRoutine(id: String) = act { RoutineRepo.startRoutine(id); runner = true }
 }

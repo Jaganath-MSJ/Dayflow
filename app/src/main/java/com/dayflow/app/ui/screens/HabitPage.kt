@@ -39,35 +39,34 @@ import java.time.temporal.TemporalAdjusters
 fun HabitPage(vm: Vm, id: String) {
     val h = vm.habits.value.find { it.id == id } ?: run { LaunchedEffect(id) { vm.nav.back() }; return }
     val water = h.id == WATER_ID
-    val today = vm.appDate(); val ks = vm.kindSetup()
-    // each day by the habit as it was then (plan history): not planned before it existed or on its old weekdays
-    val planned = { d: LocalDate -> vm.habitAt(h, d)?.let { habitPlanned(it, dowOf(d), kindOf(d, ks)) } ?: false }
+    val today = vm.appDate(); val stats = vm.habitStats(h); val ks = vm.kindSetup()
+    val planned = { d: LocalDate -> vm.habitPlannedOn(h, d, ks) }
     val done = { d: LocalDate -> vm.habitDone(h, d) }
     val days14 = (13 downTo 0).map { today.minusDays(it.toLong()) }
-    val p14 = days14.filter(planned)
-    val pct = if (p14.isEmpty()) 0 else p14.count(done) * 100 / p14.size
-    val history = (370 downTo 0).map { today.minusDays(it.toLong()) }
     val long = stringArrayResource(R.array.dow_long).toList()
     Column(Modifier.fillMaxSize()) {
         DfTopBar(if (water) stringResource(R.string.water) else h.name, onBack = { vm.nav.back() }) {
-            if (water) DfIconButton(Icons.Filled.Settings, stringResource(R.string.settings_water), { vm.nav.open(Route.SettingsPage(com.dayflow.app.ui.nav.SettingsSection.Water)) })
+            if (water) DfIconButton(Icons.Filled.Settings, stringResource(R.string.settings_water),
+                { vm.nav.open(Route.SettingsPage(com.dayflow.app.ui.nav.SettingsSection.Water)) })
             else DfIconButton(Icons.Filled.Edit, stringResource(R.string.edit), { vm.uiSheet = UiSheet.Habit(h.id) })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter).padding(bottom = Space.xxl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).clip(RoundedCornerShape(Radius.tile)).background(Df.colors.surf2), contentAlignment = Alignment.Center) { Emoji(h.icon, 28) }
+                Box(Modifier.size(56.dp).clip(RoundedCornerShape(Radius.tile)).background(Df.colors.surf2),
+                    contentAlignment = Alignment.Center) { Emoji(h.icon, 28) }
                 Spacer(Modifier.width(Space.m))
                 Column {
-                    Text(when { water -> stringResource(R.string.hp_water_goal, fmtMl(h.goal)); h.type == HabitType.Count -> stringResource(R.string.hp_count_goal, h.goal, h.unit)
+                    Text(when { water -> stringResource(R.string.hp_water_goal,
+                        fmtMl(h.goal)); h.type == HabitType.Count -> stringResource(R.string.hp_count_goal, h.goal, h.unit)
                         else -> stringResource(R.string.hp_once) }, style = Df.type.bodyStrong, color = Df.colors.ink)
                     Text(parseDays(h.days).let { if (it.size == 7) stringResource(R.string.hp_every_day) else it.daysText(long) } +
                         (h.time?.let { stringResource(R.string.hp_reminder, fmtMinute(tmin(it))) } ?: ""), style = Df.type.caption, color = Df.colors.mut)
                 }
             }
             Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Tile("${vm.streakOf(h)}", stringResource(R.string.hp_day_streak), Modifier.weight(1f))
-                Tile("${bestStreak(history, planned, done)}", stringResource(R.string.hp_best_streak), Modifier.weight(1f))
-                Tile("$pct%", stringResource(R.string.hp_14_days), Modifier.weight(1f))
+                Tile("${stats.streak}", stringResource(R.string.hp_day_streak), Modifier.weight(1f))
+                Tile("${stats.best}", stringResource(R.string.hp_best_streak), Modifier.weight(1f))
+                Tile("${stats.pct14}%", stringResource(R.string.hp_14_days), Modifier.weight(1f))
             }
             // per week, Monday to Sunday, 8 weeks ending this week
             val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -77,7 +76,11 @@ fun HabitPage(vm: Vm, id: String) {
             val weekGoal = (0..6).count { planned(monday.plusDays(it.toLong())) } * (if (h.type == HabitType.Count) h.goal else 1)
             fun show(v: Int) = if (water) litres(v) else "$v"
             DfCard(Modifier.padding(top = Space.m)) {
-                Text(stringResource(if (water) R.string.hp_litres_week else if (h.type == HabitType.Count && h.unit.isNotBlank()) R.string.hp_units_week else R.string.hp_days_week,
+                Text(stringResource(when {
+                        water -> R.string.hp_litres_week
+                        h.type == HabitType.Count && h.unit.isNotBlank() -> R.string.hp_units_week
+                        else -> R.string.hp_days_week
+                    },
                     h.unit.replaceFirstChar { it.uppercase() }), style = Df.type.bodyStrong, color = Df.colors.ink)
                 BarChart(weeks.mapIndexed { i, w -> Bar(perWeek[i].toFloat(), fmtShortDate(w).substringAfter(' '), show(perWeek[i]),
                     desc = stringResource(R.string.hp_week_desc, fmtShortDate(w), show(perWeek[i]))) },
@@ -94,11 +97,14 @@ fun HabitPage(vm: Vm, id: String) {
                         val desc = "${fmtShortDate(d)}, $state"
                         Canvas(Modifier.weight(1f).aspectRatio(1f).semantics { contentDescription = desc }) {
                             val r = CornerRadius(5.dp.toPx())
-                            if (pz) drawRoundRect(c.mut, cornerRadius = r, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
+                            if (pz) drawRoundRect(c.mut, cornerRadius = r, style = Stroke(1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
                             else drawRoundRect(if (ok) c.done else c.surf2, cornerRadius = r)
                             // a tick too, so done days don't rely on colour alone
-                            if (ok) { val w = size.width; drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .26f, w * .52f); lineTo(w * .43f, w * .68f); lineTo(w * .74f, w * .34f) },
-                                if (c.isDark) c.bg else androidx.compose.ui.graphics.Color.White, style = Stroke(w * .1f, cap = androidx.compose.ui.graphics.StrokeCap.Round)) }
+                            if (ok) { val w = size.width; drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .26f,
+                                w * .52f); lineTo(w * .43f, w * .68f); lineTo(w * .74f, w * .34f) },
+                                if (c.isDark) c.bg else androidx.compose.ui.graphics.Color.White, style = Stroke(w * .1f,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round)) }
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package com.dayflow.app.widget
 
+import com.dayflow.app.NO_TIME
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
@@ -49,7 +50,7 @@ class WidgetSetupActivity : ComponentActivity() {
             Repo.init(applicationContext)
             val start = SettingsRepo.store.widgetSetup(id)
             val prefs = SettingsRepo.current()
-            val routines = Repo.dao.momentsOnce().filter { it.type == MomentType.Routine }.sortedBy { it.usualTime ?: 9999 }
+            val routines = Repo.dao.routinesOnce().filter { it.type == RoutineType.Routine }.sortedBy { it.usualTime ?: NO_TIME }
             setContent {
                 val dark = when (prefs.theme) { Theme.Light -> false; Theme.Dark -> true; Theme.Follow -> isSystemInDarkTheme() }
                 DfTheme(dark) {
@@ -63,7 +64,8 @@ class WidgetSetupActivity : ComponentActivity() {
                                 Kind.Water -> WaterSetup(s, prefs.glassMl) { s = it }
                                 Kind.Routines -> RoutinesSetup(s, routines) { s = it }
                             }
-                            Text(stringResource(R.string.ws_bg_note), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.l))
+                            Text(stringResource(R.string.ws_bg_note), style = Df.type.caption, color = Df.colors.mut,
+                                modifier = Modifier.padding(top = Space.l))
                         }
                         DfButton(stringResource(R.string.ws_add_widget), { save(id, s) }, Modifier.fillMaxWidth().padding(Space.gutter))
                     }
@@ -98,7 +100,7 @@ class WidgetSetupActivity : ComponentActivity() {
         s.waterAdd.takeIf { it in setOf("glass", "500", "1000") } ?: "glass", { onChange(s.copy(waterAdd = it)) })
 }
 
-@Composable private fun RoutinesSetup(s: WidgetSetup, routines: List<Moment>, onChange: (WidgetSetup) -> Unit) {
+@Composable private fun RoutinesSetup(s: WidgetSetup, routines: List<Routine>, onChange: (WidgetSetup) -> Unit) {
     DfSectionHeader(stringResource(R.string.ws_pick))
     Text(stringResource(R.string.ws_pick_note), style = Df.type.caption, color = Df.colors.mut)
     DfCard(Modifier.padding(top = Space.s)) {

@@ -4,7 +4,7 @@ import java.time.LocalDate
 
 /*
  * Kinds of day (RELEASE_1.1.0 §8). Plain Kotlin, no Android: unit-tested in DayKindsTest.
- * Weekday index everywhere: 0 = Sunday … 6 = Saturday (same as Habit.days / Moment.days).
+ * Weekday index everywhere: 0 = Sunday … 6 = Saturday (same as Habit.days / Routine.days).
  */
 
 /** A kind of day as the rules need it. [newPaused]: new routines and habits start paused on it (Sick). */

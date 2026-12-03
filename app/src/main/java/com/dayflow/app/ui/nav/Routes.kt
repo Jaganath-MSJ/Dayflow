@@ -76,8 +76,8 @@ enum class SettingsSection(@StringRes val title: Int, @StringRes val sub: Int, v
  * The app's back stack. The bottom of the stack is always Today; another tab sits above it, so Back from Plan
  * returns to Today and Back from Today leaves the app. Pages (Settings, the runner…) are pushed on top.
  */
-class Nav {
-    val backStack = mutableStateListOf<Route>(Route.Tab.Today)
+class Nav(start: List<Route> = listOf(Route.Tab.Today)) {
+    val backStack = mutableStateListOf<Route>().apply { addAll(start) }
     val top: Route get() = backStack.last()
     /** The tab the bottom bar highlights. */
     val tab: Route.Tab get() = backStack.filterIsInstance<Route.Tab>().last()

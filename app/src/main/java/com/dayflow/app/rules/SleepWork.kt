@@ -27,7 +27,7 @@ private fun avg(a: List<Int>): Int? = if (a.isEmpty()) null else (a.sum().toDoub
 
 /** Average clock time. With [late], times after midnight (before noon) count as late, not early: 00:30 → 24:30. */
 fun avgClock(times: List<Int>, late: Boolean = false): Int? =
-    avg(times.map { if (late && it < 720) it + 1440 else it })?.let { it % 1440 }
+    avg(times.map { if (late && it < com.dayflow.app.NOON) it + 1440 else it })?.let { it % 1440 }
 
 /** Stats for a run of days; null entries are untracked days. */
 fun sleepWorkStats(nights: List<Night?>, work: List<WorkDay?>): SleepWorkStats {

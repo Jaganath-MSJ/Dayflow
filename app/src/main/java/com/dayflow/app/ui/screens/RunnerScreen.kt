@@ -35,14 +35,14 @@ import com.dayflow.app.ui.nav.Route
 @Composable
 fun RunnerScreen(vm: Vm) {
     val a = vm.active.value
-    val m = vm.moments.value.find { it.id == a?.momentId }
+    val m = vm.routines.value.find { it.id == a?.momentId }
     if (a == null || m == null) {
-        // the runner opens as soon as a routine is started; the running-routine row arrives a moment later.
+        // the runner opens as soon as a routine is started; the running-routine row arrives a routine later.
         // Close only if nothing is running after that (finished elsewhere, e.g. from a notification).
         LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); if (vm.active.value == null) vm.runner = false }
         return
     }
-    val its = vm.mitemsOf(m.id); val ck = uncsv(a.checked).toSet(); val sk = uncsv(a.skipped).toSet()
+    val its = vm.stepsOf(m.id); val ck = uncsv(a.checked).toSet(); val sk = uncsv(a.skipped).toSet()
     val steps = its.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
     val total = totalMinutes(steps); val now = vm.minute
     val late = lateBy(steps, now, m.readyBy); val cur = currentStep(steps)
@@ -52,7 +52,7 @@ fun RunnerScreen(vm: Vm) {
     LaunchedEffect(m.id) { forgot = RoutineRepo.forgotten(m.id) }
     var confirm by remember { mutableStateOf(false) }
     val doneMsg = stringResource(R.string.run_finished, m.name)
-    val finish = { vm.run { RoutineRepo.finishMoment() }; vm.runner = false; vm.say(doneMsg) }
+    val finish = { vm.act { RoutineRepo.finishRoutine() }; vm.runner = false; vm.say(doneMsg) }
     val unticked = its.size - ck.size
     Box(Modifier.fillMaxSize().background(Df.colors.bg)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
@@ -69,11 +69,13 @@ fun RunnerScreen(vm: Vm) {
                     Text(m.name, style = Df.type.display, color = Df.colors.ink, modifier = Modifier.semantics { heading() })
                     if (m.optionalChecklist) Text(stringResource(R.string.routine_optional), style = Df.type.caption, color = Df.colors.mut)
                     if (total != null) Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⏱ " + (if (started) stringResource(R.string.run_min_left, minutesLeft(steps)) else stringResource(R.string.run_about_min, total)) +
+                        Text("⏱ " + (if (started) stringResource(R.string.run_min_left,
+                            minutesLeft(steps)) else stringResource(R.string.run_about_min, total)) +
                             (m.readyBy?.let { stringResource(R.string.run_ready_by, fmtMinute(it)) } ?: ""), style = Df.type.body, color = Df.colors.ink)
                         Spacer(Modifier.width(Space.s))
                         if (late != null && cur != null) {
-                            if (late > 0) StatusPill(stringResource(R.string.run_late, late), Df.colors.alert) else StatusPill(stringResource(R.string.run_on_time), Df.colors.done)
+                            if (late > 0) StatusPill(stringResource(R.string.run_late, late),
+                                Df.colors.alert) else StatusPill(stringResource(R.string.run_on_time), Df.colors.done)
                         }
                     }
                     DfBar(if (its.isEmpty()) 1f else ck.size.toFloat() / its.size, col, Modifier.padding(top = Space.m))
@@ -93,7 +95,7 @@ fun RunnerScreen(vm: Vm) {
                 val on = it.id in ck; val skipped = !on && it.id in sk; val isNow = total != null && cur?.id == it.id
                 Row(Modifier.padding(horizontal = Space.gutter).fillMaxWidth().clip(RoundedCornerShape(Radius.tile))
                     .background(if (isNow) Df.colors.acc.copy(alpha = .14f) else Df.colors.bg)
-                    .toggleable(on, role = Role.Checkbox) { _ -> vm.run { RoutineRepo.toggleStep(it.id) } }
+                    .toggleable(on, role = Role.Checkbox) { _ -> vm.act { RoutineRepo.toggleStep(it.id) } }
                     .heightIn(min = Size.rowMin).padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
                     DfCheckMark(on)
                     Spacer(Modifier.width(Space.m))
@@ -104,7 +106,8 @@ fun RunnerScreen(vm: Vm) {
                     }
                     if (it.minutes != null) Text(if (isNow) stringResource(R.string.run_now_min, it.minutes) else stringResource(R.string.run_min, it.minutes),
                         style = if (isNow) Df.type.label else Df.type.caption, color = if (isNow) Df.colors.ink else Df.colors.mut)
-                    if (!on && (isNow || skipped)) DfTextButton(stringResource(if (skipped) R.string.run_unskip else R.string.run_skip), { vm.run { RoutineRepo.skipStep(it.id) } })
+                    if (!on && (isNow || skipped)) DfTextButton(stringResource(if (skipped) R.string.run_unskip else R.string.run_skip),
+                        { vm.act { RoutineRepo.skipStep(it.id) } })
                 }
             }
             val saved = vm.tasks.value.filter { it.placeId == m.id && !it.done }
@@ -117,13 +120,15 @@ fun RunnerScreen(vm: Vm) {
             }
             if (m.mkey == "sleep") item { Bedtime(vm) }
         }
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Df.colors.bg).padding(Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Df.colors.bg).padding(Space.l),
+            horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             DfButton(stringResource(R.string.run_finish_later), { vm.runner = false }, Modifier.weight(1f), kind = DfButtonKind.Secondary)
             DfButton(stringResource(when (m.mkey) { "office" -> R.string.run_leaving; "sleep" -> R.string.run_good_night; else -> R.string.run_done }),
                 { if (unticked > 0 && !m.optionalChecklist) confirm = true else finish() }, Modifier.weight(1.3f))
         }
     }
-    if (confirm) DfDialog(stringResource(R.string.run_unticked_title, unticked), confirm = stringResource(R.string.run_finish_anyway) to { confirm = false; finish() },
+    if (confirm) DfDialog(stringResource(R.string.run_unticked_title, unticked),
+        confirm = stringResource(R.string.run_finish_anyway) to { confirm = false; finish() },
         onDismissRequest = { confirm = false }, text = stringResource(R.string.run_unticked_body),
         dismiss = stringResource(R.string.run_keep_going) to { confirm = false })
 }
@@ -182,12 +187,14 @@ private fun Bedtime(vm: Vm) {
     var plan by remember { mutableStateOf(listOf("", "", "")) }
     val planned = stringResource(R.string.run_tomorrow_planned)
     Column(Modifier.padding(horizontal = Space.gutter)) {
-        if (vm.prefs.value.wrapUpOn) DfButton(stringResource(R.string.run_review_left), { vm.nav.open(Route.WrapUp) }, Modifier.fillMaxWidth().padding(top = Space.s), kind = DfButtonKind.Secondary)
+        if (vm.prefs.value.wrapUpOn) DfButton(stringResource(R.string.run_review_left), { vm.nav.open(Route.WrapUp) },
+            Modifier.fillMaxWidth().padding(top = Space.s), kind = DfButtonKind.Secondary)
         TomorrowCard(vm, tomorrow)
         DfCard(Modifier.padding(top = Space.s)) {
             Text("🗓️ " + stringResource(R.string.run_plan_tomorrow), style = Df.type.bodyStrong, color = Df.colors.ink)
-            plan.forEachIndexed { i, s -> DfTextField(stringResource(R.string.run_priority_n, i + 1), s, { v -> plan = plan.toMutableList().also { it[i] = v } }, Modifier.padding(top = Space.s)) }
-            DfButton(stringResource(R.string.run_save_tomorrow), { vm.run { TaskRepo.saveTomorrowPlan(plan) }; plan = listOf("", "", ""); vm.say(planned) },
+            plan.forEachIndexed { i, s -> DfTextField(stringResource(R.string.run_priority_n, i + 1), s,
+                { v -> plan = plan.toMutableList().also { it[i] = v } }, Modifier.padding(top = Space.s)) }
+            DfButton(stringResource(R.string.run_save_tomorrow), { vm.act { TaskRepo.saveTomorrowPlan(plan) }; plan = listOf("", "", ""); vm.say(planned) },
                 Modifier.fillMaxWidth().padding(top = Space.m), kind = DfButtonKind.Secondary, enabled = plan.any { it.isNotBlank() })
         }
     }
@@ -206,7 +213,8 @@ fun TomorrowCard(vm: Vm, tomorrow: java.time.LocalDate, kindPicker: Boolean = fa
                 KindChip(k) { vm.uiSheet = com.dayflow.app.ui.nav.UiSheet.Kind(tomorrow.toString()) }
             }
         }
-        if (first != null) Text("${first.icon} " + stringResource(R.string.wrap_first, first.name, fmtMinute(first.usualTime)), style = Df.type.body, color = Df.colors.ink,
+        if (first != null) Text("${first.icon} " + stringResource(R.string.wrap_first, first.name, fmtMinute(first.usualTime)),
+            style = Df.type.body, color = Df.colors.ink,
             modifier = Modifier.padding(top = 6.dp))
         ts.forEach { Text("📝 ${it.title}", style = Df.type.body, color = Df.colors.ink, modifier = Modifier.padding(top = 6.dp)) }
         if (first == null && ts.isEmpty()) Text(stringResource(R.string.run_nothing_planned), style = Df.type.body, color = Df.colors.mut)

@@ -62,7 +62,7 @@ fun TodayScreen(vm: Vm) {
 @Composable
 private fun Header(vm: Vm, date: LocalDate) {
     val p = vm.prefs.value; val m = vm.minute
-    val greet = stringResource(when { m < 720 && m >= 240 -> R.string.today_morning; m in 720..1019 -> R.string.today_afternoon
+    val greet = stringResource(when { m < NOON && m >= 240 -> R.string.today_morning; m in NOON..1019 -> R.string.today_afternoon
         m in 1020..1259 -> R.string.today_evening; else -> R.string.today_night })
     Column(Modifier.fillMaxWidth().padding(top = Space.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -98,12 +98,15 @@ fun KindChip(k: DayKind, onClick: (() -> Unit)?) {
 @Composable
 private fun DayArc(vm: Vm, date: LocalDate) {
     val p = vm.prefs.value; val c = Df.colors
-    val wake = tmin(p.wake) ?: 390; val sleep = (tmin(p.sleep) ?: 1380).let { if (it <= wake) it + 1440 else it }
+    val wake = p.wakeMin; val sleep = p.sleepMin.let { if (it <= wake) it + 1440 else it }
     val now = vm.minute.let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
     val tOf = { m: Int -> ((m - wake).toFloat() / (sleep - wake)).coerceIn(0f, 1f) }
     val routines = vm.routinesOn(date); val next = vm.upNext(); val sc = vm.scoreOn(date)
     // the prototype's curve: P0 (20,100), P1 (160,-20), P2 (300,100) in a 320 × 92 box starting at y = 32
-    fun bez(t: Float): Pair<Float, Float> { val u = 1 - t; return (u * u * 20 + 2 * u * t * 160 + t * t * 300) to (u * u * 100 + 2 * u * t * -20 + t * t * 100) }
+    fun bez(t: Float): Pair<Float, Float> {
+        val u = 1 - t
+        return (u * u * 20 + 2 * u * t * 160 + t * t * 300) to (u * u * 100 + 2 * u * t * -20 + t * t * 100)
+    }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val wakeS = fmtMinute(wake); val sleepS = fmtMinute(sleep); val nowS = fmtMinute(vm.minute)
@@ -113,8 +116,10 @@ private fun DayArc(vm: Vm, date: LocalDate) {
         fun pt(x: Float, y: Float) = Offset(x * sx, (y - 30) * sy)
         val t = tOf(now); val night = now >= sleep || now < wake
         Canvas(Modifier.matchParentSize().semantics { contentDescription = desc }) {
-            val full = Path().apply { moveTo(pt(20f, 100f).x, pt(20f, 100f).y); quadraticTo(pt(160f, -20f).x, pt(160f, -20f).y, pt(300f, 100f).x, pt(300f, 100f).y) }
-            drawPath(full, c.arcFuture, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 7.dp.toPx()))))
+            val full = Path().apply { moveTo(pt(20f, 100f).x, pt(20f, 100f).y); quadraticTo(pt(160f, -20f).x, pt(160f, -20f).y, pt(300f,
+                100f).x, pt(300f, 100f).y) }
+            drawPath(full, c.arcFuture, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 7.dp.toPx()))))
             if (t > 0f) {
                 val (ex, ey) = bez(t); val c1 = pt(20 + t * 140, 100 - t * 120)
                 val done = Path().apply { moveTo(pt(20f, 100f).x, pt(20f, 100f).y); quadraticTo(c1.x, c1.y, pt(ex, ey).x, pt(ex, ey).y) }
@@ -126,11 +131,12 @@ private fun DayArc(vm: Vm, date: LocalDate) {
             routines.forEach { r ->
                 val (x, y) = bez(tOf(r.usualTime ?: wake)); val o = pt(x, y); val done = vm.routineDone(r.id, date)
                 val col = runCatching { col(r.color) }.getOrDefault(c.acc)
-                val label = if (done) stringResource(R.string.arc_marker_done, r.name) else stringResource(R.string.arc_marker_at, r.name, fmtMinute(r.usualTime))
+                val label = if (done) stringResource(R.string.arc_marker_done, r.name) else stringResource(R.string.arc_marker_at, r.name,
+                    fmtMinute(r.usualTime))
                 // 48 dp to tap; the dot inside stays 28 dp
                 val d = Size.touch; val half = with(density) { (d / 2).toPx() }
                 Box(Modifier.offset(with(density) { (o.x - half).toDp() }, with(density) { (o.y - half).toDp() }).size(d)
-                    .clip(CircleShape).clickable(role = Role.Button) { vm.startMoment(r.id) }.semantics { contentDescription = label },
+                    .clip(CircleShape).clickable(role = Role.Button) { vm.startRoutine(r.id) }.semantics { contentDescription = label },
                     contentAlignment = Alignment.Center) {
                     Box(Modifier.size(28.dp).clip(CircleShape)
                         .background(if (done) c.done else androidx.compose.ui.graphics.lerp(c.surf, col, .22f))
@@ -144,7 +150,8 @@ private fun DayArc(vm: Vm, date: LocalDate) {
                 }
             }
             Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (sc.items > 0) stringResource(R.string.arc_x_of_y, sc.full, sc.items) else "—", style = Df.type.title.copy(fontSize = 22.sp), color = c.ink)
+                Text(if (sc.items > 0) stringResource(R.string.arc_x_of_y, sc.full, sc.items) else "—",
+                    style = Df.type.title.copy(fontSize = 22.sp), color = c.ink)
                 Text(stringResource(R.string.arc_done_today), style = Df.type.caption, color = c.mut)
             }
         }
@@ -169,7 +176,7 @@ private fun KindLine(vm: Vm, date: LocalDate) {
                 Text(if (pz.isEmpty()) stringResource(R.string.kind_all_on) else stringResource(R.string.kind_paused_list, pz.joinToString(", ")),
                     style = Df.type.caption, color = Df.colors.mut)
             }
-            vm.kind(us)?.let { u -> DfTextButton(stringResource(R.string.kind_back_to, u.name), { vm.run { DayRepo.setKind(date, 1, u.id) } }) }
+            vm.kind(us)?.let { u -> DfTextButton(stringResource(R.string.kind_back_to, u.name), { vm.act { DayRepo.setKind(date, 1, u.id) } }) }
         }
     }
 }
@@ -178,7 +185,7 @@ private fun KindLine(vm: Vm, date: LocalDate) {
 @Composable
 private fun WrapCard(vm: Vm, date: LocalDate) {
     val p = vm.prefs.value
-    val at = tmin(p.wrapUpAt) ?: ((tmin(p.sleep) ?: 1380) - 60)
+    val at = p.wrapUpMin
     val now = vm.minute.let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
     if (!p.wrapUpOn || p.wrappedOn == date.toString() || now < at) return
     val left = vm.leftToday(date)
@@ -214,10 +221,11 @@ private fun UpNext(vm: Vm, date: LocalDate) {
         return
     }
     val a = vm.active.value; val running = a?.momentId == nx.id
-    val its = vm.mitemsOf(nx.id); val ck = if (running) uncsv(a.checked) else emptyList(); val sk = if (running) uncsv(a.skipped) else emptyList()
+    val its = vm.stepsOf(nx.id); val ck = if (running) uncsv(a.checked) else emptyList(); val sk = if (running) uncsv(a.skipped) else emptyList()
     val steps = its.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
     val total = totalMinutes(steps)
-    val line = if (running) stringResource(R.string.up_progress, ck.size, its.size) + (if (total != null) stringResource(R.string.up_left_min, minutesLeft(steps)) else "")
+    val line = if (running) stringResource(R.string.up_progress, ck.size,
+        its.size) + (if (total != null) stringResource(R.string.up_left_min, minutesLeft(steps)) else "")
         else pluralStringResource(R.plurals.up_things, its.size, its.size) + (if (total != null) stringResource(R.string.up_about_min, total) else "")
     val ready = nx.readyBy?.let { stringResource(R.string.up_ready_by, fmtMinute(it)) } ?: ""
     DfCard(Modifier.padding(top = Space.m)) {
@@ -226,7 +234,7 @@ private fun UpNext(vm: Vm, date: LocalDate) {
         Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Emoji(nx.icon, 24); Spacer(Modifier.width(Space.s))
             Text(nx.name, style = Df.type.title, color = Df.colors.ink, modifier = Modifier.weight(1f))
-            DfButton(stringResource(if (running) R.string.up_continue else R.string.up_start), { vm.startMoment(nx.id) })
+            DfButton(stringResource(if (running) R.string.up_continue else R.string.up_start), { vm.startRoutine(nx.id) })
         }
         Text(line + ready, style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = 2.dp))
     }
@@ -245,11 +253,11 @@ private fun WaterCard(vm: Vm) {
         }
         Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
             DfBar(ml.toFloat() / maxOf(1, w.goal), Df.colors.water, Modifier.weight(1f))
-            DfIconButton(minusIcon(), stringResource(R.string.water_remove, fmtMl(glass)), { vm.run { WaterRepo.addGlasses(-1) } }, tint = Df.colors.mut)
+            DfIconButton(minusIcon(), stringResource(R.string.water_remove, fmtMl(glass)), { vm.act { WaterRepo.addGlasses(-1) } }, tint = Df.colors.mut)
             val addLabel = stringResource(R.string.water_add, fmtMl(glass))
-            DfButton(fmtMl(glass), { vm.run { WaterRepo.addGlasses(1) } }, icon = Icons.Filled.Add,
+            DfButton(fmtMl(glass), { vm.act { WaterRepo.addGlasses(1) } }, icon = Icons.Filled.Add,
                 modifier = Modifier.clearAndSetSemantics { contentDescription = addLabel; role = Role.Button
-                    onClick(addLabel) { vm.run { WaterRepo.addGlasses(1) }; true } })
+                    onClick(addLabel) { vm.act { WaterRepo.addGlasses(1) }; true } })
         }
         DfTextButton(stringResource(R.string.water_other), { vm.uiSheet = UiSheet.WaterAmount }, color = Df.colors.accText)
     }
@@ -262,11 +270,11 @@ private fun SleepingLine(vm: Vm) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji("🌙"); Spacer(Modifier.width(Space.m))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.sleeping_since, fmtMinute(minuteOf(p.sleepStart))), style = Df.type.bodyStrong, color = Df.colors.ink)
+                Text(stringResource(R.string.sleeping_since, fmtMinute(minuteOfDay(p.sleepStart))), style = Df.type.bodyStrong, color = Df.colors.ink)
                 Text(stringResource(R.string.sleeping_quiet), style = Df.type.caption, color = Df.colors.mut)
             }
-            vm.moments.value.find { it.mkey == "wake" }?.let { w ->
-                DfButton(stringResource(R.string.i_woke_up), { vm.startMoment(w.id) }, kind = DfButtonKind.Secondary)
+            vm.routines.value.find { it.mkey == "wake" }?.let { w ->
+                DfButton(stringResource(R.string.i_woke_up), { vm.startRoutine(w.id) }, kind = DfButtonKind.Secondary)
             }
         }
     }
@@ -276,17 +284,20 @@ private fun SleepingLine(vm: Vm) {
 private fun MedicineDue(vm: Vm) {
     if (vm.meds.value.none { it.enabled }) return
     val due = vm.medsDueSoon()
-    SecHead(stringResource(R.string.medicine), stringResource(R.string.manage), { vm.nav.open(Route.SettingsPage(com.dayflow.app.ui.nav.SettingsSection.Medicine)) })
+    SecHead(stringResource(R.string.medicine), stringResource(R.string.manage),
+        { vm.nav.open(Route.SettingsPage(com.dayflow.app.ui.nav.SettingsSection.Medicine)) })
     val takenMsg = stringResource(R.string.med_taken_toast, "%s")
     ListCard {
-        if (due.isEmpty()) Text(stringResource(R.string.med_none_due), style = Df.type.body, color = Df.colors.mut, modifier = Modifier.padding(vertical = Space.m))
+        if (due.isEmpty()) Text(stringResource(R.string.med_none_due), style = Df.type.body, color = Df.colors.mut,
+            modifier = Modifier.padding(vertical = Space.m))
         due.forEachIndexed { i, (m, t) ->
             DfListRow(m.name, subtitle = listOf(m.dose, fmtMinute(tmin(t))).filter { it.isNotBlank() }.joinToString(", "), divider = i < due.lastIndex,
                 leading = { Emoji("💊") }, trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        DfButton(stringResource(R.string.med_snooze), { vm.run { MedicineRepo.snooze(MedicineRepo.medNotifKey(m.id, today(), t), m.snoozeMin) } },
+                        DfButton(stringResource(R.string.med_snooze), { vm.act { MedicineRepo.snooze(MedicineRepo.medNotifKey(m.id, today(),
+                            t), m.snoozeMin) } },
                             kind = DfButtonKind.Secondary)
-                        DfButton(stringResource(R.string.med_taken), { vm.run { MedicineRepo.markTaken(m.id, t) }; vm.say(takenMsg.format(m.name)) })
+                        DfButton(stringResource(R.string.med_taken), { vm.act { MedicineRepo.markTaken(m.id, t) }; vm.say(takenMsg.format(m.name)) })
                     }
                 })
         }
@@ -298,7 +309,8 @@ private fun Habits(vm: Vm, date: LocalDate) {
     val hs = vm.habitsOn(date)
     val paused = vm.habits.value.filter { it.id != WATER_ID && it !in hs && onDays(it.days, dowOf(date)) }
     SecHead(stringResource(R.string.habits), stringResource(R.string.add_habit), { vm.uiSheet = UiSheet.Habit(null) })
-    if (hs.isEmpty()) DfCard { Text(stringResource(if (paused.isEmpty()) R.string.habits_none else R.string.habits_none_paused), style = Df.type.body, color = Df.colors.mut) }
+    if (hs.isEmpty()) DfCard { Text(stringResource(if (paused.isEmpty()) R.string.habits_none else R.string.habits_none_paused),
+        style = Df.type.body, color = Df.colors.mut) }
     else ListCard { hs.forEachIndexed { i, h -> HabitRow(vm, h, date, divider = i < hs.lastIndex) } }
     if (paused.isNotEmpty()) Text(stringResource(R.string.habits_paused_today, paused.joinToString(", ") { it.name }),
         style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s, start = 2.dp))

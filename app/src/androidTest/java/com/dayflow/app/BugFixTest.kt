@@ -113,9 +113,9 @@ class BugFixTest {
         dao.putHabit(Habit("read", "Read", "📖", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
         dao.putHabit(Habit("gym", "Gym", "🏋️", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 2, kinds = "holiday"))   // paused today
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.of(22, 40)))
-        assertTrue("before bed posted", nm.activeNotifications.any { it.id == SUMMARY_NOTIF_ID })
+        assertTrue("before bed posted", eventually { nm.activeNotifications.any { it.id == SUMMARY_NOTIF_ID } })
         HabitRepo.setLog(LocalDate.now().toString(), "read", 1)
-        assertFalse("before bed gone: Gym is paused today", nm.activeNotifications.any { it.id == SUMMARY_NOTIF_ID })
+        assertTrue("before bed gone: Gym is paused today", eventually { nm.activeNotifications.none { it.id == SUMMARY_NOTIF_ID } })
     }
 
     // ── B7: quick taps don't lose a glass ──
@@ -126,8 +126,8 @@ class BugFixTest {
     }
 
     @Test fun finishingARoutineTwiceAtOnceRecordsOneRun() = runBlocking {
-        RoutineRepo.startMoment("m-wake")
-        (1..2).map { async(Dispatchers.Default) { RoutineRepo.finishMoment() } }.awaitAll()
+        RoutineRepo.startRoutine("m-wake")
+        (1..2).map { async(Dispatchers.Default) { RoutineRepo.finishRoutine() } }.awaitAll()
         assertEquals(1, dao.runsOn(routineDay()).count { it.momentId == "m-wake" })
     }
 }

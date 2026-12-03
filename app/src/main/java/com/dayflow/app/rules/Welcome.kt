@@ -38,13 +38,13 @@ private val MON_SAT = (1..6).toSet()
 private val MON_FRI = (1..5).toSet()
 
 val ROUTINE_TEMPLATES: Map<String, RoutineTemplate> = listOf(
-    RoutineTemplate("wake", "🌅", "#FFB347", "I woke up", 390, ALL,
+    RoutineTemplate("wake", "🌅", "#FFB347", "I woke up", DEFAULT_WAKE, ALL,
         listOf("Drink a glass of water", "Brush and freshen up", "5-minute stretch", "Make the bed", "Check today's plan")),
-    RoutineTemplate("office", "🏢", "#5EA8FF", "Before office", 540, MON_FRI,
+    RoutineTemplate("office", "🏢", "#5EA8FF", "Before office", DEFAULT_OFFICE, MON_FRI,
         listOf("ID card", "Laptop + charger", "Keys and wallet", "Water bottle", "Check today's meetings")),
-    RoutineTemplate("home", "🏡", "#4ADE80", "Back home", 1110, ALL,
+    RoutineTemplate("home", "🏡", "#4ADE80", "Back home", DEFAULT_HOME, ALL,
         listOf("Wash up", "Log water", "Family time", "Prepare tomorrow's bag")),
-    RoutineTemplate("sleep", "🌙", "#8B7BFF", "Going to sleep", 1380, ALL,
+    RoutineTemplate("sleep", "🌙", "#8B7BFF", "Going to sleep", DEFAULT_SLEEP, ALL,
         listOf("Phone on charge", "Set alarm", "Review tomorrow", "Lights off", "Gratitude note")),
     RoutineTemplate("kids", "🎒", "#F472B6", "Kids to school", 450, MON_SAT,
         listOf("School bag", "Lunch box", "Water bottle", "ID card", "Homework diary")),
@@ -75,10 +75,12 @@ val KIND_PRESETS: Map<String, KindPreset> = listOf(
     KindPreset("student", "Student", listOf(SuggestedKind("college", "🎓", "College"), SuggestedKind("exam", "📝", "Exam", pauses = setOf("walk")),
         SuggestedKind("holiday", "🌴", "Holiday", pauses = WORK + setOf("college", "back")), SICK),
         listOf("holiday", "college", "college", "college", "college", "college", "holiday")),
-    KindPreset("homemaker", "Homemaker", listOf(SuggestedKind("home", "🏡", "Home", pauses = WORK), SuggestedKind("guests", "🎉", "Guests or festival", pauses = WORK + "read"),
+    KindPreset("homemaker", "Homemaker", listOf(SuggestedKind("home", "🏡", "Home", pauses = WORK), SuggestedKind("guests", "🎉",
+        "Guests or festival", pauses = WORK + "read"),
         SICK, SuggestedKind("travel", "🧳", "Travel", pauses = WORK + setOf("walk", "kids"))),
         List(7) { "home" }),
-    KindPreset("retired", "Retired", listOf(SuggestedKind("home", "🏡", "Home", pauses = WORK), SuggestedKind("doctor", "🩺", "Doctor visit", pauses = WORK + "walk"),
+    KindPreset("retired", "Retired", listOf(SuggestedKind("home", "🏡", "Home", pauses = WORK), SuggestedKind("doctor", "🩺", "Doctor visit",
+        pauses = WORK + "walk"),
         SICK, SuggestedKind("travel", "🧳", "Travel", pauses = WORK + "walk")),
         List(7) { "home" }),
 ).associateBy { it.key }
@@ -100,8 +102,11 @@ data class PlannedRoutine(val key: String, val time: Int, val from: String?)
 data class WelcomePlan(val wake: Int, val sleep: Int, val routines: List<PlannedRoutine>, val habits: List<String>,
                        val medicine: Boolean, val preset: String?)
 
+/** Default times of day, minutes since midnight: wake 06:30, sleep 23:00, Before office 09:00, Back home 18:30. */
 const val DEFAULT_WAKE = 390
 const val DEFAULT_SLEEP = 1380
+const val DEFAULT_OFFICE = 540
+const val DEFAULT_HOME = 1110
 
 /**
  * The starting plan for the answers ([answers] in the order picked; the first is the main one, which sets wake

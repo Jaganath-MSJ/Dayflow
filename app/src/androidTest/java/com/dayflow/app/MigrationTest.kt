@@ -55,7 +55,7 @@ class MigrationTest {
     }
 
     @Test fun v2ToV3CopiesTaskCompletionsIntoHistory() {
-        val doneAt = calOf("2026-11-10").apply { set(java.util.Calendar.HOUR_OF_DAY, 21) }.timeInMillis
+        val doneAt = startOfDayMs("2026-11-10") + 21 * 3_600_000L
         helper.createDatabase(name, 2).apply {
             execSQL("INSERT INTO tasks (id, title, kind, date, time, placeId, repeat, notify, done, doneAt, createdAt, sortOrder) " +
                 "VALUES ('t1','Call mom','note',NULL,NULL,NULL,'daily',0,1,$doneAt,0,0)")
@@ -102,11 +102,11 @@ class MigrationTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val room = Room.databaseBuilder(ctx, Db::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
         try {
-            val ms = room.dao().momentsOnce()
+            val ms = room.dao().routinesOnce()
             assertEquals(listOf("m-wake", "p1"), ms.map { it.id })
             assertTrue(ms[0].showOnHome); assertFalse(ms[1].showOnHome); assertFalse(ms[0].optionalChecklist)
             assertEquals("0|1|2|3|4|5|6", ms[0].days)
-            assertEquals(1, room.dao().mitemsOnce().size)
+            assertEquals(1, room.dao().stepsOnce().size)
             assertTrue("v1 -> v3 chain created the history table", room.dao().taskDoneOnce().isEmpty())
         } finally { room.close(); ctx.deleteDatabase(name) }
     }
@@ -176,14 +176,14 @@ class MigrationTest {
             val missed = dao.missedOnce().filter { it.runId == "r2" }.sortedBy { it.sortOrder }.map { it.text }
             assertEquals(listOf("ID card", "Laptop + charger"), missed)
             assertEquals("late bus", dao.runsOnce().first { it.id == "r2" }.note)
-            val ms = dao.momentsOnce().associateBy { it.id }
+            val ms = dao.routinesOnce().associateBy { it.id }
             assertEquals(390, ms["m-wake"]!!.usualTime); assertEquals(540, ms["m-office"]!!.usualTime)
             assertEquals(1110, ms["m-home"]!!.usualTime); assertEquals(1380, ms["m-sleep"]!!.usualTime)
             assertNull(ms["p-market"]!!.usualTime)
             assertEquals("1|2|3|4|5", ms["m-office"]!!.days)
             assertFalse("still paused", ms["m-home"]!!.showOnHome)
             assertTrue(ms.values.all { it.kinds == null && it.readyBy == null })
-            assertEquals(2, dao.mitemsOnce().count { it.momentId == "p-market" })
+            assertEquals(2, dao.stepsOnce().count { it.momentId == "p-market" })
             assertEquals(2, dao.tasksOnce().size); assertEquals(2, dao.itemsOnce().size)
             assertEquals(1, dao.taskDoneOnce().size); assertEquals(1, dao.sleepsOnce().size)
             assertTrue(dao.kindsOnce().isEmpty() && dao.kindChangesOnce().isEmpty() && dao.skipsOnce().isEmpty())

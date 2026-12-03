@@ -59,21 +59,21 @@ class Batch2Test {
 
     // ---- #10 ----
     @Test fun repeatingTaskKeepsEveryDayInHistory() = runBlocking {
-        val yest = addDays(-1).timeInMillis
+        val yest = msFromNow(-1)
         dao.putTask(task("c", repeat = Repeat.Daily))
         TaskRepo.markDone(dao.task("c")!!, now = yest)        // completed yesterday
         DayRepo.rollDay()                                     // today: re-opened, history kept
         assertFalse(dao.task("c")!!.done)
         TaskRepo.toggleTask("c")                               // completed again today
         val days = dao.taskDoneOnce().filter { it.taskId == "c" }.map { it.date }.toSet()
-        assertEquals(setOf(dstr(addDays(-1)), today()), days)
+        assertEquals(setOf(dayFromToday(-1), today()), days)
     }
 
     @Test fun undoRemovesOnlyThatDay() = runBlocking {
         dao.putTask(task("c", repeat = Repeat.Daily))
-        TaskRepo.markDone(dao.task("c")!!, now = addDays(-1).timeInMillis); DayRepo.rollDay()
+        TaskRepo.markDone(dao.task("c")!!, now = msFromNow(-1)); DayRepo.rollDay()
         TaskRepo.toggleTask("c"); TaskRepo.toggleTask("c")         // done today, then undone
-        assertEquals(listOf(dstr(addDays(-1))), dao.taskDoneOnce().map { it.date })
+        assertEquals(listOf(dayFromToday(-1)), dao.taskDoneOnce().map { it.date })
     }
 
     @Test fun deletedTaskStillCountsInStats() = runBlocking {

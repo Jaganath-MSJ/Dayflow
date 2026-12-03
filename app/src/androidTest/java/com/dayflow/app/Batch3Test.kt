@@ -33,45 +33,44 @@ class Batch3Test {
 
     @Before fun reset() = runBlocking {
         Repo.init(ctx); Repo.resetAll(); Repo.settle(); dao.wipeNotified(); nm.cancelAll()   // settle: the reset's background refresh is done
-        SettingsRepo.store.waterStart("00:00"); SettingsRepo.store.waterEnd("23:59")   // water reminders due at any test time
     }
 
     @Test fun waterReminderClearsWhenAGlassIsAdded() = runBlocking {
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
-        assertTrue("water reminder posted", WATER_NOTIF_ID in shown())
+        assertTrue("water reminder posted", eventually { WATER_NOTIF_ID in shown() })
         WaterRepo.addGlasses(1); Repo.settle()                     // e.g. "+1 glass"; reminders refresh in the background
-        assertFalse("water reminder gone", WATER_NOTIF_ID in shown())
+        assertTrue("water reminder gone", eventually { WATER_NOTIF_ID !in shown() })
     }
 
     @Test fun waterRemindersReplaceInsteadOfStacking() = runBlocking {
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
         dao.wipeNotified(); SettingsRepo.store.waterInterval(60)     // a different slot key → a second reminder
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
-        assertEquals("one water notification", 1, nm.activeNotifications.count { it.id == WATER_NOTIF_ID })
+        assertTrue("one water notification", eventually { nm.activeNotifications.count { it.id == WATER_NOTIF_ID } == 1 })
     }
 
     @Test fun habitReminderClearsWhenTicked() = runBlocking {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#FFB347", HabitType.Tick, 1, "", "0|1|2|3|4|5|6", "00:00", true, 1))
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
-        val id = Notifier.nid("h:h1:${today()}:00:00"); assertTrue(id in shown())
+        val id = Notifier.nid("h:h1:${today()}:00:00"); assertTrue(eventually { id in shown() })
         HabitRepo.tickHabit("h1"); Repo.settle()
-        assertFalse(id in shown())
+        assertTrue(eventually { id !in shown() })
     }
 
     @Test fun taskReminderClearsWhenCompleted() = runBlocking {
         dao.putTask(Task("t1", "Call bank", TaskKind.Note, null, "00:00", null, Repeat.None, true, false, null, nowMs(), 0))
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
-        val id = Notifier.nid("t:t1:${today()}:00:00"); assertTrue(id in shown())
+        val id = Notifier.nid("t:t1:${today()}:00:00"); assertTrue(eventually { id in shown() })
         TaskRepo.toggleTask("t1"); Repo.settle()                // app checkbox / Today widget tap
-        assertFalse(id in shown())
+        assertTrue(eventually { id !in shown() })
     }
 
     @Test fun medicineReminderClearsWhenTaken() = runBlocking {
         TestData.putMed("m1", "Vit D", "00:00")
         runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.NOON))
-        val id = Notifier.nid(MedicineRepo.medNotifKey("m1", today(), "00:00")); assertTrue(id in shown())
+        val id = Notifier.nid(MedicineRepo.medNotifKey("m1", today(), "00:00")); assertTrue(eventually { id in shown() })
         MedicineRepo.markTaken("m1", "00:00")                       // "Taken" on the Medicine card
-        assertFalse(id in shown())
+        assertTrue(eventually { id !in shown() })
     }
 
     @Test fun widgetBackgroundSettingIsStored() = runBlocking {

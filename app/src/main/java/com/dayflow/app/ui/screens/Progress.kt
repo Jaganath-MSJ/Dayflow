@@ -55,11 +55,13 @@ fun ProgressScreen(vm: Vm) {
         item {
             Text(stringResource(R.string.tab_progress), style = Df.type.headline, color = Df.colors.ink,
                 modifier = Modifier.padding(top = Space.m, bottom = Space.s).semantics { heading() })
-            DfSegmented(listOf(View.Day to stringResource(R.string.pr_day), View.Week to stringResource(R.string.pr_week), View.Month to stringResource(R.string.pr_month)),
+            DfSegmented(listOf(View.Day to stringResource(R.string.pr_day), View.Week to stringResource(R.string.pr_week),
+                View.Month to stringResource(R.string.pr_month)),
                 view, { view = it })
         }
         when (view) {
-            View.Day -> item { DayView(vm, today.minusDays(back.toLong()), today, first, { back = (back + 1).coerceAtMost((today.toEpochDay() - first.toEpochDay()).toInt()) }, { back = (back - 1).coerceAtLeast(0) }) }
+            View.Day -> item { DayView(vm, today.minusDays(back.toLong()), today, first,
+                { back = (back + 1).coerceAtMost((today.toEpochDay() - first.toEpochDay()).toInt()) }, { back = (back - 1).coerceAtLeast(0) }) }
             View.Week -> item { WeekView(vm, today, wkBack, { wkBack++ }, { wkBack = (wkBack - 1).coerceAtLeast(0) }, openDay) }
             View.Month -> item { MonthView(vm, today, moBack, { moBack++ }, { moBack = (moBack - 1).coerceAtLeast(0) }, openDay) }
         }
@@ -70,9 +72,11 @@ fun ProgressScreen(vm: Vm) {
 @Composable
 private fun NavRow(title: String, canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit) {
     Row(Modifier.padding(top = Space.m, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronLeft, stringResource(R.string.pr_earlier), { if (canBack) onBack() }, tint = if (canBack) Df.colors.ink else Df.colors.line)
+        DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronLeft, stringResource(R.string.pr_earlier),
+            { if (canBack) onBack() }, tint = if (canBack) Df.colors.ink else Df.colors.line)
         Text(title, style = Df.type.bodyStrong, color = Df.colors.ink, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronRight, stringResource(R.string.pr_later), { if (canForward) onForward() }, tint = if (canForward) Df.colors.ink else Df.colors.line)
+        DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronRight, stringResource(R.string.pr_later),
+            { if (canForward) onForward() }, tint = if (canForward) Df.colors.ink else Df.colors.line)
     }
 }
 
@@ -80,9 +84,11 @@ private fun NavRow(title: String, canBack: Boolean, canForward: Boolean, onBack:
 private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, earlier: () -> Unit, later: () -> Unit) {
     LaunchedEffect(d) { vm.needHistoryFrom(d) }   // older than the loaded window: load it
     val isToday = d == today
-    val label = when (d) { today -> stringResource(R.string.pr_today_x, fmtLongDate(d)); today.minusDays(1) -> stringResource(R.string.pr_yesterday_x, fmtLongDate(d)); else -> fmtLongDate(d) }
+    val label = when (d) { today -> stringResource(R.string.pr_today_x,
+        fmtLongDate(d)); today.minusDays(1) -> stringResource(R.string.pr_yesterday_x, fmtLongDate(d)); else -> fmtLongDate(d) }
     NavRow(label, d.isAfter(first), !isToday, earlier, later)
-    if (d == first && !isToday) Text(stringResource(R.string.pr_started), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+    if (d == first && !isToday) Text(stringResource(R.string.pr_started), style = Df.type.caption, color = Df.colors.mut,
+        modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     val sc = vm.scoreOn(d); val hs = vm.habitsOn(d); val rs = vm.routinesOn(d); val w = vm.habitsAt(d).find { it.id == WATER_ID }   // that day's goal
     val ml = vm.habitValue(WATER_ID, d)
     val hd = hs.count { vm.habitDone(it, d) }; val rd = rs.count { vm.routineDone(it.id, d) }
@@ -101,7 +107,8 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
         }
         val goal = w?.goal ?: DEFAULT_WATER_GOAL_ML
         BarChart(listOf(
-            Bar(ml.toFloat() / goal, stringResource(R.string.water), "${litres(ml)}/${litres(goal)} L", desc = stringResource(R.string.pr_bar_water, fmtMl(ml), fmtMl(goal))),
+            Bar(ml.toFloat() / goal, stringResource(R.string.water), "${litres(ml)}/${litres(goal)} L",
+                desc = stringResource(R.string.pr_bar_water, fmtMl(ml), fmtMl(goal))),
             Bar(if (hs.isEmpty()) 0f else hd.toFloat() / hs.size, stringResource(R.string.habits), if (hs.isEmpty()) "—" else "$hd/${hs.size}"),
             Bar(if (rs.isEmpty()) 0f else rd.toFloat() / rs.size, stringResource(R.string.tab_routines), if (rs.isEmpty()) "—" else "$rd/${rs.size}"),
             Bar(if (tasksTotal <= 0) 0f else td.toFloat() / tasksTotal, stringResource(R.string.tasks), if (tasksTotal <= 0) "—" else "$td/$tasksTotal"),
@@ -121,7 +128,8 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
             left.forEachIndexed { i, (a, time) -> DfListRow(a.second, leading = { Emoji(a.first) }, divider = i < left.lastIndex,
                 trailing = { Text(time, style = Df.type.caption, color = Df.colors.mut) }) }
         }
-        Text(stringResource(R.string.pr_tap_earlier), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.fillMaxWidth().padding(top = Space.m), textAlign = TextAlign.Center)
+        Text(stringResource(R.string.pr_tap_earlier), style = Df.type.caption, color = Df.colors.mut,
+            modifier = Modifier.fillMaxWidth().padding(top = Space.m), textAlign = TextAlign.Center)
     } else {
         val missed = buildList {
             if (w != null && ml < w.goal) add(Triple("💧", stringResource(R.string.water), stringResource(R.string.pr_water_of, fmtMl(ml), fmtMl(w.goal))))
@@ -145,9 +153,11 @@ private fun SleepWorkDay(vm: Vm, d: LocalDate) {
     val n = vm.nightEnding(d); val w = vm.workOn(d)
     SecHead(stringResource(R.string.pr_sleep_work), trailing = stringResource(R.string.pr_from_routines))
     ListCard {
-        DfListRow(stringResource(R.string.pr_sleep), subtitle = n?.let { "${fmtMinute(it.bed)} – ${fmtMinute(it.wake)}" } ?: stringResource(R.string.pr_not_tracked),
+        DfListRow(stringResource(R.string.pr_sleep),
+            subtitle = n?.let { "${fmtMinute(it.bed)} – ${fmtMinute(it.wake)}" } ?: stringResource(R.string.pr_not_tracked),
             leading = { Emoji("😴") }, trailing = { Text(fmtHm(n?.minutes), style = Df.type.bodyStrong, color = Df.colors.night) })
-        DfListRow(stringResource(R.string.pr_work), subtitle = w?.let { "${fmtMinute(it.start)} – ${fmtMinute(it.end)}" } ?: stringResource(R.string.pr_no_work),
+        DfListRow(stringResource(R.string.pr_work),
+            subtitle = w?.let { "${fmtMinute(it.start)} – ${fmtMinute(it.end)}" } ?: stringResource(R.string.pr_no_work),
             leading = { Emoji("💼") }, divider = false, trailing = { Text(fmtHm(w?.minutes), style = Df.type.bodyStrong, color = Df.colors.accText) })
     }
 }
@@ -204,7 +214,8 @@ private fun WeekView(vm: Vm, today: LocalDate, wkBack: Int, earlier: () -> Unit,
             Emoji("💧"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.water), style = Df.type.bodyStrong, color = Df.colors.ink)
-                Text(stringResource(R.string.pr_goal_met, water.indices.count { water[it] >= goals[it] }, past.size), style = Df.type.caption, color = Df.colors.mut)
+                Text(stringResource(R.string.pr_goal_met, water.indices.count { water[it] >= goals[it] }, past.size),
+                    style = Df.type.caption, color = Df.colors.mut)
             }
             Text((if (water.isEmpty()) "—" else litres(water.average().toInt()) + " L"), style = Df.type.title, color = Df.colors.water)
             Text(" " + stringResource(R.string.pr_a_day), style = Df.type.caption, color = Df.colors.mut)

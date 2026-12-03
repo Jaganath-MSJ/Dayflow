@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 /** Tasks (Plan): completion with history, which day a task is due, checklist items, tomorrow's plan. */
 object TaskRepo {
@@ -43,11 +42,9 @@ object TaskRepo {
      * day" — except a weekdays task, which isn't due on Saturday/Sunday. Shared by reminders, the Today screen,
      * the Today widget and the stats so they all agree.
      */
-    fun dueOn(x: Task, day: String, dow: Int): Boolean =
-        if (x.date != null) x.date == day else !(x.repeat == Repeat.Weekdays && dow !in 1..5)
-    fun dueToday(x: Task) = dueOn(x, today(), dow(Calendar.getInstance()))
-    /** Listed on the Today screen / Today widget: open and due today, or overdue (dated before today). */
-    fun onToday(x: Task, day: String, dow: Int) = !x.done && (dueOn(x, day, dow) || (x.date != null && x.date < day))
+    fun dueOn(x: Task, day: String, dow: Int): Boolean = com.dayflow.app.rules.taskDueOn(x, day, dow)
+    /** Listed on the Today screen / Today widget: open and due today, or overdue (rules.taskOnToday). */
+    fun onToday(x: Task, day: String, dow: Int) = com.dayflow.app.rules.taskOnToday(x, day, dow)
     /**
      * Ticks or unticks a checklist item. A checklist is done automatically when every item is ticked, and
      * unticking an item reopens it (RELEASE_1.1.0 §6). Returns true when this tick finished the checklist.

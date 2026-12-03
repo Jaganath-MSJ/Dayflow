@@ -27,7 +27,7 @@ class Phase5Test {
         WelcomeRepo.apply(answers.toList(), plan.routines.map { WelcomeRepo.Row(it.key, it.time, true) }, plan.habits, plan.medicine,
             trackSleepWork = true, name = " Asha ", wake = plan.wake, sleep = plan.sleep, dayTypes = dayTypes, reminders = false)
     }
-    private suspend fun routineKeys() = dao.momentsOnce().mapNotNull { it.mkey }.toSet()
+    private suspend fun routineKeys() = dao.routinesOnce().mapNotNull { it.mkey }.toSet()
     private suspend fun habitNames() = dao.habitsOnce().filter { it.id != WATER_ID }.map { it.name }.toSet()
 
     @Test fun eachAnswerGetsItsPlan() = runBlocking {
@@ -53,16 +53,16 @@ class Phase5Test {
         assertTrue(keys.containsAll(setOf("wake", "sleep", "college", "back", "office", "home")))
         assertEquals(setOf("Study", "Read", "Morning walk"), habitNames())   // first 3, no repeats
         assertEquals(ANSWERS.getValue("study").wake, tmin(SettingsRepo.current().wake))
-        assertEquals(1, dao.momentsOnce().count { it.mkey == "office" })   // the sample is kept, not duplicated
+        assertEquals(1, dao.routinesOnce().count { it.mkey == "office" })   // the sample is kept, not duplicated
     }
 
     @Test fun untickedRoutineIsNotCreatedAndUsedSamplesStay() = runBlocking {
-        dao.putMoment(dao.moment("m-home")!!.copy(runs = 3))   // used: must stay even though not offered
+        dao.putRoutine(dao.routine("m-home")!!.copy(runs = 3))   // used: must stay even though not offered
         WelcomeRepo.apply(listOf("study"), listOf(WelcomeRepo.Row("wake", 400, true), WelcomeRepo.Row("college", 500, false),
             WelcomeRepo.Row("sleep", 1400, true)), listOf("water", "study"), false, false, "", 400, 1400, false, false)
         val keys = routineKeys()
         assertFalse("college" in keys); assertTrue("home" in keys); assertFalse("office" in keys)
-        assertEquals(400, dao.moment("m-wake")!!.usualTime)
+        assertEquals(400, dao.routine("m-wake")!!.usualTime)
     }
 
     @Test fun healthTurnsOffMedicineWhenSwitchedOff() = runBlocking {
@@ -79,32 +79,32 @@ class Phase5Test {
         assertEquals(KIND_PRESETS.getValue("student").kinds.map { it.id }.toSet(), dao.kindsOnce().map { it.id }.toSet())
         assertEquals(KIND_PRESETS.getValue("student").usual, p.usualWeek)
         // College is paused on a holiday
-        val college = dao.momentsOnce().first { it.mkey == "college" }
+        val college = dao.routinesOnce().first { it.mkey == "college" }
         assertFalse(routinePlanned(college, 1, "holiday")); assertTrue(routinePlanned(college, 1, "college"))
     }
 
     @Test fun dayTypesAddToggleDelete() = runBlocking {
         DayTypesRepo.applyPreset("office")
-        val office = dao.momentsOnce().first { it.mkey == "office" }
+        val office = dao.routinesOnce().first { it.mkey == "office" }
         assertFalse(routinePlanned(office, 1, "holiday")); assertTrue(routinePlanned(office, 1, "office"))
         // sick keeps only wake and sleep
-        assertFalse(routinePlanned(dao.momentsOnce().first { it.mkey == "home" }, 1, "sick"))
-        assertTrue(routinePlanned(dao.momentsOnce().first { it.mkey == "wake" }, 1, "sick"))
+        assertFalse(routinePlanned(dao.routinesOnce().first { it.mkey == "home" }, 1, "sick"))
+        assertTrue(routinePlanned(dao.routinesOnce().first { it.mkey == "wake" }, 1, "sick"))
 
         val gym = DayTypesRepo.add("Gym day", "🏋️", newPaused = false, copyFrom = "office")!!
-        assertTrue(routinePlanned(dao.moment(office.id)!!, 1, gym))
+        assertTrue(routinePlanned(dao.routine(office.id)!!, 1, gym))
         assertNull("no 7th kind", DayTypesRepo.add("Seventh", "☕", false, "all"))
         DayTypesRepo.delete("travel")
         val none = DayTypesRepo.add("Night shift", "🌙", newPaused = false, copyFrom = "none")!!
-        assertFalse(routinePlanned(dao.moment(office.id)!!, 1, none))
+        assertFalse(routinePlanned(dao.routine(office.id)!!, 1, none))
 
         DayTypesRepo.toggle(office.id, routine = true, kind = gym)
-        assertFalse(routinePlanned(dao.moment(office.id)!!, 1, gym))
+        assertFalse(routinePlanned(dao.routine(office.id)!!, 1, gym))
 
         DayTypesRepo.delete("office")
         val week = SettingsRepo.current().usualWeek
         assertFalse("office" in week); assertTrue(week.all { it != null })
-        assertTrue(dao.momentsOnce().none { parseKinds(it.kinds)?.contains("office") == true })
+        assertTrue(dao.routinesOnce().none { parseKinds(it.kinds)?.contains("office") == true })
 
         DayTypesRepo.setUsual(3, "holiday"); assertEquals("holiday", SettingsRepo.current().usualWeek[3])
     }

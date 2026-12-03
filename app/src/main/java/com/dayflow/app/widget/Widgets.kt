@@ -1,5 +1,7 @@
 package com.dayflow.app.widget
 
+import kotlinx.coroutines.flow.update
+import com.dayflow.app.NO_TIME
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +54,7 @@ import com.dayflow.app.rules.dowOf
 import com.dayflow.app.rules.habitPlanned
 import com.dayflow.app.rules.kindOf
 import com.dayflow.app.rules.routinePlanned
+import com.dayflow.app.rules.todayPlan
 import com.dayflow.app.tmin
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -76,8 +79,16 @@ private val MOMENT = ActionParameters.Key<String>("moment")
 private val OPEN = ActionParameters.Key<String>("open")
 private val ARG = ActionParameters.Key<String>("arg")
 
+/**
+ * Bumped once per (coalesced) background refresh: running widget sessions reload on it, once each (P5). Not
+ * Repo.changes, which moves on every write, so a burst of taps would reload every widget once per tap.
+ */
+private val widgetTick = kotlinx.coroutines.flow.MutableStateFlow(0L)
+
 suspend fun refreshAll(ctx: Context) {
-    try { WaterWidget().updateAll(ctx); MomentsWidget().updateAll(ctx); TodayWidget().updateAll(ctx) } catch (_: Exception) {}
+    widgetTick.update { it + 1 }   // running sessions reload; updateAll starts sessions for widgets that have none
+    try { WaterWidget().updateAll(ctx); RoutinesWidget().updateAll(ctx); TodayWidget().updateAll(ctx) }
+    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; com.dayflow.app.logError("widget update", e) }
 }
 
 class WaterAdd : ActionCallback {
@@ -103,14 +114,25 @@ class TaskToggle : ActionCallback {
     }
 }
 
+/** Everything a widget shows, loaded together: its background, its setup, and its data. */
+private data class Loaded<T>(val alpha: Int, val setup: WidgetSetup, val data: T)
+
 /**
  * provideGlance runs once per session, so values captured there go stale when updateAll() recomposes a live
- * session. Load inside the composition instead and reload whenever Repo.touch() bumps Repo.changes.
+ * session. [start] loads once when the session starts; the composition reloads (once) on each later refresh.
  */
-@Composable private fun <T> live(initial: T, load: suspend () -> T): T {
-    val tick by Repo.changes.collectAsState()
-    var v by remember { mutableStateOf(initial) }
-    LaunchedEffect(tick) { v = load() }
+private class Live<T>(val first: Loaded<T>, val firstTick: Long, val load: suspend () -> Loaded<T>)
+
+private suspend fun <T> start(ctx: Context, id: GlanceId, data: suspend (WidgetSetup) -> T): Live<T> {
+    val tick = widgetTick.value
+    val load = suspend { val setup = setupOf(ctx, id); Loaded(SettingsRepo.current().widgetAlpha, setup, data(setup)) }
+    return Live(load(), tick, load)
+}
+
+@Composable private fun <T> live(l: Live<T>): Loaded<T> {
+    val tick by widgetTick.collectAsState()
+    var v by remember { mutableStateOf(l.first) }
+    LaunchedEffect(tick) { if (tick != l.firstTick) v = l.load() }   // the session's first load already has this tick
     return v
 }
 
@@ -134,7 +156,8 @@ private fun bg(alphaPct: Int) = ColorProvider(Color(SURF).copy(alpha = alphaPct 
         Text(label, maxLines = 1, style = TextStyle(color = textColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)) }
 
 private suspend fun setupOf(ctx: Context, id: GlanceId): WidgetSetup =
-    runCatching { SettingsRepo.store.widgetSetup(GlanceAppWidgetManager(ctx).getAppWidgetId(id)) }.getOrDefault(WidgetSetup())
+    runCatching { SettingsRepo.store.widgetSetup(GlanceAppWidgetManager(ctx).getAppWidgetId(id)) }
+        .onFailure { com.dayflow.app.logError("widget setup", it) }.getOrDefault(WidgetSetup())
 
 /** Forgets a widget's setup when it's removed from the home screen. */
 abstract class SetupReceiver : GlanceAppWidgetReceiver() {
@@ -143,13 +166,14 @@ abstract class SetupReceiver : GlanceAppWidgetReceiver() {
         // Glance's onDeleted already holds the broadcast open with goAsync(); a second goAsync() would return null
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching { Repo.init(context.applicationContext); appWidgetIds.forEach { SettingsRepo.store.removeWidget(it) } }
+                .onFailure { com.dayflow.app.logError("widget removed", it) }
         }
     }
 }
 
 /** Opens the app at a page (see notify.Open), or starts a routine. */
-private fun openApp(open: String = Open.TODAY, moment: String = "", arg: String = "") =
-    actionStartActivity<MainActivity>(actionParametersOf(OPEN to open, MOMENT to moment, ARG to arg))
+private fun openApp(open: String = Open.TODAY, routine: String = "", arg: String = "") =
+    actionStartActivity<MainActivity>(actionParametersOf(OPEN to open, MOMENT to routine, ARG to arg))
 
 /** What + adds: the setup's choice, or your glass. */
 private fun addAmount(setup: WidgetSetup, glass: Int) = setup.waterAdd.toIntOrNull()?.takeIf { it > 0 } ?: glass
@@ -157,48 +181,39 @@ private fun addAmount(setup: WidgetSetup, glass: Int) = setup.waterAdd.toIntOrNu
 // ───────────────────────────── Today ─────────────────────────────
 
 private data class TodayData(
-    val pct: Int?, val full: Int, val items: Int, val next: Moment?, val running: Boolean,
+    val pct: Int?, val full: Int, val items: Int, val next: Routine?, val running: Boolean,
     val tasks: List<Pair<Task, Pair<Int, Int>?>>, val habits: List<Triple<Habit, Int, Boolean>>,
     val ml: Int, val goal: Int, val glass: Int,
 )
 
 private suspend fun loadToday(): TodayData {
-    val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
-    val kind = kindOf(day, DayRepo.kindSetup())
-    // one day only (R1): open tasks, and today's runs, skips and completions by their date index
-    val hs = dao.habitsOnce(); val ms = dao.momentsOnce(); val ts = dao.openTasksOnce()
-    val doneRoutines = dao.runsOn(d).map { it.momentId }.toSet()
-    val skipped = dao.skipsOn(d).map { it.momentId }.toSet()
-    val logs = hs.associate { it.id to HabitRepo.logVal(d, it.id) }
-    val score = dayScore(d, dw, true, hs, { logs[it] ?: 0 }, ts, dao.taskDoneOn(d).map { it.taskId }.toSet(),
-        ms, doneRoutines, kind = kind, skipped = skipped)
-    val active = dao.activeOnce()
-    val open = ms.filter { routinePlanned(it, dw, kind, it.id in skipped) && it.id !in doneRoutines }.sortedBy { it.usualTime ?: 9999 }
-    val now = nowMin().let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
-    val next = open.find { it.id == active?.momentId } ?: open.find { (it.usualTime ?: 9999) >= now - 60 } ?: open.firstOrNull()
-    val onToday = ts.filter { TaskRepo.onToday(it, d, dw) }
-    val items = dao.itemsOf(onToday.filter { it.kind == TaskKind.Checklist }.map { it.id })
-    val tasks = onToday.sortedWith(compareBy({ it.date == null || it.date >= d }, { tmin(it.time) ?: 9999 }))
-        .map { t -> t to items.filter { it.taskId == t.id }.takeIf { t.kind == TaskKind.Checklist && it.isNotEmpty() }?.let { l -> l.count { it.done } to l.size } }
-    val habits = hs.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }.sortedBy { it.sortOrder }
-        .map { Triple(it, logs[it.id] ?: 0, HabitRepo.doneHabit(it, d)) }
+    val dao = Repo.dao; val d = routineDay()
+    val plan = DayRepo.todayPlan()   // the same model as the Today screen and the reminders (A4)
+    val score = plan.score; val next = plan.next
+    val hs = dao.habitsOnce(); val logs = hs.associate { it.id to HabitRepo.logVal(d, it.id) }
+    val items = dao.itemsOf(plan.tasks.filter { it.kind == TaskKind.Checklist }.map { it.id })
+    val tasks = plan.tasks
+        .map { t ->
+            // a checklist shows "done of all" ticked steps
+            val steps = items.filter { it.taskId == t.id }.takeIf { t.kind == TaskKind.Checklist && it.isNotEmpty() }
+            t to steps?.let { l -> l.count { it.done } to l.size }
+        }
+    val habits = plan.habits.map { Triple(it, logs[it.id] ?: 0, HabitRepo.doneHabit(it, d)) }
     val water = hs.find { it.id == WATER_ID }
-    return TodayData(score.pct, score.full, score.items, next, next != null && active?.momentId == next.id, tasks, habits,
+    return TodayData(score.pct, score.full, score.items, next, plan.nextRunning, tasks, habits,
         logs[WATER_ID] ?: 0, water?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl)
 }
 
 /** The routine the "Start next routine" shortcut starts (same rule as Today's Up next). */
-suspend fun nextRoutine(): Moment? = loadToday().next
+suspend fun nextRoutine(): Routine? = loadToday().next
 
 class TodayWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val first = loadToday(); val firstAlpha = SettingsRepo.current().widgetAlpha; val firstSetup = setupOf(context, id)
+        val session = start(context, id) { loadToday() }
         provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
-            val setup = live(firstSetup) { setupOf(context, id) }
-            val t = live(first) { loadToday() }
+            val (alpha, setup, t) = live(session)
             val ctx = LocalContext.current; val size = LocalSize.current
             Shell(alpha) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +228,7 @@ class TodayWidget : GlanceAppWidget() {
                         Text(if (nx == null) ctx.getString(R.string.w_all_done)
                             else ctx.getString(R.string.w_next, "${nx.icon} ${nx.name}", nx.usualTime?.let { fmtMin(it % 1440) } ?: ""),
                             modifier = GlanceModifier.defaultWeight(), maxLines = 1, style = TextStyle(color = INK, fontSize = 13.sp))
-                        if (nx != null) Pill(ctx.getString(if (t.running) R.string.up_continue else R.string.w_start), openApp(moment = nx.id))
+                        if (nx != null) Pill(ctx.getString(if (t.running) R.string.up_continue else R.string.w_start), openApp(routine = nx.id))
                     }
                 }
                 // rows: tasks, then habits, then water; the setup's count, or fewer if they don't fit
@@ -275,12 +290,11 @@ class WaterWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val load = suspend { Triple(WaterRepo.ml(routineDay()), WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl) }
-        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha; val firstSetup = setupOf(context, id)
+        val session = start(context, id) {
+            Triple(WaterRepo.ml(routineDay()), WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl)
+        }
         provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
-            val setup = live(firstSetup) { setupOf(context, id) }
-            val (ml, goal, glass) = live(first, load)
+            val (alpha, setup, water) = live(session); val (ml, goal, glass) = water
             val ctx = LocalContext.current; val size = LocalSize.current
             val add = addAmount(setup, glass)
             val addAction = actionRunCallback<WaterAdd>(actionParametersOf(AMOUNT to add))
@@ -301,7 +315,8 @@ class WaterWidget : GlanceAppWidget() {
                 }
                 Title(ctx.getString(R.string.w_water), WATER, alpha, GlanceModifier.clickable(openApp()))
                 Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(fmtMl(ml), maxLines = 1, style = TextStyle(color = INK, fontSize = if (size.width < 140.dp) 22.sp else 28.sp, fontWeight = FontWeight.Bold))
+                    Text(fmtMl(ml), maxLines = 1, style = TextStyle(color = INK, fontSize = if (size.width < 140.dp) 22.sp else 28.sp,
+                        fontWeight = FontWeight.Bold))
                     Text(ctx.getString(R.string.w_of, fmtMl(goal)), maxLines = 1, style = TextStyle(color = MUT, fontSize = 12.sp))
                     LinearProgressIndicator((ml.toFloat() / maxOf(1, goal)).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(8.dp).padding(top = 4.dp),
                         color = WATER, backgroundColor = SURF2)
@@ -309,7 +324,8 @@ class WaterWidget : GlanceAppWidget() {
                 Box(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
                     Box(GlanceModifier.fillMaxWidth().background(WATER).cornerRadius(14.dp).padding(vertical = 8.dp).clickable(addAction)
                         .semantics { contentDescription = ctx.getString(R.string.water_add, fmtMl(add)) }, contentAlignment = Alignment.Center) {
-                        Text(ctx.getString(R.string.w_add, fmtMl(add)), maxLines = 1, style = TextStyle(color = ON_ACC, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+                        Text(ctx.getString(R.string.w_add, fmtMl(add)), maxLines = 1, style = TextStyle(color = ON_ACC, fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold))
                     }
                 }
             }
@@ -321,33 +337,31 @@ class WaterReceiver : SetupReceiver() { override val glanceAppWidget = WaterWidg
 // ───────────────────────────── Routines ─────────────────────────────
 
 /** A routine on the widget, and whether it's finished today. */
-private data class RoutineItem(val m: Moment, val done: Boolean)
+private data class RoutineTile(val m: Routine, val done: Boolean)
 
 /**
  * The routines to show: the ones picked in setup (none = all of them), only those planned today (weekdays, kind of
  * day, not skipped), in time order. Finished ones are left out, or kept and shown as done, as the setup says.
  */
-private suspend fun loadRoutines(setup: WidgetSetup): List<RoutineItem> {
+private suspend fun loadRoutines(setup: WidgetSetup): List<RoutineTile> {
     val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
     val kind = kindOf(day, DayRepo.kindSetup())
     val skipped = dao.skipsOn(d).map { it.momentId }.toSet()
     val done = dao.runsOn(d).map { it.momentId }.toSet()
-    val all = dao.momentsOnce().filter { it.type == MomentType.Routine }
+    val all = dao.routinesOnce().filter { it.type == RoutineType.Routine }
     val pool = if (setup.routines.isEmpty()) all else all.filter { it.id in setup.routines }
-    return pool.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: 9999 }
-        .map { RoutineItem(it, it.id in done) }
+    return pool.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: NO_TIME }
+        .map { RoutineTile(it, it.id in done) }
         .filter { setup.doneRoutines == "dim" || !it.done }
 }
 
-class MomentsWidget : GlanceAppWidget() {
+class RoutinesWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
-        val load = suspend { loadRoutines(setupOf(context, id)) }
-        val first = load(); val firstAlpha = SettingsRepo.current().widgetAlpha
+        val session = start(context, id) { setup -> loadRoutines(setup) }
         provideContent {
-            val alpha = live(firstAlpha) { SettingsRepo.current().widgetAlpha }
-            val list = live(first, load)
+            val (alpha, _, list) = live(session)
             val ctx = LocalContext.current; val size = LocalSize.current
             // as many as fit the widget's width and height (RoutineGrid); the rest stay in the app. 8 dp padding, and the
             // title only when it doesn't cost a routine
@@ -359,7 +373,8 @@ class MomentsWidget : GlanceAppWidget() {
             Shell(alpha, pad = 8.dp) {
                 if (showTitle) Title(ctx.getString(R.string.w_routines), ACC, alpha, GlanceModifier.clickable(openApp()))
                 if (list.isEmpty()) {
-                    Text(ctx.getString(R.string.w_routines_all_done), modifier = GlanceModifier.clickable(openApp()), style = TextStyle(color = MUT, fontSize = 13.sp))
+                    Text(ctx.getString(R.string.w_routines_all_done), modifier = GlanceModifier.clickable(openApp()),
+                        style = TextStyle(color = MUT, fontSize = 13.sp))
                     return@Shell
                 }
                 val lines = list.take(grid.shown).chunked(grid.cols)
@@ -374,7 +389,9 @@ class MomentsWidget : GlanceAppWidget() {
                                     }
                                 }
                                 // keep a short last row lined up with the grid
-                                repeat(grid.cols - line.size) { Box(GlanceModifier.padding(start = TILE_GAP_DP.dp).width(grid.tileW.dp).height(grid.tileH.dp)) {} }
+                                repeat(grid.cols - line.size) {
+                                    Box(GlanceModifier.padding(start = TILE_GAP_DP.dp).width(grid.tileW.dp).height(grid.tileH.dp)) {}
+                                }
                             }
                         }
                     }
@@ -388,14 +405,14 @@ class MomentsWidget : GlanceAppWidget() {
  * Tinted with the routine's colour (ISS-29). The name shows only when it fits whole; otherwise just the icon (no
  * "…"). A routine finished today (when the setup keeps them) is grey with a tick and opens the app instead.
  */
-@Composable private fun RoutineTile(item: RoutineItem, label: TileLabel, w: Float, h: Float) {
+@Composable private fun RoutineTile(item: RoutineTile, label: TileLabel, w: Float, h: Float) {
     val m = item.m
     val tint = runCatching { Color(android.graphics.Color.parseColor(m.color)) }.getOrDefault(Color(0xFFFFB347))
     val base = Color(SURF); val mix = Color(base.red * 0.62f + tint.red * 0.38f, base.green * 0.62f + tint.green * 0.38f, base.blue * 0.62f + tint.blue * 0.38f)
     val ctx = LocalContext.current
     val desc = if (item.done) ctx.getString(R.string.w_routine_done_desc, m.name) else m.name
     val mod = GlanceModifier.fillMaxSize().background(if (item.done) SURF2 else ColorProvider(mix)).cornerRadius(14.dp)
-        .padding(horizontal = 6.dp, vertical = 2.dp).clickable(if (item.done) openApp() else openApp(moment = m.id)).semantics { contentDescription = desc }
+        .padding(horizontal = 6.dp, vertical = 2.dp).clickable(if (item.done) openApp() else openApp(routine = m.id)).semantics { contentDescription = desc }
     val icon = if (item.done) "✓" else m.icon
     val name = TextStyle(color = if (item.done) MUT else INK, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     when (label) {
@@ -414,4 +431,4 @@ class MomentsWidget : GlanceAppWidget() {
 }
 
 /** The Routines widget (kept under its 1.0 class name so widgets people already placed keep working). */
-class MomentsReceiver : SetupReceiver() { override val glanceAppWidget = MomentsWidget() }
+class MomentsReceiver : SetupReceiver() { override val glanceAppWidget = RoutinesWidget() }

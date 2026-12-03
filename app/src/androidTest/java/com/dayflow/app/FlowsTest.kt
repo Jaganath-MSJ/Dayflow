@@ -61,7 +61,7 @@ class FlowsTest {
         compose.waitUntil(5_000) { runBlocking { SettingsRepo.current().welcomeDone } }
         waitText("Up next")
         runBlocking {
-            val keys = dao.momentsOnce().mapNotNull { it.mkey }.toSet()
+            val keys = dao.routinesOnce().mapNotNull { it.mkey }.toSet()
             assertTrue("college and back from the Study plan: $keys", keys.containsAll(setOf("wake", "college", "back", "sleep")))
             assertFalse("unused Before office sample removed", "office" in keys)
             assertEquals(listOf("study"), SettingsRepo.current().welcomeAnswers)

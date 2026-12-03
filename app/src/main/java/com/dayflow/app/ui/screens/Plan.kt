@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
@@ -56,7 +57,7 @@ fun taskOnDay(t: Task, d: LocalDate, today: LocalDate): Boolean = when {
 /** Plan (RELEASE_1.1.0 §6): week strip, Show row, groups, search, select with bulk Done/Delete and Undo. */
 @Composable
 fun PlanScreen(vm: Vm) {
-    val today = vm.appDate(); val todayS = today.toString()
+    val today = vm.appDate()
     var wk by rememberSaveable { mutableIntStateOf(0) }
     var day by rememberSaveable { mutableStateOf<String?>(null) }
     var show by rememberSaveable { mutableStateOf(Show.Open) }
@@ -67,118 +68,161 @@ fun PlanScreen(vm: Vm) {
     var doneOpen by rememberSaveable { mutableStateOf(false) }
     // the Done list and search include tasks finished long ago, which aren't loaded otherwise (R6)
     LaunchedEffect(doneOpen, q, show) { vm.needAllTasks(doneOpen || q.isNotBlank() || show == Show.Done) }
+    // leaving Plan goes back to the window (P4)
+    DisposableEffect(Unit) { onDispose { vm.needAllTasks(false) } }
     val all = vm.tasks.value.filter { t -> q.isBlank() || t.title.contains(q.trim(), true) || vm.itemsOf(t.id).any { it.text.contains(q.trim(), true) } }
     val dayD = day?.let { LocalDate.parse(it) }
     val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(wk.toLong())
     val week = (0..6).map { monday.plusDays(it.toLong()) }
-    val doneMsg = stringResource(R.string.plan_bulk_done); val delMsg = stringResource(R.string.plan_bulk_deleted)
+    val rows = TaskRows(selecting, sel) { id -> sel = if (id in sel) sel - id else sel + id }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 110.dp)) {
             item {
-                Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.tab_plan), style = Df.type.headline, color = Df.colors.ink, modifier = Modifier.weight(1f).semantics { heading() })
-                    DfIconButton(Icons.Filled.Search, stringResource(R.string.plan_search), { search = !search; if (!search) q = "" })
-                    DfTextButton(stringResource(if (selecting) R.string.cancel else R.string.plan_select), { selecting = !selecting; sel = emptySet() })
-                }
-                if (search) SearchField(q, { q = it }, stringResource(R.string.plan_search_hint))
+                PlanHeader(search, { search = it; if (!it) q = "" }, q, { q = it }, selecting) { selecting = !selecting; sel = emptySet() }
             }
             item {
-                Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                    DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronLeft, stringResource(R.string.plan_prev_week), { if (wk > -2) wk-- }, tint = if (wk > -2) Df.colors.ink else Df.colors.line)
-                    val dm = DateTimeFormatter.ofPattern("d MMM", locale())
-                    Text("${week.first().format(dm)} – ${week.last().format(dm)}", style = Df.type.label, color = Df.colors.ink, modifier = Modifier.weight(1f),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    if (wk != 0) DfTextButton(stringResource(R.string.plan_this_week), { wk = 0 })
-                    DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronRight, stringResource(R.string.plan_next_week), { if (wk < 4) wk++ }, tint = if (wk < 4) Df.colors.ink else Df.colors.line)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    week.forEach { d -> DayCell(vm, d, today, d.toString() == day, all) { day = if (day == d.toString()) null else d.toString() } }
-                }
+                WeekStrip(vm, week, today, wk, { wk = it }, day, all) { d -> day = if (day == d) null else d }
             }
-            if (dayD != null) {
-                val list = all.filter { taskOnDay(it, dayD, today) }.map { t -> if (t.repeat != Repeat.None && dayD.isAfter(today)) t.copy(done = false) else t }
-                    .sortedWith(compareBy({ it.done }, { tmin(it.time) ?: 9999 }))
-                item {
-                    Row(Modifier.padding(top = Space.m), verticalAlignment = Alignment.CenterVertically) {
-                        DfPill(stringResource(R.string.plan_day_open, dayName(dayD, today), list.count { !it.done }), selected = true)
-                        if (vm.prefs.value.dayTypesOn) vm.kind(vm.kindOn(dayD))?.let { k -> Spacer(Modifier.width(Space.s))
-                            KindChip(k, if (!dayD.isBefore(today)) ({ vm.uiSheet = com.dayflow.app.ui.nav.UiSheet.Kind(dayD.toString()) }) else null) }
-                        Spacer(Modifier.weight(1f)); DfTextButton(stringResource(R.string.plan_show_all), { day = null })
-                    }
-                }
-                if (list.isEmpty()) item {
-                    DfCard(Modifier.padding(top = Space.m)) {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Emoji("🗓️", 30)
-                            Text(stringResource(R.string.plan_nothing_on, dayName(dayD, today)), style = Df.type.bodyStrong, color = Df.colors.ink)
-                            Text(stringResource(if (dayD.isBefore(today)) R.string.plan_none_due else R.string.plan_free_day), style = Df.type.caption, color = Df.colors.mut)
-                        }
-                    }
-                } else item { Spacer(Modifier.height(Space.m)); ListCard { list.forEachIndexed { i, t ->
-                    TaskRow(vm, t, true, i < list.lastIndex, selecting, t.id in sel) { sel = if (t.id in sel) sel - t.id else sel + t.id } } } }
-            } else {
-                item {
-                    Row(Modifier.padding(top = Space.m).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(Show.Open to R.string.plan_open, Show.Today to R.string.task_today, Show.Timed to R.string.plan_timed,
-                            Show.Anytime to R.string.plan_anytime, Show.Done to R.string.plan_done).forEach { (s, l) ->
-                            DfPill(stringResource(l), selected = show == s, check = false, onClick = { show = s })
-                        }
-                    }
-                }
-                val open = all.filter { !it.done }
-                val list = when (show) {
-                    Show.Open -> open; Show.Today -> open.filter { TaskRepo.onToday(it, todayS, dowOf(today)) }
-                    Show.Timed -> open.filter { it.time != null }; Show.Anytime -> open.filter { it.time == null }
-                    Show.Done -> all.filter { it.done }.sortedByDescending { it.doneAt }
-                }
-                if (list.isEmpty()) item {
-                    DfCard(Modifier.padding(top = Space.m)) {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Emoji("📝", 30); Text(stringResource(R.string.plan_nothing_here), style = Df.type.bodyStrong, color = Df.colors.ink)
-                            Text(stringResource(R.string.plan_try_other), style = Df.type.caption, color = Df.colors.mut)
-                        }
-                    }
-                } else if (show == Show.Done) item { Spacer(Modifier.height(Space.m)); ListCard { list.forEachIndexed { i, t ->
-                    TaskRow(vm, t, true, i < list.lastIndex, selecting, t.id in sel) { sel = if (t.id in sel) sel - t.id else sel + t.id } } } }
-                else {
-                    fun byTime(l: List<Task>) = l.sortedWith(compareBy({ it.date ?: "9999" }, { tmin(it.time) ?: 9999 }, { it.sortOrder }))
-                    val groups = listOf(
-                        Triple(R.string.plan_overdue, true, byTime(list.filter { it.date != null && it.date < todayS })),
-                        Triple(R.string.task_today, false, byTime(list.filter { it.date == todayS || (it.date == null && it.repeat != Repeat.None) })),
-                        Triple(R.string.plan_upcoming, false, byTime(list.filter { it.date != null && it.date > todayS })),
-                        Triple(R.string.plan_someday, false, list.filter { it.date == null && it.repeat == Repeat.None }.sortedBy { it.sortOrder }))
-                    groups.filter { it.third.isNotEmpty() }.forEach { (title, alert, g) ->
-                        item { Row(Modifier.padding(top = Space.l, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(title), style = Df.type.titleSmall, color = if (alert) Df.colors.alert else Df.colors.ink,
-                                modifier = Modifier.weight(1f).semantics { heading() })
-                            Text("${g.size}", style = Df.type.caption, color = Df.colors.mut) } }
-                        item { ListCard { g.forEachIndexed { i, t -> TaskRow(vm, t, true, i < g.lastIndex, selecting, t.id in sel) { sel = if (t.id in sel) sel - t.id else sel + t.id } } } }
-                    }
-                }
-                val done = all.filter { it.done }
-                if (show == Show.Open && done.isNotEmpty()) {
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(top = Space.l).heightIn(min = Size.touch).clip(RoundedCornerShape(Radius.field))
-                            .selectable(doneOpen, role = Role.Button) { doneOpen = !doneOpen }, verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.plan_done_n, done.size), style = Df.type.label, color = Df.colors.mut, modifier = Modifier.weight(1f))
-                            Icon(if (doneOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Df.colors.mut)
-                        }
-                    }
-                    if (doneOpen) item { ListCard { done.forEachIndexed { i, t -> TaskRow(vm, t, true, i < done.lastIndex) } } }
-                }
-            }
+            if (dayD != null) dayItems(vm, dayD, today, all, rows) { day = null }
+            else listItems(vm, today, all, show, { show = it }, doneOpen, { doneOpen = it }, rows)
         }
-        if (selecting) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Space.l).clip(RoundedCornerShape(Radius.card))
-            .background(Df.colors.surf).border(1.dp, Df.colors.line, RoundedCornerShape(Radius.card)).padding(Space.m),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Text(stringResource(R.string.plan_n_selected, sel.size), style = Df.type.bodyStrong, color = Df.colors.ink, modifier = Modifier.weight(1f))
-            DfButton(stringResource(R.string.plan_done), { val ids = sel; selecting = false; sel = emptySet(); vm.undoable(doneMsg) { TaskRepo.complete(ids) } }, enabled = sel.isNotEmpty())
-            DfButton(stringResource(R.string.delete), { val ids = sel; selecting = false; sel = emptySet(); vm.undoable(delMsg) { TaskRepo.delete(ids) } },
-                kind = DfButtonKind.Danger, enabled = sel.isNotEmpty())
-        }
+        if (selecting) SelectionBar(vm, sel, Modifier.align(Alignment.BottomCenter)) { selecting = false; sel = emptySet() }
         else DfFab(stringResource(R.string.plan_add_task), Modifier.align(Alignment.BottomEnd)) {
             vm.nav.open(Route.TaskEdit(null, dayD?.takeIf { !it.isBefore(today) }?.toString()))
         }
+    }
+}
+
+/** How Plan's task rows behave: selecting (with what's selected) or not. */
+private class TaskRows(val selecting: Boolean, val sel: Set<String>, val toggle: (String) -> Unit)
+
+/** Tasks as one card whose rows are lazy items (P4: a long Done list composes only what's on screen). */
+private fun LazyListScope.taskItems(vm: Vm, tasks: List<Task>, rows: TaskRows, keyPrefix: String) =
+    cardItems(tasks, key = { "$keyPrefix:${it.id}" }) { i, t ->
+        TaskRow(vm, t, true, i < tasks.lastIndex, rows.selecting, t.id in rows.sel) { rows.toggle(t.id) }
+    }
+
+/** The title, search and Select. */
+@Composable
+private fun PlanHeader(search: Boolean, setSearch: (Boolean) -> Unit, q: String, setQ: (String) -> Unit, selecting: Boolean, toggleSelect: () -> Unit) {
+    Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.tab_plan), style = Df.type.headline, color = Df.colors.ink,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        DfIconButton(Icons.Filled.Search, stringResource(R.string.plan_search), { setSearch(!search) })
+        DfTextButton(stringResource(if (selecting) R.string.cancel else R.string.plan_select), toggleSelect)
+    }
+    if (search) SearchField(q, setQ, stringResource(R.string.plan_search_hint))
+}
+
+/** The week: back two weeks, ahead four; a day cell picks that day. */
+@Composable
+private fun WeekStrip(vm: Vm, week: List<LocalDate>, today: LocalDate, wk: Int, setWk: (Int) -> Unit, day: String?, all: List<Task>,
+                      pick: (String) -> Unit) {
+    Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronLeft, stringResource(R.string.plan_prev_week),
+            { if (wk > -2) setWk(wk - 1) }, tint = if (wk > -2) Df.colors.ink else Df.colors.line)
+        val dm = DateTimeFormatter.ofPattern("d MMM", locale())
+        Text("${week.first().format(dm)} – ${week.last().format(dm)}", style = Df.type.label, color = Df.colors.ink,
+            modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (wk != 0) DfTextButton(stringResource(R.string.plan_this_week), { setWk(0) })
+        DfIconButton(androidx.compose.material.icons.Icons.Filled.ChevronRight, stringResource(R.string.plan_next_week),
+            { if (wk < 4) setWk(wk + 1) }, tint = if (wk < 4) Df.colors.ink else Df.colors.line)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        week.forEach { d -> DayCell(vm, d, today, d.toString() == day, all) { pick(d.toString()) } }
+    }
+}
+
+/** One day's tasks (a day picked in the week). */
+private fun LazyListScope.dayItems(vm: Vm, dayD: LocalDate, today: LocalDate, all: List<Task>, rows: TaskRows, showAll: () -> Unit) {
+    val list = all.filter { taskOnDay(it, dayD, today) }.map { t -> if (t.repeat != Repeat.None && dayD.isAfter(today)) t.copy(done = false) else t }
+        .sortedWith(compareBy({ it.done }, { tmin(it.time) ?: NO_TIME }))
+    item {
+        Row(Modifier.padding(top = Space.m), verticalAlignment = Alignment.CenterVertically) {
+            DfPill(stringResource(R.string.plan_day_open, dayName(dayD, today), list.count { !it.done }), selected = true)
+            if (vm.prefs.value.dayTypesOn) vm.kind(vm.kindOn(dayD))?.let { k -> Spacer(Modifier.width(Space.s))
+                KindChip(k, if (!dayD.isBefore(today)) ({ vm.uiSheet = com.dayflow.app.ui.nav.UiSheet.Kind(dayD.toString()) }) else null) }
+            Spacer(Modifier.weight(1f)); DfTextButton(stringResource(R.string.plan_show_all), showAll)
+        }
+    }
+    if (list.isEmpty()) item {
+        DfCard(Modifier.padding(top = Space.m)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Emoji("🗓️", 30)
+                Text(stringResource(R.string.plan_nothing_on, dayName(dayD, today)), style = Df.type.bodyStrong, color = Df.colors.ink)
+                Text(stringResource(if (dayD.isBefore(today)) R.string.plan_none_due else R.string.plan_free_day),
+                    style = Df.type.caption, color = Df.colors.mut)
+            }
+        }
+    } else { item { Spacer(Modifier.height(Space.m)) }; taskItems(vm, list, rows, "day") }
+}
+
+/** Every task: a filter (Open, Today, Timed, Any time, Done), grouped by when; finished ones fold away under Open. */
+private fun LazyListScope.listItems(vm: Vm, today: LocalDate, all: List<Task>, show: Show, setShow: (Show) -> Unit,
+                                    doneOpen: Boolean, setDoneOpen: (Boolean) -> Unit, rows: TaskRows) {
+    val todayS = today.toString()
+    item {
+        Row(Modifier.padding(top = Space.m).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(Show.Open to R.string.plan_open, Show.Today to R.string.task_today, Show.Timed to R.string.plan_timed,
+                Show.Anytime to R.string.plan_anytime, Show.Done to R.string.plan_done).forEach { (s, l) ->
+                DfPill(stringResource(l), selected = show == s, check = false, onClick = { setShow(s) })
+            }
+        }
+    }
+    val open = all.filter { !it.done }
+    val list = when (show) {
+        Show.Open -> open; Show.Today -> open.filter { TaskRepo.onToday(it, todayS, dowOf(today)) }
+        Show.Timed -> open.filter { it.time != null }; Show.Anytime -> open.filter { it.time == null }
+        Show.Done -> all.filter { it.done }.sortedByDescending { it.doneAt }
+    }
+    if (list.isEmpty()) item {
+        DfCard(Modifier.padding(top = Space.m)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Emoji("📝", 30); Text(stringResource(R.string.plan_nothing_here), style = Df.type.bodyStrong, color = Df.colors.ink)
+                Text(stringResource(R.string.plan_try_other), style = Df.type.caption, color = Df.colors.mut)
+            }
+        }
+    } else if (show == Show.Done) { item { Spacer(Modifier.height(Space.m)) }; taskItems(vm, list, rows, "done") }
+    else {
+        fun byTime(l: List<Task>) = l.sortedWith(compareBy({ it.date ?: "9999-12-31" }, { tmin(it.time) ?: NO_TIME }, { it.sortOrder }))
+        val groups = listOf(
+            Triple(R.string.plan_overdue, true, byTime(list.filter { it.date != null && it.date < todayS })),
+            Triple(R.string.task_today, false, byTime(list.filter { it.date == todayS || (it.date == null && it.repeat != Repeat.None) })),
+            Triple(R.string.plan_upcoming, false, byTime(list.filter { it.date != null && it.date > todayS })),
+            Triple(R.string.plan_someday, false, list.filter { it.date == null && it.repeat == Repeat.None }.sortedBy { it.sortOrder }))
+        groups.filter { it.third.isNotEmpty() }.forEach { (title, alert, g) ->
+            item { Row(Modifier.padding(top = Space.l, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(title), style = Df.type.titleSmall, color = if (alert) Df.colors.alert else Df.colors.ink,
+                    modifier = Modifier.weight(1f).semantics { heading() })
+                Text("${g.size}", style = Df.type.caption, color = Df.colors.mut) } }
+            taskItems(vm, g, rows, "g$title")
+        }
+    }
+    val done = all.filter { it.done }
+    if (show == Show.Open && done.isNotEmpty()) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = Space.l).heightIn(min = Size.touch).clip(RoundedCornerShape(Radius.field))
+                .selectable(doneOpen, role = Role.Button) { setDoneOpen(!doneOpen) }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.plan_done_n, done.size), style = Df.type.label, color = Df.colors.mut, modifier = Modifier.weight(1f))
+                Icon(if (doneOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Df.colors.mut)
+            }
+        }
+        if (doneOpen) cardItems(done, key = { "folded:${it.id}" }) { i, t -> TaskRow(vm, t, true, i < done.lastIndex) }
+    }
+}
+
+/** Selecting: how many, and Done or Delete for all of them (with Undo). */
+@Composable
+private fun SelectionBar(vm: Vm, sel: Set<String>, modifier: Modifier, finish: () -> Unit) {
+    val doneMsg = stringResource(R.string.plan_bulk_done); val delMsg = stringResource(R.string.plan_bulk_deleted)
+    Row(modifier.fillMaxWidth().padding(Space.l).clip(RoundedCornerShape(Radius.card))
+        .background(Df.colors.surf).border(1.dp, Df.colors.line, RoundedCornerShape(Radius.card)).padding(Space.m),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Text(stringResource(R.string.plan_n_selected, sel.size), style = Df.type.bodyStrong, color = Df.colors.ink, modifier = Modifier.weight(1f))
+        DfButton(stringResource(R.string.plan_done), { val ids = sel; finish(); vm.undoable(doneMsg) { TaskRepo.complete(ids) } },
+            enabled = sel.isNotEmpty())
+        DfButton(stringResource(R.string.delete), { val ids = sel; finish(); vm.undoable(delMsg) { TaskRepo.delete(ids) } },
+            kind = DfButtonKind.Danger, enabled = sel.isNotEmpty())
     }
 }
 
@@ -204,7 +248,8 @@ private fun RowScope.DayCell(vm: Vm, d: LocalDate, today: LocalDate, selected: B
             .background(if (selected) c.acc else androidx.compose.ui.graphics.Color.Transparent)
             .then(if (d == today && !selected) Modifier.border(2.dp, c.acc, RoundedCornerShape(14.dp)) else Modifier)
             .padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(d.format(DateTimeFormatter.ofPattern("EEE", locale())), style = Df.type.caption.copy(fontSize = 12.sp), color = if (selected) c.accInk else c.mut)
+            Text(d.format(DateTimeFormatter.ofPattern("EEE", locale())), style = Df.type.caption.copy(fontSize = 12.sp),
+                color = if (selected) c.accInk else c.mut)
             Text("${d.dayOfMonth}", style = Df.type.bodyStrong, color = if (selected) c.accInk else c.ink)
         }
         Box(Modifier.padding(top = 4.dp).size(6.dp).clip(CircleShape).background(when { open.isEmpty() -> androidx.compose.ui.graphics.Color.Transparent
@@ -215,6 +260,7 @@ private fun RowScope.DayCell(vm: Vm, d: LocalDate, today: LocalDate, selected: B
 
 /** An editable checklist item. */
 private data class ItemDraft(val id: String, val text: String, val done: Boolean)
+private val ItemDraftsSaver = rowsSaver<ItemDraft>({ listOf(it.id, it.text, it.done.toString()) }, { ItemDraft(it[0], it[1], it[2].toBoolean()) })
 
 /** New or Edit task (RELEASE_1.1.0 §6). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -222,17 +268,20 @@ private data class ItemDraft(val id: String, val text: String, val done: Boolean
 fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
     val existing = vm.tasks.value.find { it.id == id }
     val today = vm.appDate()
-    var t by remember(id) { mutableStateOf(existing ?: Task(uid(), "", TaskKind.Note, presetDate, null, null, Repeat.None, false, false, null, nowMs(),
+    // saveable: the draft survives Android stopping the app in the background (A5)
+    var t by rememberSaveable(id, stateSaver = TaskDraftSaver) { mutableStateOf(existing ?: Task(uid(), "", TaskKind.Note, presetDate, null,
+        null, Repeat.None, false, false, null, nowMs(),
         (vm.tasks.value.maxOfOrNull { it.sortOrder } ?: 0) + 1)) }
-    var items by remember(id) { mutableStateOf(vm.itemsOf(t.id).map { ItemDraft(it.id, it.text, it.done) }) }
+    var items by rememberSaveable(id, stateSaver = ItemDraftsSaver) { mutableStateOf(vm.itemsOf(t.id).map { ItemDraft(it.id, it.text, it.done) }) }
     var pickDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val needTitle = stringResource(R.string.task_title_needed); val saved = stringResource(R.string.task_saved)
     val deleted = stringResource(R.string.undo_deleted, t.title)
     fun save() {
         if (t.title.isBlank()) { vm.say(needTitle); return }
-        val its = if (t.kind == TaskKind.Checklist) items.filter { it.text.isNotBlank() }.mapIndexed { i, d -> TaskItem(d.id, t.id, d.text.trim(), d.done, i) } else emptyList()
-        vm.run { TaskRepo.save(t.copy(title = t.title.trim(), notify = t.notify && t.time != null), its) }; vm.say(saved); vm.nav.back()
+        val its = if (t.kind == TaskKind.Checklist) items.filter { it.text.isNotBlank() }.mapIndexed { i, d -> TaskItem(d.id, t.id,
+            d.text.trim(), d.done, i) } else emptyList()
+        vm.act { TaskRepo.save(t.copy(title = t.title.trim(), notify = t.notify && t.time != null), its) }; vm.say(saved); vm.nav.back()
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -250,9 +299,12 @@ fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
                 DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.xs, vertical = 2.dp)) {
                     items.forEachIndexed { i, d ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            DfCheck(d.done, { v -> items = items.map { if (it.id == d.id) it.copy(done = v) else it } }, d.text.ifBlank { stringResource(R.string.routine_item_n, i + 1) })
-                            Box(Modifier.weight(1f)) { PlainField(d.text, { v -> items = items.map { if (it.id == d.id) it.copy(text = v) else it } }, stringResource(R.string.routine_item_n, i + 1)) }
-                            DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, d.text), { items = items.filter { it.id != d.id } }, tint = Df.colors.mut)
+                            DfCheck(d.done, { v -> items = items.map { if (it.id == d.id) it.copy(done = v) else it } },
+                                d.text.ifBlank { stringResource(R.string.routine_item_n, i + 1) })
+                            Box(Modifier.weight(1f)) { PlainField(d.text,
+                                { v -> items = items.map { if (it.id == d.id) it.copy(text = v) else it } }, stringResource(R.string.routine_item_n, i + 1)) }
+                            DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, d.text),
+                                { items = items.filter { it.id != d.id } }, tint = Df.colors.mut)
                         }
                     }
                     DfTextButton("+ " + stringResource(R.string.routine_add_item), { items = items + ItemDraft(uid(), "", false) })
@@ -265,18 +317,20 @@ fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
                 DfPill(stringResource(R.string.plan_tomorrow), selected = t.date == tm, onClick = { t = t.copy(date = tm) })
                 DfPill(stringResource(R.string.task_no_date), selected = t.date == null, onClick = { t = t.copy(date = null) })
                 val other = t.date != null && t.date != today.toString() && t.date != tm
-                DfPill(if (other) fmtShortDate(LocalDate.parse(t.date)) else stringResource(R.string.task_pick_date), selected = other, icon = Icons.Filled.DateRange,
+                DfPill(if (other) fmtShortDate(LocalDate.parse(t.date)) else stringResource(R.string.task_pick_date), selected = other,
+                    icon = Icons.Filled.DateRange,
                     onClick = { pickDate = true })
             }
             Spacer(Modifier.height(Space.m))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DfTimeField(stringResource(R.string.task_time), t.time, { t = t.copy(time = it) }, Modifier.weight(1f))
-                if (t.time != null) DfIconButton(Icons.Filled.Close, stringResource(R.string.clear_time), { t = t.copy(time = null, notify = false) }, tint = Df.colors.mut)
+                if (t.time != null) DfIconButton(Icons.Filled.Close, stringResource(R.string.clear_time), { t = t.copy(time = null,
+                    notify = false) }, tint = Df.colors.mut)
             }
             Label(stringResource(R.string.task_place))
             FlowRowCompat {
                 DfPill(stringResource(R.string.task_place_none), selected = t.placeId == null, onClick = { t = t.copy(placeId = null) })
-                vm.moments.value.sortedBy { it.usualTime ?: 9999 }.forEach { m ->
+                vm.routines.value.sortedBy { it.usualTime ?: NO_TIME }.forEach { m ->
                     DfPill("${m.icon} ${m.name}", selected = t.placeId == m.id, onClick = { t = t.copy(placeId = m.id) })
                 }
             }
@@ -298,7 +352,10 @@ fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
         val state = rememberDatePickerState(initialSelectedDateMillis = start)
         DatePickerDialog(onDismissRequest = { pickDate = false },
             confirmButton = { DfTextButton(stringResource(R.string.ds_ok), {
-                state.selectedDateMillis?.let { ms -> t = t.copy(date = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()) }
+                // the picker's millis are midnight UTC of the chosen day
+                state.selectedDateMillis?.let { ms ->
+                    t = t.copy(date = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString())
+                }
                 pickDate = false }) },
             dismissButton = { DfTextButton(stringResource(R.string.cancel), { pickDate = false }, color = Df.colors.ink) },
             colors = DatePickerDefaults.colors(containerColor = Df.colors.surf)) {

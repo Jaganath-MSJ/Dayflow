@@ -3,7 +3,6 @@ package com.dayflow.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.util.Calendar
 
 class UtilTest {
     @Test fun tminParsesValidTimes() {
@@ -40,16 +39,17 @@ class UtilTest {
         assertEquals("7h 05m", fmtDur(425))
     }
 
-    @Test fun dstrPadsAndRoundTrips() {
-        val c = Calendar.getInstance().apply { set(2026, Calendar.MARCH, 4) }
-        assertEquals("2026-03-04", dstr(c))
-        assertEquals("2026-03-04", dstr(calOf("2026-03-04")))
+    @Test fun daysAndMinutesFollowTheAppClock() {
+        val ms = startOfDayMs("2026-03-04") + (9 * 60 + 5) * 60_000L
+        try {
+            AppClock.now = { ms }
+            assertEquals("2026-03-04", today()); assertEquals(545, nowMin()); assertEquals(545, minuteOfDay(ms))
+        } finally { AppClock.now = { System.currentTimeMillis() } }
     }
 
-    @Test fun weekKeyIsSundayOfWeek() {
-        // 2026-11-14 is a Saturday -> week starts Sunday 2026-11-08
-        assertEquals("2026-11-08", weekKey(calOf("2026-11-14")))
-        assertEquals("2026-11-08", weekKey(calOf("2026-11-08")))
+    @Test fun hhmmWrapsRoundTheDay() {
+        assertEquals("09:05", hhmm(545)); assertEquals("01:00", hhmm(1500)); assertEquals("23:30", hhmm(-30))
+        assertEquals("07:00", normTime(" 7:00")); assertNull(normTime("25:00"))
     }
 
     @Test fun normStripsPunctuationAndCase() {
@@ -69,8 +69,7 @@ class UtilTest {
 }
 
 class MidnightTest {
-    private fun cal(h: Int, m: Int) = java.util.Calendar.getInstance().apply {
-        set(2026, java.util.Calendar.NOVEMBER, 17, h, m, 0); set(java.util.Calendar.MILLISECOND, 0) }
+    private fun cal(h: Int, m: Int) = java.time.LocalDateTime.of(2026, 11, 17, h, m)
 
     @Test fun delayRunsToOneMinutePastMidnight() {
         assertEquals(31 * 60_000L, com.dayflow.app.notify.msUntilAfterMidnight(cal(23, 30)))

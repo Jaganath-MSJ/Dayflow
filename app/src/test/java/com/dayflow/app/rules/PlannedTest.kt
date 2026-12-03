@@ -5,8 +5,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlannedTest {
-    private fun routine(id: String, days: String = ALL_DAYS, kinds: String? = null, paused: Boolean = false, time: Int? = 540, type: MomentType = MomentType.Routine) =
-        Moment(id, null, type, id, "•", "#fff", 0, null, 0, showOnHome = !paused, days = days, usualTime = time, kinds = kinds)
+    private fun routine(id: String, days: String = ALL_DAYS, kinds: String? = null, paused: Boolean = false, time: Int? = 540, type: RoutineType = RoutineType.Routine) =
+        Routine(id, null, type, id, "•", "#fff", 0, null, 0, showOnHome = !paused, days = days, usualTime = time, kinds = kinds)
     private fun habit(id: String, days: String = ALL_DAYS, kinds: String? = null) =
         Habit(id, id, "•", "#fff", HabitType.Tick, 1, "", days, null, false, 0, kinds)
     private val wed = 3
@@ -22,7 +22,7 @@ class PlannedTest {
     @Test fun pausedSkippedPlacesAndAnyTimeAreNotPlanned() {
         assertFalse(routinePlanned(routine("r", paused = true), wed, null))
         assertFalse(routinePlanned(routine("r"), wed, null, skipped = true))
-        assertFalse(routinePlanned(routine("p", type = MomentType.Place, time = null), wed, null))
+        assertFalse(routinePlanned(routine("p", type = RoutineType.Place, time = null), wed, null))
         assertFalse("any-time routines aren't on Today", routinePlanned(routine("r", time = null), wed, null))
     }
 

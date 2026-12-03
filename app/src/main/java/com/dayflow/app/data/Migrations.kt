@@ -39,7 +39,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 
-/** DB v1 → v2: moments get "show on home" and "checklist is optional" switches. */
+/** DB v1 → v2: routines get "show on home" and "checklist is optional" switches. */
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE moments ADD COLUMN showOnHome INTEGER NOT NULL DEFAULT 1")
@@ -80,8 +80,8 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
 }
 
 /**
- * DB v4 → v5: moments get weekdays (like habits), so a routine such as "Before office" can skip weekends.
- * Existing moments keep every day — nothing disappears after the update.
+ * DB v4 → v5: routines get weekdays (like habits), so a routine such as "Before office" can skip weekends.
+ * Existing routines keep every day — nothing disappears after the update.
  */
 val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -137,7 +137,8 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE medicines_new RENAME TO medicines")
 
         // steps left unticked → rows (text that contained "|" was already split by 1.0.4; the pieces are kept)
-        db.execSQL("CREATE TABLE IF NOT EXISTS `run_missed` (`runId` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `text` TEXT NOT NULL, PRIMARY KEY(`runId`, `sortOrder`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `run_missed` (`runId` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `text` TEXT NOT NULL, " +
+            "PRIMARY KEY(`runId`, `sortOrder`))")
         db.query("SELECT id, unchecked FROM moment_runs WHERE unchecked != ''").use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0)
@@ -188,7 +189,8 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
             "`icon` TEXT NOT NULL, `color` TEXT NOT NULL, `runs` INTEGER NOT NULL, `lastRun` INTEGER, `sortOrder` INTEGER NOT NULL, " +
             "`showOnHome` INTEGER NOT NULL DEFAULT 1, `optionalChecklist` INTEGER NOT NULL DEFAULT 0, `days` TEXT NOT NULL DEFAULT '0|1|2|3|4|5|6', " +
             "`usualTime` INTEGER, `readyBy` INTEGER, `kinds` TEXT, PRIMARY KEY(`id`))")
-        db.execSQL("INSERT INTO moments_new (id, mkey, type, name, icon, color, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days, usualTime, readyBy, kinds) " +
+        db.execSQL("INSERT INTO moments_new (id, mkey, type, name, icon, color, runs, lastRun, sortOrder, showOnHome, optionalChecklist, " +
+            "days, usualTime, readyBy, kinds) " +
             "SELECT id, mkey, type, name, icon, color, runs, lastRun, sortOrder, showOnHome, optionalChecklist, days, usualTime, readyBy, kinds FROM moments")
         db.execSQL("DROP TABLE moments")
         db.execSQL("ALTER TABLE moments_new RENAME TO moments")

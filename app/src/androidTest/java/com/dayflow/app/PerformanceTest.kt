@@ -9,6 +9,10 @@ import androidx.test.rule.GrantPermissionRule
 import com.dayflow.app.data.*
 import com.dayflow.app.ui.HISTORY_DAYS
 import com.dayflow.app.ui.Vm
+import com.dayflow.app.ui.appDate
+import com.dayflow.app.ui.scoreOn
+import com.dayflow.app.ui.habitStats
+import com.dayflow.app.ui.streakOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -57,6 +61,9 @@ class PerformanceTest {
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
+        // fresh query statistics for the grown tables, as the daily PRAGMA optimize gives a real phone (statistics
+        // from an earlier test's near-empty tables would otherwise stay with the in-memory database)
+        db.execSQL("ANALYZE")
         Repo.db.invalidationTracker.refreshVersionsAsync()   // raw SQL: tell the screens' queries
         Repo.touch(); Repo.settle()
     }
@@ -67,7 +74,7 @@ class PerformanceTest {
     @Test fun dayLookupsUseTheDateIndexes() {
         val d = today.minusDays(3).toString()
         assertTrue(plan("SELECT * FROM moment_runs WHERE date = ?", d), plan("SELECT * FROM moment_runs WHERE date = ?", d).contains("index_moment_runs_date"))
-        assertTrue(plan("SELECT * FROM task_done WHERE date = ?", d).contains("index_task_done_date"))
+        assertTrue(plan("SELECT * FROM task_done WHERE date = ?", d), plan("SELECT * FROM task_done WHERE date = ?", d).contains("index_task_done_date"))
         assertTrue("habit_logs is found by its key", plan("SELECT * FROM habit_logs WHERE date = ?", d).contains("sqlite_autoindex_habit_logs_1"))
     }
 
@@ -103,6 +110,45 @@ class PerformanceTest {
         val avg = total / runs
         Log.i("DayflowPerf", "write + widgets + reminders with $years years of history: $avg ms (after the ${REFRESH_DELAY_MS} ms wait)")
         assertTrue("refresh took $avg ms", avg < 1_500)
+    }
+
+    /**
+     * One redraw's derived work (P1–P3) for 10 habits with a goal change in plan history: every streak (Today and
+     * Progress), a habit page, a month of day scores and a week against the week before. Logged as DayflowPerf.
+     */
+    @Test fun aRedrawsWorkIsQuick() {
+        runBlocking {
+            val db = Repo.db.openHelper.writableDatabase; val r = java.util.Random(3)
+            db.beginTransaction()
+            try {
+                for (k in 1..8) {
+                    db.execSQL("INSERT INTO habits VALUES ('h$k','Habit $k','✨','#fff','tick',1,'','0|1|2|3|4|5|6',NULL,0,${k + 1},NULL)")
+                    for (n in 1..400) if (r.nextInt(10) < 8)
+                        db.execSQL("INSERT INTO habit_logs VALUES (?, 'h$k', 1)", arrayOf<Any>(today.minusDays(n.toLong()).toString()))
+                }
+                // every habit changed its plan 30 days ago: past days read the old version from plan history
+                (listOf("read") + (1..8).map { "h$it" }).forEach { id ->
+                    val old = Habit(id, id, "✨", "#fff", HabitType.Count, 10, "", ALL_DAYS, null, false, 1)
+                    db.execSQL("INSERT INTO plan_versions VALUES ('habit', ?, ?, ?)", arrayOf<Any>(id, today.minusDays(30).toString(), old.toJson()))
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            Repo.db.invalidationTracker.refreshVersionsAsync()
+        }
+        read { habits.value.size }; Thread.sleep(1_000)
+        assertEquals(10, read { habits.value.size })
+        val runs = (1..5).map {
+            read {
+                val t0 = System.nanoTime()
+                habits.value.forEach { streakOf(it) }                                  // Today's rows and Progress' list
+                habitStats(habits.value.first { it.id == "read" })                    // a habit page
+                (0..30).forEach { scoreOn(appDate().minusDays(it.toLong())) }        // Month
+                (0..13).forEach { scoreOn(appDate().minusDays(it.toLong())) }        // Week and the week before
+                (System.nanoTime() - t0) / 1_000_000
+            }
+        }
+        Log.i("DayflowPerf", "redraw work, 10 habits, 5 runs: $runs ms")
+        assertTrue("redraw work took ${runs.min()} ms", runs.min() < 2_000)
     }
 
     @Test fun aBurstOfWritesRefreshesOnce() = runBlocking {

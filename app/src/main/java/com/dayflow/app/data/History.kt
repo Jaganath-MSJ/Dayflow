@@ -21,7 +21,7 @@ const val H_HABIT = "habit"; const val H_ROUTINE = "routine"; const val H_TASK =
 
 // ── what counts as a change to the plan (names, icons, ticks and run counts don't) ──
 internal fun planKey(h: Habit) = listOf(h.type, h.goal, h.days, h.kinds)
-internal fun planKey(m: Moment) = listOf(m.type, m.days, m.kinds, m.showOnHome, m.usualTime)
+internal fun planKey(m: Routine) = listOf(m.type, m.days, m.kinds, m.showOnHome, m.usualTime)
 // a repeating task's date is moved forward by the daily roll every day; it isn't a change to the plan (B2)
 internal fun planKey(t: Task) = listOf(if (t.repeat == Repeat.None) t.date else null, t.repeat, t.createdAt)
 
@@ -33,12 +33,13 @@ internal fun habitOf(s: String): Habit = JSONObject(s).run {
     Habit(getString("id"), getString("name"), getString("icon"), getString("color"), HabitType.of(getString("type")), getInt("goal"),
         getString("unit"), getString("days"), nStr("time"), getBoolean("remind"), getInt("sortOrder"), nStr("kinds"))
 }
-internal fun Moment.toJson(): String = JSONObject().put("id", id).put("mkey", mkey ?: JSONObject.NULL).put("type", type.db).put("name", name)
+internal fun Routine.toJson(): String = JSONObject().put("id", id).put("mkey", mkey ?: JSONObject.NULL).put("type", type.db).put("name", name)
     .put("icon", icon).put("color", color).put("runs", runs).put("lastRun", lastRun ?: JSONObject.NULL)
     .put("sortOrder", sortOrder).put("showOnHome", showOnHome).put("optionalChecklist", optionalChecklist).put("days", days)
     .put("usualTime", usualTime ?: JSONObject.NULL).put("readyBy", readyBy ?: JSONObject.NULL).put("kinds", kinds ?: JSONObject.NULL).toString()
-internal fun momentOf(s: String): Moment = JSONObject(s).run {
-    Moment(getString("id"), nStr("mkey"), MomentType.of(getString("type")), getString("name"), getString("icon"), getString("color"), getInt("runs"), nLong("lastRun"), getInt("sortOrder"), getBoolean("showOnHome"), getBoolean("optionalChecklist"),
+internal fun routineOf(s: String): Routine = JSONObject(s).run {
+    Routine(getString("id"), nStr("mkey"), RoutineType.of(getString("type")), getString("name"), getString("icon"), getString("color"),
+        getInt("runs"), nLong("lastRun"), getInt("sortOrder"), getBoolean("showOnHome"), getBoolean("optionalChecklist"),
         getString("days"), nInt("usualTime"), nInt("readyBy"), nStr("kinds"))
 }
 internal fun Task.toJson(): String = JSONObject().put("id", id).put("title", title).put("kind", kind.db).put("date", date ?: JSONObject.NULL)
@@ -74,12 +75,12 @@ class HistoryDao(private val d: Dao) : Dao by d {
     }
     override suspend fun delHabit(id: String) { d.habit(id)?.let { keep(H_HABIT, id, it.toJson()) }; d.delHabit(id) }
 
-    override suspend fun putMoment(m: Moment) {
-        val old = d.moment(m.id)
+    override suspend fun putRoutine(m: Routine) {
+        val old = d.routine(m.id)
         if (old == null) keep(H_ROUTINE, m.id, null) else if (planKey(old) != planKey(m)) keep(H_ROUTINE, m.id, old.toJson())
-        d.putMoment(m)
+        d.putRoutine(m)
     }
-    override suspend fun delMoment(id: String) { d.moment(id)?.let { keep(H_ROUTINE, id, it.toJson()) }; d.delMoment(id) }
+    override suspend fun delRoutine(id: String) { d.routine(id)?.let { keep(H_ROUTINE, id, it.toJson()) }; d.delRoutine(id) }
 
     override suspend fun putTask(t: Task) {
         val old = d.task(t.id)
@@ -96,27 +97,49 @@ class HistoryDao(private val d: Dao) : Dao by d {
  * on the days they existed.
  */
 class PlanHistory(versions: List<PlanVersion>) {
-    private val byItem: Map<Pair<String, String>, List<PlanVersion>> =
-        versions.groupBy { it.kind to it.itemId }.mapValues { (_, v) -> v.sortedBy { it.until } }
+    /** One stored version; its JSON is decoded the first time it's needed, then kept (P2). */
+    private class V(val until: String, val data: String?) {
+        @Volatile var decoded: Any? = null; @Volatile var isDecoded = false
+    }
+    private val byItem: Map<Pair<String, String>, List<V>> =
+        versions.groupBy { it.kind to it.itemId }.mapValues { (_, v) -> v.sortedBy { it.until }.map { V(it.until, it.data) } }
+    private val kinds: Set<String> = byItem.keys.mapTo(HashSet()) { it.first }
+    /** Each item's versions by kind, so a day's lookup only walks the items that have history. */
+    private val idsByKind: Map<String, List<String>> = byItem.keys.groupBy({ it.first }, { it.second })
 
     /** The version of [kind]/[id] that applied on [day], or null when the live row applies. */
-    private fun version(kind: String, id: String, day: String): PlanVersion? = byItem[kind to id]?.firstOrNull { it.until >= day }
+    private fun version(kind: String, id: String, day: String): V? = byItem[kind to id]?.firstOrNull { it.until >= day }
 
-    private fun <T> on(kind: String, day: String, live: List<T>, id: (T) -> String, decode: (String) -> T): List<T> {
-        if (byItem.isEmpty()) return live
-        val liveIds = live.map(id).toSet()
-        val kept = live.mapNotNull { x -> val v = version(kind, id(x), day); if (v == null) x else v.data?.let(decode) }
-        val gone = byItem.keys.filter { it.first == kind && it.second !in liveIds }
-            .mapNotNull { (_, i) -> version(kind, i, day)?.data?.let(decode) }
-        return kept + gone
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> V.value(decode: (String) -> T): T? {
+        if (!isDecoded) { decoded = data?.let(decode); isDecoded = true }   // two threads may both decode: same result
+        return decoded as T?
     }
-    fun habitsOn(day: String, live: List<Habit>): List<Habit> = on(H_HABIT, day, live, { it.id }, ::habitOf).sortedBy { it.sortOrder }
-    fun momentsOn(day: String, live: List<Moment>): List<Moment> = on(H_ROUTINE, day, live, { it.id }, ::momentOf).sortedBy { it.sortOrder }
-    fun tasksOn(day: String, live: List<Task>): List<Task> = on(H_TASK, day, live, { it.id }, ::taskOf).sortedBy { it.sortOrder }
+
+    /** The last answer per kind and day, for the live list it was worked out from (P2: a redraw asks the same day often). */
+    private val memo = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<List<*>, List<*>>>()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> on(kind: String, day: String, live: List<T>, id: (T) -> String, decode: (String) -> T, sort: (List<T>) -> List<T>): List<T> {
+        if (kind !in kinds) return live
+        memo[kind to day]?.let { (l, r) -> if (l === live) return r as List<T> }
+        val ids = idsByKind[kind].orEmpty()
+        val withHistory = ids.toHashSet()
+        val liveIds = HashSet<String>(live.size)
+        val kept = live.mapNotNull { x ->
+            val i = id(x); liveIds += i
+            if (i !in withHistory) x else { val v = version(kind, i, day); if (v == null) x else v.value(decode) }
+        }
+        val gone = ids.filter { it !in liveIds }.mapNotNull { i -> version(kind, i, day)?.value(decode) }
+        return sort(kept + gone).also { memo[kind to day] = live to it }
+    }
+    fun habitsOn(day: String, live: List<Habit>): List<Habit> = on(H_HABIT, day, live, { it.id }, ::habitOf) { l -> l.sortedBy { it.sortOrder } }
+    fun routinesOn(day: String, live: List<Routine>): List<Routine> = on(H_ROUTINE, day, live, { it.id }, ::routineOf) { l -> l.sortedBy { it.sortOrder } }
+    fun tasksOn(day: String, live: List<Task>): List<Task> = on(H_TASK, day, live, { it.id }, ::taskOf) { l -> l.sortedBy { it.sortOrder } }
     /** One habit as it was on [day]; null when it didn't exist then. */
     fun habitOn(day: String, live: Habit?, id: String): Habit? {
         val v = version(H_HABIT, id, day) ?: return live
-        return v.data?.let(::habitOf)
+        return v.value(::habitOf)
     }
     /** Ids that have history (a deleted habit's logs are kept for its past days). */
     fun hasHistory(kind: String, id: String) = byItem.containsKey(kind to id)

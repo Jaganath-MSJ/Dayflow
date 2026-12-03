@@ -9,7 +9,6 @@ import com.dayflow.app.data.Repo
 import com.dayflow.app.data.SettingsRepo
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /*
@@ -50,12 +49,9 @@ fun schedule(ctx: Context) {
 }
 
 /** Milliseconds from now until 00:01 tomorrow (local time). */
-fun msUntilAfterMidnight(now: Calendar = Calendar.getInstance()): Long {
-    val next = (now.clone() as Calendar).apply {
-        add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 1)
-        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }
-    return next.timeInMillis - now.timeInMillis
+fun msUntilAfterMidnight(now: LocalDateTime = com.dayflow.app.nowLocal()): Long {
+    val zone = ZoneId.systemDefault()
+    return java.time.Duration.between(now.atZone(zone), now.toLocalDate().plusDays(1).atTime(0, 1).atZone(zone)).toMillis()
 }
 
 /** A reminder pass after a snooze (a snooze is shorter than the 15-minute safety net). */
@@ -74,6 +70,12 @@ fun runNow(ctx: Context) {
  */
 suspend fun refresh(ctx: Context) {
     schedule(ctx)
+    if (!SettingsRepo.current().notifications) {
+        // reminders off: no pass at the next reminder and no exact alarm; the 15-minute pass still rolls the day
+        val wm = WorkManager.getInstance(ctx); val running = runningNext
+        listOf(NEXT_A, NEXT_B).filter { it != running }.forEach { wm.cancelUniqueWork(it) }
+        scheduleExactMedicine(ctx, null); Notifier.updateRunning(ctx); return
+    }
     val now = LocalDateTime.now()
     val minute = now.hour * 60 + now.minute
     val shown = Repo.dao.notified().map { it.key }.toSet()
@@ -92,10 +94,14 @@ suspend fun refresh(ctx: Context) {
     Notifier.updateRunning(ctx)
 }
 
+/** The request code of the one exact medicine alarm (so a new one replaces it). */
+private const val EXACT_MED_ALARM_REQUEST = 77
+
 /** Sets (or clears) the one exact alarm for the next medicine dose. */
 private suspend fun scheduleExactMedicine(ctx: Context, at: LocalDateTime?) {
     val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-    val pi = PendingIntent.getBroadcast(ctx, 77, Intent(ctx, AlarmReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val pi = PendingIntent.getBroadcast(ctx, EXACT_MED_ALARM_REQUEST, Intent(ctx, AlarmReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val allowed = SettingsRepo.current().exactMedAlarms && am.canScheduleExactAlarms()
     if (at == null || !allowed) { am.cancel(pi); return }
     try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi) }

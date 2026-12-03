@@ -55,9 +55,9 @@ class PlanHistoryTest {
     }
 
     @Test fun routinesAndTasksRoundTrip() {
-        val m = Moment("m1", "office", MomentType.Routine, "Before office", "🏢", "#5EA8FF", 3, 123L, 1,
+        val m = Routine("m1", "office", RoutineType.Routine, "Before office", "🏢", "#5EA8FF", 3, 123L, 1,
             showOnHome = true, optionalChecklist = false, days = "1|2|3|4|5", usualTime = 540, readyBy = 560, kinds = "office")
-        assertEquals(m, momentOf(m.toJson()))
+        assertEquals(m, routineOf(m.toJson()))
         val t = Task("t1", "Pay \"rent\"", TaskKind.Checklist, "2026-12-01", "17:00", null, Repeat.None, true, false, null, 5L, 2)
         assertEquals(t, taskOf(t.toJson()))
         val h = PlanHistory(listOf(PlanVersion(H_TASK, "t1", "2026-12-01", t.toJson())))
@@ -71,7 +71,7 @@ class PlanHistoryTest {
     }
 
     @Test fun aOneOffTaskFinishedLaterWasStillOpen() {
-        val ms = java.util.Calendar.getInstance().apply { set(2026, 11, 2, 10, 0) }.timeInMillis
+        val ms = com.dayflow.app.startOfDayMs("2026-12-02") + 10 * 3_600_000L
         val t = Task("t1", "Pay rent", TaskKind.Note, "2026-12-01", null, null, Repeat.None, false, true, ms, 0L, 0)
         assertFalse(doneBy(t, "2026-12-01")); assertTrue(doneBy(t, "2026-12-02"))
         assertFalse("a repeating task's done flag is only about today", doneBy(t.copy(repeat = Repeat.Daily), "2026-12-02"))

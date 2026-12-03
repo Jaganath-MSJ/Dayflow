@@ -96,7 +96,7 @@ class UiTest {
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().any { it.title == "Dentist" } } }
-        assertEquals(dstr(addDays(1)), runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().first { it.title == "Dentist" }.date })
+        assertEquals(dayFromToday(1), runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().first { it.title == "Dentist" }.date })
         compose.onNodeWithText("Dentist").performClick()
         waitText("Mark done"); compose.onNodeWithText("Edit").assertExists()
     }
@@ -115,7 +115,7 @@ class UiTest {
 
     /** Optional checklist: Done finishes straight away, no "Finish anyway?" step. */
     @Test fun optionalChecklistFinishesWithoutWarning() {
-        runBlocking { com.dayflow.app.data.Repo.dao.putMoment(com.dayflow.app.data.Repo.dao.moment("m-home")!!.copy(optionalChecklist = true)) }
+        runBlocking { com.dayflow.app.data.Repo.dao.putRoutine(com.dayflow.app.data.Repo.dao.routine("m-home")!!.copy(optionalChecklist = true)) }
         tab("Routines"); waitText("Back home")
         compose.onAllNodesWithText("Start")[2].performClick()
         waitText("Checklist is optional")

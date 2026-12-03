@@ -36,19 +36,20 @@ fun RemindersSettings(vm: Vm) {
     LifecycleResumeEffect(Unit) { allowed = NotificationManagerCompat.from(ctx).areNotificationsEnabled(); onPauseOrDispose { } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         allowed = ok || NotificationManagerCompat.from(ctx).areNotificationsEnabled()
-        vm.run { SettingsRepo.store.notifications(true) }
+        vm.act { SettingsRepo.store.notifications(true) }
     }
     fun turnOn() {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else vm.run { SettingsRepo.store.notifications(true) }
+        else vm.act { SettingsRepo.store.notifications(true) }
     }
     val openAndroid = { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }
     Column(Modifier.fillMaxSize()) {
         DfTopBar(stringResource(R.string.settings_reminders), onBack = { vm.nav.back() })
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter).padding(bottom = Space.xxl)) {
             DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
-                DfSwitchRow(stringResource(R.string.rem_on), p.notifications && allowed, { on -> if (on) turnOn() else vm.run { SettingsRepo.store.notifications(false) } },
+                DfSwitchRow(stringResource(R.string.rem_on), p.notifications && allowed,
+                    { on -> if (on) turnOn() else vm.act { SettingsRepo.store.notifications(false) } },
                     subtitle = stringResource(R.string.rem_on_sub), divider = !allowed && p.notifications)
                 if (!allowed && p.notifications) {
                     Text(stringResource(R.string.rem_blocked), style = Df.type.caption, color = Df.colors.alert, modifier = Modifier.padding(top = Space.s))
@@ -57,24 +58,26 @@ fun RemindersSettings(vm: Vm) {
             }
             Spacer(Modifier.height(Space.m))
             DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
-                DfSwitchRow(stringResource(R.string.rem_quiet), p.quietSleep, { vm.run { SettingsRepo.store.quietSleep(it) } },
+                DfSwitchRow(stringResource(R.string.rem_quiet), p.quietSleep, { vm.act { SettingsRepo.store.quietSleep(it) } },
                     subtitle = stringResource(R.string.rem_quiet_sub), divider = false)
             }
             SecHead(stringResource(R.string.rem_running))
             DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
-                DfSwitchRow(stringResource(R.string.rem_lock), p.liveLock, { vm.run { SettingsRepo.store.live(it, p.liveLate) } }, subtitle = stringResource(R.string.rem_lock_sub))
-                DfSwitchRow(stringResource(R.string.rem_late), p.liveLate, { vm.run { SettingsRepo.store.live(p.liveLock, it) } },
+                DfSwitchRow(stringResource(R.string.rem_lock), p.liveLock, { vm.act { SettingsRepo.store.live(it, p.liveLate) } },
+                    subtitle = stringResource(R.string.rem_lock_sub))
+                DfSwitchRow(stringResource(R.string.rem_late), p.liveLate, { vm.act { SettingsRepo.store.live(p.liveLock, it) } },
                     subtitle = stringResource(R.string.rem_late_sub), divider = false)
             }
             SecHead(stringResource(R.string.rem_before_bed))
             DfCard(padding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) {
-                DfSwitchRow(stringResource(R.string.rem_bed), p.beforeBedOn, { vm.run { SettingsRepo.store.beforeBed(it, p.beforeBedMin) } },
+                DfSwitchRow(stringResource(R.string.rem_bed), p.beforeBedOn, { vm.act { SettingsRepo.store.beforeBed(it, p.beforeBedMin) } },
                     subtitle = stringResource(R.string.rem_bed_sub), divider = false)
                 // short labels under a heading, so the three choices stay on one line
                 if (p.beforeBedOn) {
                     Text(stringResource(R.string.rem_bed_when), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(bottom = Space.xs))
-                    DfSegmented(listOf(15, 30, 60).map { it to (if (it % 60 == 0) stringResource(R.string.wa_h, "${it / 60}") else stringResource(R.string.wa_min, it)) },
-                        p.beforeBedMin, { vm.run { SettingsRepo.store.beforeBed(true, it) } }, Modifier.padding(bottom = Space.s))
+                    DfSegmented(listOf(15, 30, 60).map { it to (if (it % 60 == 0) stringResource(R.string.wa_h,
+                        "${it / 60}") else stringResource(R.string.wa_min, it)) },
+                        p.beforeBedMin, { vm.act { SettingsRepo.store.beforeBed(true, it) } }, Modifier.padding(bottom = Space.s))
                 }
             }
             SecHead(stringResource(R.string.rem_battery))
@@ -86,7 +89,8 @@ fun RemindersSettings(vm: Vm) {
                     else -> R.string.rem_battery_other }), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
                 DfButton(stringResource(R.string.rem_open_battery), {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                        .onFailure { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) }
+                        .onFailure { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:" + ctx.packageName))) }
                 }, Modifier.padding(top = Space.m), kind = DfButtonKind.Secondary)
             }
         }

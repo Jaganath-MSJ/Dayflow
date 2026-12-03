@@ -36,10 +36,10 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
     val water = waterEdit ?: vm.habitValue(WATER_ID, day)
     val dw = dowOf(day)
     // yesterday's plan as it was then (a goal or schedule changed today doesn't apply to it)
-    val plan = vm.habitsAt(day); val tasks = vm.tasksAt(day); val moments = vm.momentsAt(day)
+    val plan = vm.habitsAt(day); val tasks = vm.tasksAt(day); val routines = vm.allRoutinesAt(day)
     val hs = plan.filter { it.id != WATER_ID && habitPlanned(it, dw, kind) }
     val skipped = vm.skipsByDay[day.toString()].orEmpty().map { it.momentId }.toSet()
-    val rs = moments.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime }
+    val rs = routines.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime }
     val habitOn = remember(day) { mutableStateMapOf<String, Boolean>() }
     val routineOn = remember(day) { mutableStateMapOf<String, Boolean>() }
     fun hOn(h: Habit) = habitOn[h.id] ?: vm.habitDone(h, day)
@@ -48,8 +48,11 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
     val tasksDone = vm.doneByDay[d].orEmpty().map { it.taskId }.toSet()
     val before = vm.scoreOn(day).pct
     val after = dayScore(d, dw, false, plan, { id ->
-        when (id) { WATER_ID -> water; else -> plan.find { it.id == id }?.let { h -> if (hOn(h)) (if (h.type == HabitType.Count) h.goal else 1) else 0 } ?: 0 } },
-        tasks, tasksDone, moments, rs.filter { rOn(it.id) }.map { it.id }.toSet(), kind = kind, skipped = skipped).pct
+        when (id) {
+            WATER_ID -> water
+            else -> plan.find { it.id == id }?.let { h -> if (hOn(h)) (if (h.type == HabitType.Count) h.goal else 1) else 0 } ?: 0
+        } },
+        tasks, tasksDone, routines, rs.filter { rOn(it.id) }.map { it.id }.toSet(), kind = kind, skipped = skipped).pct
     val glass = vm.prefs.value.glassMl; val goal = plan.find { it.id == WATER_ID }?.goal ?: DEFAULT_WATER_GOAL_ML
     DfBottomSheet(close) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -66,8 +69,10 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
                 DfListRow(stringResource(R.string.water), subtitle = "${fmtMl(water)} " + stringResource(R.string.water_of, fmtMl(goal)),
                     leading = { Emoji("💧") }, trailing = {
                         Row {
-                            DfIconButton(minusIcon(), stringResource(R.string.water_remove, fmtMl(glass)), { waterEdit = (water - glass).coerceAtLeast(0) }, tint = Df.colors.mut)
-                            DfIconButton(Icons.Filled.Add, stringResource(R.string.water_add, fmtMl(glass)), { waterEdit = (water + glass).coerceAtMost(MAX_WATER_ML) }, filled = true)
+                            DfIconButton(minusIcon(), stringResource(R.string.water_remove, fmtMl(glass)),
+                                { waterEdit = (water - glass).coerceAtLeast(0) }, tint = Df.colors.mut)
+                            DfIconButton(Icons.Filled.Add, stringResource(R.string.water_add, fmtMl(glass)),
+                                { waterEdit = (water + glass).coerceAtMost(MAX_WATER_ML) }, filled = true)
                         }
                     }, divider = hs.isNotEmpty() || rs.isNotEmpty())
                 hs.forEachIndexed { i, h ->
@@ -86,7 +91,7 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             DfButton(stringResource(R.string.cancel), close, Modifier.weight(1f), kind = DfButtonKind.Secondary)
             DfButton(stringResource(R.string.save), {
-                vm.run { DayRepo.fixDay(d, water, hs.associate { it.id to hOn(it) }, rs.associate { it.id to rOn(it.id) },
+                vm.act { DayRepo.fixDay(d, water, hs.associate { it.id to hOn(it) }, rs.associate { it.id to rOn(it.id) },
                     kind.takeIf { it != vm.kindOn(day) }) }
                 vm.say(saved); close()
             }, Modifier.weight(1f))

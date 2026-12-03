@@ -111,14 +111,14 @@ class ReminderTest {
         runReminders(ctx, at(22, 35))   // wrap-up at 22:00, before bed at 22:30 (sleep 23:00)
         val k = keys()
         assertTrue(k.contains("bed:$d")); assertFalse("Before bed wins", k.contains("wrap:$d"))
-        assertEquals("one summary notification", 1, nm.activeNotifications.count { it.id == SUMMARY_NOTIF_ID })
+        assertTrue("one summary notification", eventually { nm.activeNotifications.count { it.id == SUMMARY_NOTIF_ID } == 1 })
         HabitRepo.tickHabit("h1")
-        assertTrue("gone once the last habit is ticked", nm.activeNotifications.none { it.id == SUMMARY_NOTIF_ID })
+        assertTrue("gone once the last habit is ticked", eventually { nm.activeNotifications.none { it.id == SUMMARY_NOTIF_ID } })
     }
 
     @Test fun noBeforeBedOnceGoingToSleepStarted() = runBlocking {
         dao.putHabit(Habit("h1", "Read", "📖", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
-        RoutineRepo.startMoment("m-sleep")
+        RoutineRepo.startRoutine("m-sleep")
         assertTrue(planDay(ctx, at(22, 35)).none { it.kind == Kind.BeforeBed })
     }
 
@@ -130,13 +130,13 @@ class ReminderTest {
     }
 
     @Test fun runningRoutineShowsOngoingAndGoesWhenFinished() = runBlocking {
-        RoutineRepo.startMoment("m-office"); Repo.settle()       // the ongoing notification comes with the background refresh
-        assertTrue(nm.activeNotifications.any { it.id == RUNNING_NOTIF_ID })
-        val a = dao.activeOnce()!!; val first = dao.mitemsOnce().filter { it.momentId == "m-office" }.minBy { it.sortOrder }
+        RoutineRepo.startRoutine("m-office"); Repo.settle()       // the ongoing notification comes with the background refresh
+        assertTrue(eventually { nm.activeNotifications.any { it.id == RUNNING_NOTIF_ID } })
+        val a = dao.activeOnce()!!; val first = dao.stepsOnce().filter { it.momentId == "m-office" }.minBy { it.sortOrder }
         handleAction(ctx, A.RUN_DONE, "run:${a.startedAt}", d, first.id)
         assertTrue(first.id in uncsv(dao.activeOnce()!!.checked))
-        RoutineRepo.finishMoment(); Repo.settle()
-        assertTrue(nm.activeNotifications.none { it.id == RUNNING_NOTIF_ID })
+        RoutineRepo.finishRoutine(); Repo.settle()
+        assertTrue(eventually { nm.activeNotifications.none { it.id == RUNNING_NOTIF_ID } })
     }
 
     @Test fun taskTomorrowMovesAOneOffTask() = runBlocking {

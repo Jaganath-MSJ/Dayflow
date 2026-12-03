@@ -36,7 +36,8 @@ fun WrapUpScreen(vm: Vm) {
                 DfCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(sc.pct?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink); Spacer(Modifier.width(Space.s))
-                        Text(stringResource(R.string.wrap_x_of_y, sc.full, sc.items), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.wrap_x_of_y, sc.full, sc.items), style = Df.type.caption, color = Df.colors.mut,
+                            modifier = Modifier.weight(1f))
                         vm.kind(vm.kindOn(today))?.let { DfPill("${it.icon} ${it.name}") }
                     }
                     if (w != null) Text("💧 " + stringResource(R.string.pr_water_of, fmtMl(ml), fmtMl(w.goal)), style = Df.type.caption, color = Df.colors.mut,
@@ -50,17 +51,25 @@ fun WrapUpScreen(vm: Vm) {
                     hs.forEachIndexed { i, h -> HabitRow(vm, h, today, divider = i < hs.lastIndex || ts.isNotEmpty() || rs.isNotEmpty()) }
                     ts.forEachIndexed { i, x ->
                         val its = vm.itemsOf(x.id); val list = x.kind == TaskKind.Checklist && its.isNotEmpty()
-                        DfListRow(x.title, subtitle = when { x in o -> stringResource(R.string.task_overdue); x.repeat != Repeat.None -> stringResource(R.string.wrap_repeats); else -> null },
+                        DfListRow(x.title,
+                            subtitle = when {
+                                x in o -> stringResource(R.string.task_overdue)
+                                x.repeat != Repeat.None -> stringResource(R.string.wrap_repeats)
+                                else -> null
+                            },
                             leading = { Emoji("📝") }, divider = i < ts.lastIndex || rs.isNotEmpty(), trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                                    if (x.repeat == Repeat.None) DfButton(stringResource(R.string.plan_tomorrow), { vm.undoable(moved) { TaskRepo.moveToTomorrow(x.id) } }, kind = DfButtonKind.Secondary)
-                                    if (list) ChecklistRing(its.count { it.done }, its.size, stringResource(R.string.task_ring_desc, x.title, its.count { it.done }, its.size)) {
+                                    if (x.repeat == Repeat.None) DfButton(stringResource(R.string.plan_tomorrow),
+                                        { vm.undoable(moved) { TaskRepo.moveToTomorrow(x.id) } }, kind = DfButtonKind.Secondary)
+                                    if (list) ChecklistRing(its.count { it.done }, its.size, stringResource(R.string.task_ring_desc,
+                                        x.title, its.count { it.done }, its.size)) {
                                         vm.uiSheet = com.dayflow.app.ui.nav.UiSheet.TaskView(x.id, false) }
                                     else DfButton(stringResource(R.string.run_done), { vm.undoable(doneMsg) { TaskRepo.complete(listOf(x.id)) } })
                                 }
                             })
                     }
-                    rs.forEachIndexed { i, r -> DfListRow(r.name, subtitle = stringResource(R.string.wrap_not_run), leading = { Emoji(r.icon) }, divider = i < rs.lastIndex) }
+                    rs.forEachIndexed { i, r -> DfListRow(r.name, subtitle = stringResource(R.string.wrap_not_run),
+                        leading = { Emoji(r.icon) }, divider = i < rs.lastIndex) }
                 }
             }
             item { SecHead(stringResource(R.string.wrap_tomorrow, fmtLongDate(tomorrow))) }
@@ -68,14 +77,15 @@ fun WrapUpScreen(vm: Vm) {
             item {
                 DfCard(Modifier.padding(top = Space.m)) {
                     Text(stringResource(R.string.wrap_top3), style = Df.type.bodyStrong, color = Df.colors.ink)
-                    plan.forEachIndexed { i, s -> DfTextField(stringResource(R.string.run_priority_n, i + 1), s, { v -> plan = plan.toMutableList().also { it[i] = v } }, Modifier.padding(top = Space.s)) }
+                    plan.forEachIndexed { i, s -> DfTextField(stringResource(R.string.run_priority_n, i + 1), s,
+                        { v -> plan = plan.toMutableList().also { it[i] = v } }, Modifier.padding(top = Space.s)) }
                     Text(stringResource(R.string.wrap_top3_note), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
                 }
             }
         }
         DfButton(stringResource(R.string.wrap_done_today), {
             val lines = plan
-            vm.run { TaskRepo.saveTomorrowPlan(lines); DayRepo.wrapUp(today.toString()) }; vm.say(wrapped); vm.nav.back()
+            vm.act { TaskRepo.saveTomorrowPlan(lines); DayRepo.wrapUp(today.toString()) }; vm.say(wrapped); vm.nav.back()
         }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Df.colors.bg).padding(Space.l))
     }
 }

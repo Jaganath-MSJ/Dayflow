@@ -30,15 +30,4 @@ object WaterRepo {
         val h = water() ?: return
         dao.putHabit(h.copy(goal = (ml / 250 * 250).coerceIn(500, 6000))); Repo.touch()
     }
-    /** 1.0.4 timetable for water reminders; phase 4 replaces it with [nextWaterSlot] (counted from the last glass). */
-    suspend fun nextWater(): Int? {
-        val h = water() ?: return null
-        if (ml() >= h.goal) return null
-        val pp = SettingsRepo.current(); val st = tmin(pp.waterStart) ?: return null; val en = tmin(pp.waterEnd) ?: return null
-        if (pp.waterInterval <= 0) return null
-        val nm = nowMin()
-        if (nm < st) return st
-        val slot = st + ((nm - st) / pp.waterInterval + 1) * pp.waterInterval
-        return if (slot <= en) slot else null
-    }
 }

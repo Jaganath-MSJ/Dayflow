@@ -9,22 +9,27 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 /** Routines and places ("moments"): the running routine, its checklist, finishing, order, home chips. */
 object RoutineRepo {
     private val dao get() = Repo.dao
 
-    val moments get() = dao.moments()
-    val mitems get() = dao.mitems()
+    val routines get() = dao.routines()
+    val steps get() = dao.steps()
     val runs get() = dao.runs()
     val active get() = dao.active()
+
+    /** The built-in routine [mkey] ("wake", "sleep") takes its usual time from the Profile time [hhmm]. */
+    suspend fun syncUsualTime(mkey: String, hhmm: String) {
+        Repo.tx { dao.routinesOnce().filter { it.mkey == mkey }.forEach { dao.putRoutine(it.copy(usualTime = tmin(hhmm))) } }
+        Repo.touch()
+    }
     /**
      * Opens a routine in the runner. If it is already running, it continues where it was. Nothing else happens
      * until it is finished: sleep and work hours start and end on finishing (RELEASE_1.1.0 §4).
      */
-    suspend fun startMoment(id: String) {
-        if (dao.moment(id) == null || dao.activeOnce()?.momentId == id) return
+    suspend fun startRoutine(id: String) {
+        if (dao.routine(id) == null || dao.activeOnce()?.momentId == id) return
         dao.putActive(Active(momentId = id, startedAt = nowMs(), checked = "", note = "")); Repo.touch()
     }
     /** Ticks or unticks a step of the running routine (a ticked step is no longer skipped). */
@@ -47,27 +52,17 @@ object RoutineRepo {
         if (on) { if (!s.contains(itemId)) s.add(itemId) } else s.remove(itemId)
         dao.putActive(a.copy(checked = csv(s))); Repo.touch()
     }
-    /**
-     * Moments shown on "home" (Today-screen chips and the Moments widget): switched on for home, scheduled on
-     * [dow] and not already completed that day. Pass the routine day ([routineDay]/[routineDow]) so a routine
-     * finished after midnight stays hidden until 4 AM. Shared by the Repo.app and the widget so both always agree.
-     */
-    fun homeMoments(all: List<Moment>, completed: Set<String>, dow: Int = routineDow()): List<Moment> =
-        all.filter { it.showOnHome && onDays(it.days, dow) && it.id !in completed }.sortedBy { it.sortOrder }
-    /** Anything switched on for home on [dow] (to tell "all done" apart from "nothing on home today"). */
-    fun anyHomeMoment(all: List<Moment>, dow: Int = routineDow()) = all.any { it.showOnHome && onDays(it.days, dow) }
-
-    /** Persist a new moment order (drag & drop): [ids] is the full list, top to bottom. */
-    suspend fun saveMomentOrder(ids: List<String>) {
-        val byId = dao.momentsOnce().associateBy { it.id }
-        ids.forEachIndexed { i, id -> byId[id]?.let { if (it.sortOrder != i) dao.putMoment(it.copy(sortOrder = i)) } }
+    /** Persist a new routine order (drag & drop): [ids] is the full list, top to bottom. */
+    suspend fun saveRoutineOrder(ids: List<String>) {
+        val byId = dao.routinesOnce().associateBy { it.id }
+        ids.forEachIndexed { i, id -> byId[id]?.let { if (it.sortOrder != i) dao.putRoutine(it.copy(sortOrder = i)) } }
         Repo.touch()
     }
 
-    /** Persist a new checklist order for one moment: [ids] is that moment's items, top to bottom. */
+    /** Persist a new checklist order for one routine: [ids] is that routine's items, top to bottom. */
     suspend fun saveItemOrder(ids: List<String>) {
-        val byId = dao.mitemsOnce().associateBy { it.id }
-        ids.forEachIndexed { i, id -> byId[id]?.let { if (it.sortOrder != i) dao.putMItem(it.copy(sortOrder = i)) } }
+        val byId = dao.stepsOnce().associateBy { it.id }
+        ids.forEachIndexed { i, id -> byId[id]?.let { if (it.sortOrder != i) dao.putStep(it.copy(sortOrder = i)) } }
         Repo.touch()
     }
 
@@ -79,13 +74,13 @@ object RoutineRepo {
      */
     // one transaction: the run, its missed steps, the counters and clearing the running routine are saved together,
     // and a notification "Finish" racing the app's records one run, not two (B7)
-    suspend fun finishMoment() = Repo.tx {
-        val a = dao.activeOnce() ?: return@tx; val m = dao.moment(a.momentId) ?: return@tx
-        val its = dao.mitemsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked); val now = nowMs()
-        val run = MomentRun(uid(), m.id, routineDay(now), now, ck.size, its.size, a.note)
+    suspend fun finishRoutine() = Repo.tx {
+        val a = dao.activeOnce() ?: return@tx; val m = dao.routine(a.momentId) ?: return@tx
+        val its = dao.stepsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked); val now = nowMs()
+        val run = RoutineRun(uid(), m.id, routineDay(now), now, ck.size, its.size, a.note)
         dao.putRun(run)
         its.filter { !ck.contains(it.id) }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
-        dao.putMoment(m.copy(runs = m.runs + 1, lastRun = now))
+        dao.putRoutine(m.copy(runs = m.runs + 1, lastRun = now))
         val pp = SettingsRepo.current()
         if (m.mkey == "sleep") SettingsRepo.store.sleeping(true, now)
         if (m.mkey == "wake" && pp.sleeping) {
@@ -98,23 +93,23 @@ object RoutineRepo {
     suspend fun discard() { dao.clearActive(); Repo.touch() }
 
     /** Saves a routine or place and its checklist ([items] in order; their sortOrder is renumbered). */
-    suspend fun save(m: Moment, items: List<MomentItem>) = Repo.tx {
-        dao.putMoment(m)
+    suspend fun save(m: Routine, items: List<RoutineStep>) = Repo.tx {
+        dao.putRoutine(m)
         val keep = items.map { it.id }.toSet()
-        dao.mitemsOnce().filter { it.momentId == m.id && it.id !in keep }.forEach { dao.delMItem(it.id) }
-        items.forEachIndexed { i, it -> dao.putMItem(it.copy(momentId = m.id, sortOrder = i)) }
+        dao.stepsOnce().filter { it.momentId == m.id && it.id !in keep }.forEach { dao.delStep(it.id) }
+        items.forEachIndexed { i, it -> dao.putStep(it.copy(momentId = m.id, sortOrder = i)) }
         Repo.touch()
     }
     /** Deletes a routine and its checklist; returns what Undo needs. Its past runs stay, so past days don't change. */
     suspend fun delete(id: String): (suspend () -> Unit)? {
-        val m = dao.moment(id) ?: return null; val its = dao.mitemsOnce().filter { it.momentId == id }
+        val m = dao.routine(id) ?: return null; val its = dao.stepsOnce().filter { it.momentId == id }
         if (dao.activeOnce()?.momentId == id) dao.clearActive()
-        dao.delMoment(id); dao.delMItemsOf(id); Repo.touch()
-        return { dao.putMoment(m); its.forEach { dao.putMItem(it) }; Repo.touch() }
+        dao.delRoutine(id); dao.delStepsOf(id); Repo.touch()
+        return { dao.putRoutine(m); its.forEach { dao.putStep(it) }; Repo.touch() }
     }
     /** Pause routine / Resume routine: a paused routine leaves Today (stored as showOnHome = false). */
     suspend fun setPaused(id: String, paused: Boolean) {
-        val m = dao.moment(id) ?: return; dao.putMoment(m.copy(showOnHome = !paused)); Repo.touch()
+        val m = dao.routine(id) ?: return; dao.putRoutine(m.copy(showOnHome = !paused)); Repo.touch()
     }
     /** "Not today": pauses the routine for one day (not counted, streak kept). [on] false undoes it. */
     suspend fun notToday(id: String, on: Boolean = true, day: String = routineDay()) {
@@ -122,7 +117,7 @@ object RoutineRepo {
     }
     /** The steps most often left unticked in the last 30 days, with how often ("Did you forget?"). */
     suspend fun forgotten(momentId: String, sinceDays: Int = 30): List<Pair<String, Int>> {
-        val counts = mutableMapOf<String, Int>(); val since = dstr(addDays(-sinceDays))
+        val counts = mutableMapOf<String, Int>(); val since = java.time.LocalDate.parse(today()).minusDays(sinceDays.toLong()).toString()
         val runs = dao.runsOnce().filter { it.momentId == momentId && it.date >= since }.map { it.id }.toSet()
         dao.missedOnce().filter { it.runId in runs }.forEach { counts[it.text] = (counts[it.text] ?: 0) + 1 }
         return counts.entries.sortedByDescending { it.value }.take(3).map { it.key to it.value }

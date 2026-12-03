@@ -20,8 +20,8 @@ class SampleDataTest {
 
     @Test fun freshInstallHasOnlyEssentialsAndNoActivity() = runBlocking {
         assertEquals(listOf("water"), dao.habitsOnce().map { it.id })
-        assertEquals(setOf("m-wake", "m-office", "m-home", "m-sleep"), dao.momentsOnce().map { it.id }.toSet())
-        assertTrue(dao.momentsOnce().none { it.type == MomentType.Place })
+        assertEquals(setOf("m-wake", "m-office", "m-home", "m-sleep"), dao.routinesOnce().map { it.id }.toSet())
+        assertTrue(dao.routinesOnce().none { it.type == RoutineType.Place })
         assertTrue(dao.logsOnce().isEmpty()); assertTrue(dao.sleepsOnce().isEmpty()); assertTrue(dao.runsOnce().isEmpty())
         assertTrue(dao.tasksOnce().isEmpty()); assertTrue(dao.medsOnce().isEmpty())
         assertEquals(0, HabitRepo.logVal(today(), "water"))
@@ -44,45 +44,45 @@ class SampleDataTest {
         assertEquals(setOf("water", "read"), dao.habitsOnce().map { it.id }.toSet())
         assertEquals(listOf("My task"), dao.tasksOnce().map { it.title })
         assertTrue("demo checklist items gone", dao.itemsOnce().isEmpty())
-        assertEquals(setOf("m-wake", "m-office", "m-home", "m-sleep"), dao.momentsOnce().map { it.id }.toSet())
-        assertTrue(dao.mitemsOnce().none { it.momentId in setOf("m-market", "m-gym", "m-pharmacy") })
+        assertEquals(setOf("m-wake", "m-office", "m-home", "m-sleep"), dao.routinesOnce().map { it.id }.toSet())
+        assertTrue(dao.stepsOnce().none { it.momentId in setOf("m-market", "m-gym", "m-pharmacy") })
         assertTrue(dao.medsOnce().isEmpty())
     }
 
     @Test fun cleanupKeepsUserActivityFromAfterAnEarlierInstall() = runBlocking {
         Repo.dao.run { clearForTest() }
         TestData.legacySeed(installOffset = -3)
-        val yesterday = dstr(addDays(-1))
+        val yesterday = dayFromToday(-1)
         dao.putLog(HabitLog(yesterday, "water", 6))                       // real entry after install
         dao.putSleep(SleepEntry("s-real", yesterday, nowMs() - 7 * 3_600_000L - 1234, nowMs() - 1234, 420))
-        dao.putMoment(dao.moment("m-gym")!!.copy(name = "My Gym"))       // user renamed a demo place -> keep
+        dao.putRoutine(dao.routine("m-gym")!!.copy(name = "My Gym"))       // user renamed a demo place -> keep
         dao.putTask(Task("u2", "Gym bag", TaskKind.Note, null, null, "m-gym", Repeat.None, false, false, null, nowMs(), 9))
 
         Repo.removeSampleData()
 
-        val installDay = dstr(addDays(-3))
+        val installDay = dayFromToday(-3)
         assertTrue(dao.logsOnce().none { it.date < installDay })
         assertEquals(6, HabitRepo.logVal(yesterday, "water"))
         assertEquals(listOf("s-real"), dao.sleepsOnce().map { it.id })
-        assertNotNull("renamed place kept", dao.moment("m-gym"))
-        assertNull(dao.moment("m-market")); assertNull(dao.moment("m-pharmacy"))
+        assertNotNull("renamed place kept", dao.routine("m-gym"))
+        assertNull(dao.routine("m-market")); assertNull(dao.routine("m-pharmacy"))
         assertEquals(listOf("Gym bag"), dao.tasksOnce().map { it.title })
     }
 
     @Test fun cleanupLeavesCleanInstallsAlone() = runBlocking {
         // a real sleep that happens to last one of the demo durations must survive (end-start isn't exact)
-        dao.putSleep(SleepEntry("s1", dstr(addDays(-10)), 1_000_123L, 1_000_123L + 407 * 60_000L + 999, 407))
-        dao.putLog(HabitLog(dstr(addDays(-10)), "water", 4))
+        dao.putSleep(SleepEntry("s1", dayFromToday(-10), 1_000_123L, 1_000_123L + 407 * 60_000L + 999, 407))
+        dao.putLog(HabitLog(dayFromToday(-10), "water", 4))
         Repo.removeSampleData()
-        assertEquals(1, dao.sleepsOnce().size); assertEquals(4, HabitRepo.logVal(dstr(addDays(-10)), "water"))
-        assertEquals(4, dao.momentsOnce().size)
+        assertEquals(1, dao.sleepsOnce().size); assertEquals(4, HabitRepo.logVal(dayFromToday(-10), "water"))
+        assertEquals(4, dao.routinesOnce().size)
     }
 }
 
 /** Empties every table (unlike resetAll, which re-adds the essentials) so a legacy install can be recreated. */
 private suspend fun Dao.clearForTest() {
     habitsOnce().forEach { delHabit(it.id); delLogsOf(it.id) }
-    momentsOnce().forEach { delMoment(it.id); delMItemsOf(it.id) }
+    routinesOnce().forEach { delRoutine(it.id); delStepsOf(it.id) }
     tasksOnce().forEach { delTask(it.id); delItemsOf(it.id) }
     delLogsBefore("9999"); delSleepsBefore("9999"); delRunsBefore("9999")
 }

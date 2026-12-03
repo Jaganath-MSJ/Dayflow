@@ -4,4 +4,11 @@
     <style name="Theme.Dayflow" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F4F6FC</item>
     </style>
+    <!-- The launch screen until the settings are loaded (P7): the app icon on the app background, then Theme.Dayflow -->
+    <style name="Theme.Dayflow.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F4F6FC</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_fg</item>
+        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/Theme.Dayflow</item>
+    </style>
 </resources>
