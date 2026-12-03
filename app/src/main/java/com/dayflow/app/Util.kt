@@ -1,6 +1,6 @@
 package com.dayflow.app
 
-import android.graphics.Color as AColor
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.graphics.Color
 import java.time.Instant
 import java.time.LocalDate
@@ -74,7 +74,7 @@ fun fmtMl(ml: Int): String = if (ml >= 1000) litres(ml) + " L" else "$ml ml"
 /** ml as litres without trailing zeros: 1250 → "1.25", 2000 → "2", 750 → "0.75". */
 fun litres(ml: Int): String = String.format(Locale.US, "%.2f", ml / 1000.0).trimEnd('0').trimEnd('.')
 fun fmtDur(min: Int) = "${min/60}h ${pad(min%60)}m"
-fun col(hex: String): Color = Color(AColor.parseColor(hex))
+fun col(hex: String): Color = Color(hex.toColorInt())
 fun colA(hex: String, a: Float): Color = col(hex).copy(alpha = a)
 fun norm(s: String) = s.lowercase(Locale.US).replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim()
 fun titleCase(s: String) = s.split(" ").joinToString(" ") { if (it.isEmpty()) it else it[0].uppercase() + it.substring(1) }

@@ -1,4 +1,6 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- tools:ignore="PluralsCandidate": these read right for any number ("1 of 5 done", "1 open", "+1 more";
+         at least 2 kinds of day) -->
     <!-- Settings list summaries -->
     <string name="set_profile_sum">%1$s, wakes %2$s, sleeps %3$s</string>
     <string name="set_no_name">No name</string>
@@ -118,9 +120,13 @@
     <string name="bk_import_bad">This isn\'t a Dayflow backup file, or it\'s damaged. Nothing was changed.</string>
     <string name="bk_import_newer">This backup is from a newer Dayflow. Update the app, then try again. Nothing was changed.</string>
     <string name="bk_check_title">Your data</string>
-    <string name="bk_check_fixed">Fixed %d broken links.</string>
+    <plurals name="bk_check_fixed"><item quantity="one">Fixed %d broken link.</item><item quantity="other">Fixed %d broken links.</item></plurals>
     <string name="bk_check_ok">Everything is linked up.</string>
-    <string name="bk_counts">%1$d routines and places, %2$d habits, %3$d tasks, %4$d medicines, %5$d days with history</string>
+    <plurals name="bk_n_routines"><item quantity="one">%d routine or place</item><item quantity="other">%d routines and places</item></plurals>
+    <plurals name="bk_n_habits"><item quantity="one">%d habit</item><item quantity="other">%d habits</item></plurals>
+    <plurals name="bk_n_tasks"><item quantity="one">%d task</item><item quantity="other">%d tasks</item></plurals>
+    <plurals name="bk_n_meds"><item quantity="one">%d medicine</item><item quantity="other">%d medicines</item></plurals>
+    <plurals name="bk_n_days"><item quantity="one">%d day with history</item><item quantity="other">%d days with history</item></plurals>
 
     <!-- About -->
     <string name="ab_version">Version %s, private and offline</string>
@@ -138,7 +144,7 @@
     <string name="dt_start_note">A starting point. You can rename, add or remove kinds of day after.</string>
     <string name="dt_yours">Your kinds of day</string>
     <string name="dt_n_of_max">%1$d of %2$d</string>
-    <string name="dt_kind_sub">%1$d of %2$d routines and habits on</string>
+    <plurals name="dt_kind_sub"><item quantity="one">%1$d of %2$d routine or habit on</item><item quantity="other">%1$d of %2$d routines and habits on</item></plurals>
     <string name="dt_usual_on">, usual on %s</string>
     <string name="dt_new_paused">, new ones start paused</string>
     <string name="dt_add">Add a kind of day</string>
@@ -164,7 +170,7 @@
     <string name="dt_rest">New routines and habits start paused</string>
     <string name="dt_rest_sub">For rest days like Sick. You can still turn any of them on.</string>
     <string name="dt_add_btn">Add</string>
-    <string name="dt_keep_min">Keep at least %d kinds of day. To stop using them, turn day types off.</string>
+    <string name="dt_keep_min" tools:ignore="PluralsCandidate">Keep at least %d kinds of day. To stop using them, turn day types off.</string>
     <string name="dt_delete_q">Delete \"%s\"?</string>
     <string name="dt_delete_moves">Your usual %1$s become %2$s days.</string>
     <string name="dt_delete_rest">Days you set to it go back to your usual week. Routines and habits stay.</string>

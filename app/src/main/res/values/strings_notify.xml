@@ -1,4 +1,6 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- tools:ignore="PluralsCandidate": these read right for any number ("1 of 5 done", "1 open", "+1 more";
+         at least 2 kinds of day) -->
     <!-- Notification channels (people can tune each in Android settings) -->
     <string name="ch_reminders">Reminders</string>
     <string name="ch_reminders_desc">Water, habits, tasks and routines at their times</string>
@@ -48,7 +50,7 @@
     <string name="n_brief_first">First: %1$s at %2$s</string>
     <string name="n_brief_first_min">First: %1$s at %2$s, about %3$d min</string>
     <plurals name="n_brief_tasks"><item quantity="one">%d task</item><item quantity="other">%d tasks</item></plurals>
-    <string name="n_brief_overdue">, %d overdue</string>
+    <string name="n_brief_overdue" tools:ignore="PluralsCandidate">, %d overdue</string>
     <string name="n_brief_untimed">No time set: %s</string>
     <plurals name="n_brief_meds"><item quantity="one">%1$d medicine dose, first at %2$s</item><item quantity="other">%1$d medicine doses, first at %2$s</item></plurals>
     <string name="n_brief_nothing">Nothing planned yet.</string>

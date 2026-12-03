@@ -198,11 +198,11 @@ fun DfSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     // the knob keeps the same gap to the track's edge on every side: off 16 dp with 8 dp all round,
     // on 24 dp with 4 dp all round (32 dp tall, 52 dp wide)
     val knob by animateDpAsState(if (checked) 24.dp else 16.dp, label = "knob")
-    val x by animateDpAsState(if (checked) 24.dp else 8.dp, label = "x")
+    val x by animateDpAsState(if (checked) 24.dp else 8.dp, label = "x")   // read in the offset lambda: moves without recomposing
     Box(modifier.size(52.dp, 32.dp).clip(RoundedCornerShape(Radius.pill))
         .background(if (checked) c.acc else c.surf2)
         .border(2.dp, if (checked) c.acc else c.mut, RoundedCornerShape(Radius.pill))) {
-        Box(Modifier.align(Alignment.CenterStart).offset(x = x).size(knob).clip(CircleShape)
+        Box(Modifier.align(Alignment.CenterStart).offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }.size(knob).clip(CircleShape)
             .background(if (checked) c.accInk else c.mut)) {
             if (checked) Icon(Icons.Filled.Check, null, tint = c.acc, modifier = Modifier.align(Alignment.Center).size(16.dp))
         }

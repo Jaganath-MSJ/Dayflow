@@ -1,5 +1,6 @@
 package com.dayflow.app.ui.screens
 
+import androidx.core.net.toUri
 import android.app.AlarmManager
 import android.content.Intent
 import android.net.Uri
@@ -236,7 +237,7 @@ fun MedicineSettings(vm: Vm) {
         }
         DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
             DfSwitchRow(stringResource(R.string.md_exact), p.exactMedAlarms && canExact, { on ->
-                if (on && !canExact) ctx.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName)))
+                if (on && !canExact) ctx.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, ("package:" + ctx.packageName).toUri()))
                 vm.act { SettingsRepo.store.exactMedAlarms(on) }
             }, subtitle = stringResource(R.string.md_exact_sub), divider = false)
         }
@@ -354,8 +355,8 @@ fun BackupSettings(vm: Vm) {
     // tasks and days of history counted in the database: the screens only hold a window of them
     val tick by Repo.changes.collectAsState()
     val dbCounts by produceState(0 to 0, tick) { value = BackupRepo.counts() }
-    val countsText = stringResource(R.string.bk_counts, counts.first, counts.second, dbCounts.first, vm.meds.value.size, dbCounts.second)
     val okText = stringResource(R.string.bk_check_ok); val res = androidx.compose.ui.platform.LocalResources.current
+    val countsText = backupCounts(res, counts.first, counts.second, dbCounts.first, vm.meds.value.size, dbCounts.second)
     SettingsPage(vm, stringResource(R.string.settings_backup)) {
         DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
             DfListRow(stringResource(R.string.bk_export), subtitle = stringResource(R.string.bk_export_sub,
@@ -367,7 +368,7 @@ fun BackupSettings(vm: Vm) {
                     "application/octet-stream", "*/*")) })
             DfListRow(stringResource(R.string.bk_check), subtitle = stringResource(R.string.bk_check_sub), divider = false,
                 leading = { DfIconTile(Icons.Filled.CheckCircle, Hue.amber) }, onClick = { vm.act { val n = BackupRepo.check()
-                    checkResult = countsText + "\n" + (if (n > 0) res.getString(R.string.bk_check_fixed, n) else okText) } })
+                    checkResult = countsText + "\n" + (if (n > 0) res.getQuantityString(R.plurals.bk_check_fixed, n, n) else okText) } })
         }
         checkResult?.let { DfCard(Modifier.padding(top = Space.m)) { Text(stringResource(R.string.bk_check_title),
             style = Df.type.bodyStrong, color = Df.colors.ink)
@@ -379,7 +380,7 @@ fun BackupSettings(vm: Vm) {
         DfButton(stringResource(R.string.bk_erase), { confirmErase = true }, Modifier.fillMaxWidth().padding(top = Space.l), kind = DfButtonKind.Danger)
     }
     pending?.let { info ->
-        val what = stringResource(R.string.bk_counts, info.routines, info.habits, info.tasks, info.meds, info.days)
+        val what = backupCounts(androidx.compose.ui.platform.LocalResources.current, info.routines, info.habits, info.tasks, info.meds, info.days)
         DfDialog(stringResource(R.string.bk_import_q), confirm = stringResource(R.string.bk_replace) to {
             pending = null; vm.act { if (BackupRepo.import(ctx)) vm.say(msgImported) else vm.say(msgBad) } },
             onDismissRequest = { pending = null }, text = stringResource(R.string.bk_import_body,
@@ -409,9 +410,9 @@ fun AboutSettings(vm: Vm) {
             DfListRow(stringResource(R.string.ab_licences), leading = { DfIconTile(Icons.Filled.Info, Hue.slate) },
                 trailing = { Chevron() }, onClick = { vm.nav.open(Route.Licences) })
             DfListRow(stringResource(R.string.ab_rate), leading = { DfIconTile(Icons.Filled.Star, Hue.amber) }, divider = false, onClick = {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + ctx.packageName))) }
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, ("market://details?id=" + ctx.packageName).toUri())) }
                     .onFailure { ctx.startActivity(Intent(Intent.ACTION_VIEW,
-                        Uri.parse("https://play.google.com/store/apps/details?id=" + ctx.packageName))) } })
+                        ("https://play.google.com/store/apps/details?id=" + ctx.packageName).toUri())) } })
         }
     }
 }

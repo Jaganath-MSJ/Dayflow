@@ -1,5 +1,6 @@
 package com.dayflow.app.widget
 
+import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.flow.update
 import com.dayflow.app.NO_TIME
 import android.content.Context
@@ -407,7 +408,7 @@ class RoutinesWidget : GlanceAppWidget() {
  */
 @Composable private fun RoutineTile(item: RoutineTile, label: TileLabel, w: Float, h: Float) {
     val m = item.m
-    val tint = runCatching { Color(android.graphics.Color.parseColor(m.color)) }.getOrDefault(Color(0xFFFFB347))
+    val tint = runCatching { Color(m.color.toColorInt()) }.getOrDefault(Color(0xFFFFB347))
     val base = Color(SURF); val mix = Color(base.red * 0.62f + tint.red * 0.38f, base.green * 0.62f + tint.green * 0.38f, base.blue * 0.62f + tint.blue * 0.38f)
     val ctx = LocalContext.current
     val desc = if (item.done) ctx.getString(R.string.w_routine_done_desc, m.name) else m.name

@@ -134,7 +134,7 @@ fun WelcomeScreen(vm: Vm) {
             pendingImport = null; vm.act { if (BackupRepo.import(ctx)) { vm.say(msgImported); vm.nav.close(Route.Welcome) } } },
             onDismissRequest = { pendingImport = null },
             text = stringResource(R.string.bk_import_body, java.text.DateFormat.getDateInstance().format(java.util.Date(info.exportedAt)),
-                stringResource(R.string.bk_counts, info.routines, info.habits, info.tasks, info.meds, info.days)),
+                backupCounts(androidx.compose.ui.platform.LocalResources.current, info.routines, info.habits, info.tasks, info.meds, info.days)),
             dismiss = stringResource(R.string.cancel) to { pendingImport = null })
     }
 }

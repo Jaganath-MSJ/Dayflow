@@ -1,5 +1,6 @@
 package com.dayflow.app.ui.screens
 
+import androidx.core.net.toUri
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -90,7 +91,7 @@ fun RemindersSettings(vm: Vm) {
                 DfButton(stringResource(R.string.rem_open_battery), {
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                         .onFailure { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            android.net.Uri.parse("package:" + ctx.packageName))) }
+                            ("package:" + ctx.packageName).toUri())) }
                 }, Modifier.padding(top = Space.m), kind = DfButtonKind.Secondary)
             }
         }

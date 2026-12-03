@@ -60,6 +60,11 @@ import java.util.Locale
 /** Minutes since midnight as the phone shows time (12 or 24 hour, ISS-31). */
 @Composable
 fun fmtMinute(min: Int?): String = if (min == null) "" else fmtClock(LocalContext.current, min)
+/** "3 routines and places, 1 habit, …": what the phone or a backup file holds (Backup and data, the welcome restore). */
+fun backupCounts(res: android.content.res.Resources, routines: Int, habits: Int, tasks: Int, meds: Int, days: Int): String =
+    listOf(R.plurals.bk_n_routines to routines, R.plurals.bk_n_habits to habits, R.plurals.bk_n_tasks to tasks,
+        R.plurals.bk_n_meds to meds, R.plurals.bk_n_days to days).joinToString(", ") { (id, n) -> res.getQuantityString(id, n, n) }
+
 /** "Monday 30 November" in the phone's language. */
 fun fmtLongDate(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault()))
 /** "Mon 30 Nov". */

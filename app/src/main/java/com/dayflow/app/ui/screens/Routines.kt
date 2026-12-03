@@ -80,7 +80,7 @@ fun SearchField(q: String, onChange: (String) -> Unit, hint: String) {
 
 /** A borderless text input (search, checklist items). */
 @Composable
-fun PlainField(value: String, onChange: (String) -> Unit, hint: String, number: Boolean = false, modifier: Modifier = Modifier, padH: Dp = 0.dp) {
+fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, padH: Dp = 0.dp) {
     val c = Df.colors
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
     val change by rememberUpdatedState(onChange)

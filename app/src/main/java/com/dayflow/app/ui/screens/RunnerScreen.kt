@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextDecoration
@@ -85,7 +86,7 @@ fun RunnerScreen(vm: Vm) {
                 item {
                     DfCard(Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)) {
                         Text(stringResource(R.string.run_forget_title), style = Df.type.bodyStrong, color = Df.colors.ink)
-                        Text(stringResource(R.string.run_forget_body, t, n), style = Df.type.body, color = Df.colors.ink)
+                        Text(pluralStringResource(R.plurals.run_forget_body, n, t, n), style = Df.type.body, color = Df.colors.ink)
                     }
                 }
             }
@@ -127,7 +128,7 @@ fun RunnerScreen(vm: Vm) {
                 { if (unticked > 0 && !m.optionalChecklist) confirm = true else finish() }, Modifier.weight(1.3f))
         }
     }
-    if (confirm) DfDialog(stringResource(R.string.run_unticked_title, unticked),
+    if (confirm) DfDialog(pluralStringResource(R.plurals.run_unticked_title, unticked, unticked),
         confirm = stringResource(R.string.run_finish_anyway) to { confirm = false; finish() },
         onDismissRequest = { confirm = false }, text = stringResource(R.string.run_unticked_body),
         dismiss = stringResource(R.string.run_keep_going) to { confirm = false })

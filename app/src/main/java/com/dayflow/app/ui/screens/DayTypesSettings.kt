@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,7 +66,7 @@ fun DayTypesSettings(vm: Vm) {
         DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
             kinds.forEach { k ->
                 val wd = (0..6).filter { p.usualWeek.getOrNull(it) == k.id }
-                DfListRow(k.name, subtitle = stringResource(R.string.dt_kind_sub, onFor(k.id), total) +
+                DfListRow(k.name, subtitle = pluralStringResource(R.plurals.dt_kind_sub, total, onFor(k.id), total) +
                     (if (wd.isNotEmpty()) stringResource(R.string.dt_usual_on, wd.toSet().daysText(long)) else "") +
                     (if (k.newPaused) stringResource(R.string.dt_new_paused) else ""),
                     leading = { Emoji(k.icon) }, trailing = { Icon(Icons.Filled.Edit, null,

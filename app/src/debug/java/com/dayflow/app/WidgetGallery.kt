@@ -27,6 +27,7 @@ class WidgetGallery : Activity() {
     private lateinit var host: AppWidgetHost
     private val ids = mutableListOf<Int>()
 
+    @android.annotation.SuppressLint("SetTextI18n")   // a debug-only tool for checking widget layouts; its labels aren't translated
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val provider = when (intent.getStringExtra("w")) {

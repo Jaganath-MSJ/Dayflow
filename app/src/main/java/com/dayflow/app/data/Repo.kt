@@ -25,6 +25,7 @@ const val SETTLE_TIMEOUT_MS = 8_000L
  * after every write. The app's rules live in the area repositories — [HabitRepo], [WaterRepo], [TaskRepo],
  * [RoutineRepo], [MedicineRepo], [DayRepo] and [SettingsRepo] (ISS-36).
  */
+@android.annotation.SuppressLint("StaticFieldLeak")   // [app] is the Application context, which lives as long as the process
 object Repo {
     lateinit var db: Db; lateinit var dao: Dao
     internal lateinit var app: Context

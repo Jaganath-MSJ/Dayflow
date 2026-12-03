@@ -1,5 +1,6 @@
 package com.dayflow.app.notify
 
+import androidx.core.graphics.toColorInt
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -70,7 +71,7 @@ object Notifier {
         val ch = when (n.kind) { Kind.Med -> CH_MEDICINE; Kind.Briefing, Kind.WrapUp, Kind.BeforeBed -> CH_SUMMARIES; else -> CH_REMINDERS }
         val b = builder(ctx, ch).setContentTitle(n.title).setContentText(n.body).setAutoCancel(true)
             .setStyle(NotificationCompat.BigTextStyle().bigText(n.body)).setContentIntent(open(ctx))
-        n.color?.let { runCatching { b.setColor(android.graphics.Color.parseColor(it)); b.setColorized(false) } }
+        n.color?.let { runCatching { b.setColor(it.toColorInt()); b.setColorized(false) } }
         val snooze = { minutes: Int -> b.addAction(0, ctx.getString(R.string.n_snooze), action(ctx, A.SNOOZE, n.key, n.date, n.ref, minutes)) }
         when (n.kind) {
             Kind.Water -> { b.addAction(0, ctx.getString(R.string.n_add_glass, fmtMl(SettingsRepo.current().glassMl)), action(ctx, A.WATER,
@@ -131,7 +132,7 @@ object Notifier {
         val steps = its.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
         val cur = currentStep(steps); val curItem = its.find { it.id == cur?.id }
         val now = nowMin(); val late = lateBy(steps, now, m.readyBy)
-        val color = runCatching { android.graphics.Color.parseColor(m.color) }.getOrDefault(0xFFE8901A.toInt())
+        val color = runCatching { m.color.toColorInt() }.getOrDefault(0xFFE8901A.toInt())
         val lines = listOfNotNull(
             curItem?.let { c -> c.minutes?.let { ctx.getString(R.string.n_run_now_min, c.text, it) } ?: ctx.getString(R.string.n_run_now, c.text) }
                 ?: ctx.getString(R.string.n_run_all_ticked),

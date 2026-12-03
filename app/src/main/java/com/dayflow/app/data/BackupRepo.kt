@@ -1,5 +1,6 @@
 package com.dayflow.app.data
 
+import androidx.core.content.edit
 import android.content.Context
 import android.net.Uri
 import androidx.room.Room
@@ -159,5 +160,5 @@ object BackupRepo {
 
     /** Android phone backup switch, read by [com.dayflow.app.DayflowBackupAgent] (which runs without the app's DataStore). */
     fun androidBackupOn(ctx: Context) = ctx.getSharedPreferences("backup", Context.MODE_PRIVATE).getBoolean("android_backup", true)
-    fun setAndroidBackup(ctx: Context, on: Boolean) = ctx.getSharedPreferences("backup", Context.MODE_PRIVATE).edit().putBoolean("android_backup", on).apply()
+    fun setAndroidBackup(ctx: Context, on: Boolean) = ctx.getSharedPreferences("backup", Context.MODE_PRIVATE).edit { putBoolean("android_backup", on) }
 }

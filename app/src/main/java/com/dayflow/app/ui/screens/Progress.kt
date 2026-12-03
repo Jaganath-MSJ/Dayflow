@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -214,7 +215,7 @@ private fun WeekView(vm: Vm, today: LocalDate, wkBack: Int, earlier: () -> Unit,
             Emoji("💧"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.water), style = Df.type.bodyStrong, color = Df.colors.ink)
-                Text(stringResource(R.string.pr_goal_met, water.indices.count { water[it] >= goals[it] }, past.size),
+                Text(pluralStringResource(R.plurals.pr_goal_met, past.size, water.indices.count { water[it] >= goals[it] }, past.size),
                     style = Df.type.caption, color = Df.colors.mut)
             }
             Text((if (water.isEmpty()) "—" else litres(water.average().toInt()) + " L"), style = Df.type.title, color = Df.colors.water)
@@ -239,7 +240,7 @@ private fun MonthView(vm: Vm, today: LocalDate, moBack: Int, earlier: () -> Unit
     DfCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(avg?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink); Spacer(Modifier.width(Space.s))
-            Text(stringResource(R.string.pr_month_avg, past.size), style = Df.type.caption, color = Df.colors.mut)
+            Text(pluralStringResource(R.plurals.pr_month_avg, past.size, past.size), style = Df.type.caption, color = Df.colors.mut)
         }
         BarChart(days.mapIndexed { i, d -> Bar(pct.getOrNull(i)?.toFloat() ?: 0f, if (d.dayOfMonth in setOf(1, 8, 15, 22, 29)) "${d.dayOfMonth}" else "",
             desc = stringResource(R.string.pr_open_day, fmtLongDate(d), pct.getOrNull(i)?.let { "$it%" } ?: "—")) },
@@ -267,7 +268,7 @@ private fun SleepWorkSummary(vm: Vm, nights: List<Night?>, work: List<WorkDay?>,
             Emoji("😴"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.pr_sleep), style = Df.type.bodyStrong, color = Df.colors.ink)
-                Text(stringResource(R.string.pr_nights_tracked, st.nights, st.ofNights), style = Df.type.caption, color = Df.colors.mut)
+                Text(pluralStringResource(R.plurals.pr_nights_tracked, st.ofNights, st.nights, st.ofNights), style = Df.type.caption, color = Df.colors.mut)
             }
             Text(fmtHm(st.sleepAvg), style = Df.type.title, color = Df.colors.night)
         }
@@ -279,7 +280,7 @@ private fun SleepWorkSummary(vm: Vm, nights: List<Night?>, work: List<WorkDay?>,
             Emoji("💼"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.pr_work), style = Df.type.bodyStrong, color = Df.colors.ink)
-                Text(stringResource(R.string.pr_workdays, st.workDays), style = Df.type.caption, color = Df.colors.mut)
+                Text(pluralStringResource(R.plurals.pr_workdays, st.workDays, st.workDays), style = Df.type.caption, color = Df.colors.mut)
             }
             Text(fmtHm(st.workAvg), style = Df.type.title, color = Df.colors.accText)
         }

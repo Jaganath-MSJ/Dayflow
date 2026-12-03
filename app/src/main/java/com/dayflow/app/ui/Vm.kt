@@ -130,7 +130,7 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
         get() = Route.Runner in nav.backStack
         set(v) { if (v) nav.open(Route.Runner) else nav.close(Route.Runner) }
     /** Minutes since midnight, refreshed every 30 s: time-based UI (Up next, greeting, the arc, the app day) recomposes on it. */
-    var minute by mutableStateOf(nowMin()); private set
+    var minute by mutableIntStateOf(nowMin()); private set
     // first run: the welcome screens (RELEASE_1.1.0 §2)
     init { viewModelScope.launch {
         // a failure is in Repo.problem (the database problem screen), not a crash (A6)

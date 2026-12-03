@@ -1,4 +1,6 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- tools:ignore="PluralsCandidate": these read right for any number ("1 of 5 done", "1 open", "+1 more";
+         at least 2 kinds of day) -->
     <!-- Today -->
     <string name="today_morning">Good morning</string>
     <string name="today_afternoon">Good afternoon</string>
@@ -7,7 +9,7 @@
     <string name="today_greeting_name">%1$s, %2$s</string>
     <string name="arc_done_today">done today</string>
     <string name="arc_x_of_y">%1$d of %2$d</string>
-    <string name="arc_desc">Your day from %1$s to %2$s, now %3$s. %4$d of %5$d done.</string>
+    <string name="arc_desc" tools:ignore="PluralsCandidate">Your day from %1$s to %2$s, now %3$s. %4$d of %5$d done.</string>
     <string name="arc_marker_done">%1$s, done</string>
     <string name="arc_marker_at">%1$s at %2$s</string>
     <string name="up_next_at">Up next, %1$s</string>
@@ -19,7 +21,7 @@
         <item quantity="other">%d things to check</item>
     </plurals>
     <string name="up_about_min">, about %d min</string>
-    <string name="up_progress">%1$d of %2$d done</string>
+    <string name="up_progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="up_left_min">, about %d min left</string>
     <string name="up_ready_by">. Ready by %s</string>
     <string name="up_all_done">All routines done for today</string>
@@ -63,7 +65,7 @@
     <string name="task_every_day">Every day</string>
     <string name="task_weekdays">Weekdays</string>
     <string name="task_when_at">When at %s</string>
-    <string name="task_ring_desc">%1$s: checklist, %2$d of %3$d ticked. Open it</string>
+    <string name="task_ring_desc" tools:ignore="PluralsCandidate">%1$s: checklist, %2$d of %3$d ticked. Open it</string>
     <string name="task_done_toast">Task done</string>
     <string name="checklist_done_toast">Checklist done</string>
     <string name="wrap_title">Wrap up your day</string>
@@ -132,7 +134,7 @@
     <!-- Task view -->
     <string name="task_today">Today</string>
     <string name="task_no_date">No date</string>
-    <string name="task_ticked">%1$d of %2$d ticked</string>
+    <string name="task_ticked" tools:ignore="PluralsCandidate">%1$d of %2$d ticked</string>
     <string name="task_done_when">Done when every item is ticked.</string>
     <string name="task_ticks_clear">Ticks clear each new day.</string>
     <string name="task_mark_done">Mark done</string>
@@ -201,7 +203,7 @@
     <string name="run_late">About %d min late</string>
     <string name="run_on_time">On time</string>
     <string name="run_forget_title">Did you forget?</string>
-    <string name="run_forget_body">You left without %1$s %2$d times this month.</string>
+    <plurals name="run_forget_body"><item quantity="one">You left without %1$s once this month.</item><item quantity="other">You left without %1$s %2$d times this month.</item></plurals>
     <string name="run_skipped">Skipped</string>
     <string name="run_skip">Skip</string>
     <string name="run_unskip">Undo skip</string>
@@ -212,7 +214,7 @@
     <string name="run_good_night">Good night</string>
     <string name="run_done">Done</string>
     <string name="run_finished">%s done</string>
-    <string name="run_unticked_title">%d items not ticked</string>
+    <plurals name="run_unticked_title"><item quantity="one">%d item not ticked</item><item quantity="other">%d items not ticked</item></plurals>
     <string name="run_unticked_body">Finish anyway? They will show up in \"Did you forget?\" next time.</string>
     <string name="run_finish_anyway">Finish anyway</string>
     <string name="run_keep_going">Keep going</string>
@@ -255,8 +257,8 @@
     <string name="plan_prev_week">Previous week</string>
     <string name="plan_next_week">Next week</string>
     <string name="plan_this_week">This week</string>
-    <string name="plan_day_desc">%1$s, %2$d open</string>
-    <string name="plan_day_open">%1$s · %2$d open</string>
+    <string name="plan_day_desc" tools:ignore="PluralsCandidate">%1$s, %2$d open</string>
+    <string name="plan_day_open" tools:ignore="PluralsCandidate">%1$s · %2$d open</string>
     <string name="plan_show_all">Show all</string>
     <string name="plan_nothing_on">Nothing on %s</string>
     <string name="plan_none_due">No tasks were due this day.</string>
@@ -271,7 +273,7 @@
     <string name="plan_upcoming">Upcoming</string>
     <string name="plan_someday">Someday</string>
     <string name="plan_done_n">Done (%d)</string>
-    <string name="plan_n_selected">%d selected</string>
+    <string name="plan_n_selected" tools:ignore="PluralsCandidate">%d selected</string>
     <string name="plan_bulk_done">Tasks done</string>
     <string name="plan_bulk_deleted">Tasks deleted</string>
     <string name="plan_add_task">Add task</string>
@@ -307,7 +309,7 @@
     <string name="pr_today_x">Today, %s</string>
     <string name="pr_yesterday_x">Yesterday, %s</string>
     <string name="pr_started">You started using Dayflow on this day.</string>
-    <string name="pr_x_of_y_done">%1$d of %2$d done</string>
+    <string name="pr_x_of_y_done" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="pr_edited">Edited</string>
     <string name="pr_bar_water">Water, %1$s of %2$s</string>
     <string name="pr_can_fix">You can fix yesterday until today ends.</string>
@@ -334,21 +336,21 @@
     <string name="pr_open_day">Open %1$s, %2$s</string>
     <string name="pr_tap_day">Tap a day to see it.</string>
     <string name="pr_legend">Front bars: this week. Back bars: last week.</string>
-    <string name="pr_goal_met">Goal met on %1$d of %2$d days</string>
+    <plurals name="pr_goal_met"><item quantity="one">Goal met on %1$d of %2$d day</item><item quantity="other">Goal met on %1$d of %2$d days</item></plurals>
     <string name="pr_a_day">a day</string>
     <string name="pr_this_week">this week</string>
     <string name="pr_this_month">this month</string>
-    <string name="pr_month_avg">average over %d days</string>
+    <plurals name="pr_month_avg"><item quantity="one">average over %d day</item><item quantity="other">average over %d days</item></plurals>
     <string name="pr_avg_line">%d%% average</string>
     <string name="pr_tap_chart">Tap a day in the chart to see it.</string>
     <string name="pr_best_day">Best day</string>
-    <string name="pr_nights_tracked">Average a night, %1$d of %2$d nights tracked</string>
+    <plurals name="pr_nights_tracked"><item quantity="one">Average a night, %1$d of %2$d night tracked</item><item quantity="other">Average a night, %1$d of %2$d nights tracked</item></plurals>
     <string name="pr_bed_up">Bed %1$s · Up %2$s · %3$s to %4$s</string>
-    <string name="pr_workdays">Average a workday, %d workdays</string>
+    <plurals name="pr_workdays"><item quantity="one">Average a workday, %d workday</item><item quantity="other">Average a workday, %d workdays</item></plurals>
     <string name="pr_in_out">In %1$s · Out %2$s · %3$d h %4$s</string>
 
     <!-- Wrap-up -->
-    <string name="wrap_x_of_y">%1$d of %2$d done today</string>
+    <string name="wrap_x_of_y" tools:ignore="PluralsCandidate">%1$d of %2$d done today</string>
     <string name="wrap_still_open">Still open</string>
     <string name="wrap_nothing_left">Nothing left. Well done.</string>
     <string name="wrap_repeats">Repeats, so it comes back tomorrow</string>
