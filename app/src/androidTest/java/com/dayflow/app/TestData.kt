@@ -84,11 +84,11 @@ object TestData {
 }
 
 /**
- * Waits up to 2 s for [cond]. The system posts and removes notifications asynchronously, so a check straight after
+ * Waits up to 5 s for [cond]. The system posts and removes notifications asynchronously, so a check straight after
  * notify() or cancel() can see the old state.
  */
 fun eventually(cond: () -> Boolean): Boolean {
-    val end = System.currentTimeMillis() + 2_000
+    val end = System.currentTimeMillis() + 5_000
     while (System.currentTimeMillis() < end) { if (cond()) return true; Thread.sleep(25) }
     return cond()
 }
@@ -97,3 +97,10 @@ fun eventually(cond: () -> Boolean): Boolean {
 fun dayFromToday(n: Int): String = LocalDate.parse(today()).plusDays(n.toLong()).toString()
 /** Now by the app clock, moved [n] whole days (negative = ago), in ms. */
 fun msFromNow(days: Int): Long = nowMs() + days * 86_400_000L
+
+/**
+ * How long a test waits for the app (a screen to appear, a tap's write to land). Generous: CI's emulator (GitHub, x86_64,
+ * software rendering) is several times slower than a local one, and the first test of a run includes a cold start.
+ * A wait ends as soon as its condition holds, so this only costs time when something is really wrong.
+ */
+const val UI_WAIT_MS = 20_000L

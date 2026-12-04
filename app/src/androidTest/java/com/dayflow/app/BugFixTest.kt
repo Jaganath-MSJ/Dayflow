@@ -92,7 +92,7 @@ class BugFixTest {
         assertTrue("medicine save refreshed", Repo.refreshCount > before)
         val mid = Repo.refreshCount; val changes = Repo.changes.value
         SettingsRepo.store.waterInterval(90)
-        kotlinx.coroutines.withTimeout(5_000) { Repo.changes.first { it > changes } }
+        kotlinx.coroutines.withTimeout(UI_WAIT_MS) { Repo.changes.first { it > changes } }
         Repo.settle()
         assertTrue("reminder setting refreshed", Repo.refreshCount > mid)
     }

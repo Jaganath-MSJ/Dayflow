@@ -31,11 +31,11 @@ class UiTest {
         Repo.resetAll(); WaterRepo.addMl(750)
     }
 
-    private fun waitText(t: String) = compose.waitUntil(5_000) {
+    private fun waitText(t: String) = compose.waitUntil(UI_WAIT_MS) {
         compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun waitDesc(d: String) = compose.waitUntil(5_000) {
+    private fun waitDesc(d: String) = compose.waitUntil(UI_WAIT_MS) {
         compose.onAllNodesWithContentDescription(d, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
     private fun tab(name: String) = compose.onAllNodesWithText(name).onLast().performClick()
@@ -44,7 +44,7 @@ class UiTest {
     @Test fun addGlassUpdatesWaterAmount() {
         waitDesc("Add 250 ml")
         compose.onNodeWithContentDescription("Add 250 ml").performClick()
-        compose.waitUntil(5_000) { runBlocking { WaterRepo.ml() } == 1000 }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { WaterRepo.ml() } == 1000 }
         waitText("1 L")
     }
 
@@ -83,7 +83,7 @@ class UiTest {
         goal.performTextClearance(); goal.performTextInput("5")
         androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
         compose.onAllNodesWithText("Add habit").onLast().performScrollTo().performClick()
-        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.habitsOnce().any { it.name == "Pages" } } }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { com.dayflow.app.data.Repo.dao.habitsOnce().any { it.name == "Pages" } } }
         assertEquals(5, runBlocking { com.dayflow.app.data.Repo.dao.habitsOnce().first { it.name == "Pages" }.goal })
     }
 
@@ -95,7 +95,7 @@ class UiTest {
         androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("Save").performClick()
-        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().any { it.title == "Dentist" } } }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().any { it.title == "Dentist" } } }
         assertEquals(dayFromToday(1), runBlocking { com.dayflow.app.data.Repo.dao.tasksOnce().first { it.title == "Dentist" }.date })
         compose.onNodeWithText("Dentist").performClick()
         waitText("Mark done"); compose.onNodeWithText("Edit").assertExists()
@@ -109,7 +109,7 @@ class UiTest {
         compose.onNodeWithText("Done").performClick()
         waitText("Finish anyway")
         compose.onNodeWithText("Finish anyway").performClick()
-        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.activeOnce() } == null }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { com.dayflow.app.data.Repo.dao.activeOnce() } == null }
         assertEquals(1, runBlocking { com.dayflow.app.data.Repo.dao.completedOn(com.dayflow.app.data.routineDay()) }.count { it == "m-home" })
     }
 
@@ -120,7 +120,7 @@ class UiTest {
         compose.onAllNodesWithText("Start")[2].performClick()
         waitText("Checklist is optional")
         compose.onNodeWithText("Done").performClick()
-        compose.waitUntil(5_000) { runBlocking { com.dayflow.app.data.Repo.dao.activeOnce() } == null }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { com.dayflow.app.data.Repo.dao.activeOnce() } == null }
         assertTrue(compose.onAllNodesWithText("Finish anyway").fetchSemanticsNodes().isEmpty())
     }
 }

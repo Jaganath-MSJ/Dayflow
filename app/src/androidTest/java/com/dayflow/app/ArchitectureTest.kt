@@ -36,12 +36,12 @@ class ArchitectureTest {
     // ── A1, A6: user writes run app-wide; a failure is reported, not a crash ──
     @Test fun aFailedWriteIsReportedAndTheNextOneStillRuns() = runBlocking {
         val v = vm()
-        val error = async { withTimeout(5_000) { Repo.writeErrors.first() } }
+        val error = async { withTimeout(UI_WAIT_MS) { Repo.writeErrors.first() } }
         kotlinx.coroutines.yield()
         onMain { v.act { error("disk full") } }
         assertEquals("disk full", error.await().message)
         onMain { v.act { WaterRepo.addMl(250) } }
-        withTimeout(5_000) { while (WaterRepo.ml() < 250) kotlinx.coroutines.delay(20) }
+        withTimeout(UI_WAIT_MS) { while (WaterRepo.ml() < 250) kotlinx.coroutines.delay(20) }
     }
 
     // ── A2: the app installed the Android side effects; data/ only knows the interface ──
@@ -59,11 +59,11 @@ class ArchitectureTest {
     // ── A4: the screen, the widget shortcut and the stats agree on today ──
     @Test fun theScreenAndTheWidgetPickTheSameNextRoutine() = runBlocking {
         val v = vm()
-        withTimeout(5_000) { while (v.routines.value.isEmpty()) kotlinx.coroutines.delay(20) }
+        withTimeout(UI_WAIT_MS) { while (v.routines.value.isEmpty()) kotlinx.coroutines.delay(20) }
         var fromScreen: String? = null; onMain { fromScreen = v.todayPlan().next?.id }
         assertEquals(nextRoutine()?.id, fromScreen)
         RoutineRepo.startRoutine("m-sleep")
-        withTimeout(5_000) { while (v.active.value?.momentId != "m-sleep") kotlinx.coroutines.delay(20) }
+        withTimeout(UI_WAIT_MS) { while (v.active.value?.momentId != "m-sleep") kotlinx.coroutines.delay(20) }
         onMain { fromScreen = v.todayPlan().next?.id }
         assertEquals("the running routine is next everywhere", "m-sleep", fromScreen)
         assertEquals("m-sleep", nextRoutine()?.id)
@@ -88,7 +88,7 @@ class ArchitectureTest {
     @Test fun theViewModelKeepsItsSavedStateCurrent() = runBlocking {
         val handle = SavedStateHandle(); val v = vm(handle)
         onMain { v.nav.open(Route.Settings) }
-        withTimeout(5_000) { while (handle.get<ArrayList<String>>("nav")?.size != 2) kotlinx.coroutines.delay(20) }
+        withTimeout(UI_WAIT_MS) { while (handle.get<ArrayList<String>>("nav")?.size != 2) kotlinx.coroutines.delay(20) }
         assertEquals(listOf(Route.Tab.Today.saved(), Route.Settings.saved()), handle.get<ArrayList<String>>("nav"))
     }
 

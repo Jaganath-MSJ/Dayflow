@@ -81,7 +81,7 @@ class A11yTest {
 
     @Test fun everyScreenPassesAccessibilityChecks() {
         compose.enableAccessibilityChecks()
-        compose.waitUntil(8_000) { compose.onAllNodesWithText("Habits", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("Habits", substring = true).fetchSemanticsNodes().isNotEmpty() }
 
         Route.Tab.entries.forEach { t -> ui { nav.selectTab(t) }; check("tab ${t.name}") }
         ui { nav.selectTab(Route.Tab.Today) }

@@ -94,10 +94,10 @@ class PerformanceTest {
         // looking at a day 3 years back loads its history
         val old = today.minusDays(3 * 365L)
         compose.runOnUiThread { vm.needHistoryFrom(old) }
-        compose.waitUntil(5_000) { var ok = false; compose.runOnUiThread { ok = vm.logs.value.any { it.date == old.toString() } }; ok }
+        compose.waitUntil(UI_WAIT_MS) { var ok = false; compose.runOnUiThread { ok = vm.logs.value.any { it.date == old.toString() } }; ok }
         // Plan's Done list loads every task
         compose.runOnUiThread { vm.needAllTasks(true) }
-        compose.waitUntil(5_000) { var n = 0; compose.runOnUiThread { n = vm.tasks.value.size }; n == 2 * 365 * years }
+        compose.waitUntil(UI_WAIT_MS) { var n = 0; compose.runOnUiThread { n = vm.tasks.value.size }; n == 2 * 365 * years }
     }
 
     @Test fun aWritesRefreshStaysQuick() = runBlocking {

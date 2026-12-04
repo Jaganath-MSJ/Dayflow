@@ -37,10 +37,10 @@ class FlowsTest {
         Repo.touch()
     }
 
-    private fun waitText(t: String, ms: Long = 5_000) = compose.waitUntil(ms) {
+    private fun waitText(t: String, ms: Long = UI_WAIT_MS) = compose.waitUntil(ms) {
         compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
-    private fun waitDesc(d: String) = compose.waitUntil(5_000) {
+    private fun waitDesc(d: String) = compose.waitUntil(UI_WAIT_MS) {
         compose.onAllNodesWithContentDescription(d, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
     private fun click(t: String) {
@@ -58,7 +58,7 @@ class FlowsTest {
         waitText("Your starting plan"); click("Continue")
         waitText("Your day"); click("Continue")
         waitText("Reminders"); click("Not now")
-        compose.waitUntil(5_000) { runBlocking { SettingsRepo.current().welcomeDone } }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { SettingsRepo.current().welcomeDone } }
         waitText("Up next")
         runBlocking {
             val keys = dao.routinesOnce().mapNotNull { it.mkey }.toSet()
@@ -77,7 +77,7 @@ class FlowsTest {
         waitText("Fix yesterday")
         compose.onNodeWithContentDescription("Stretch done").performClick()
         click("Save")
-        compose.waitUntil(5_000) { runBlocking { HabitRepo.logVal(y, "stretch") } == 1 }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { HabitRepo.logVal(y, "stretch") } == 1 }
         waitText("Edited")
     }
 
@@ -91,7 +91,7 @@ class FlowsTest {
         compose.onAllNodesWithContentDescription(" day", substring = true).onFirst().performClick()
         waitText("What kind of day is today?")
         click(otherName); click("Save")
-        compose.waitUntil(5_000) { runBlocking { kindOfDay(today) } == other }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { kindOfDay(today) } == other }
         waitDesc("$otherName day")
     }
 
@@ -100,9 +100,9 @@ class FlowsTest {
         compose.runOnUiThread { vm.nav.open(Route.WrapUp) }
         waitText("Still open"); waitText("Pay rent")
         click("Tomorrow")                                // move the open task to tomorrow
-        compose.waitUntil(5_000) { runBlocking { dao.tasksOnce().single().date } == LocalDate.parse(routineDay()).plusDays(1).toString() }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { dao.tasksOnce().single().date } == LocalDate.parse(routineDay()).plusDays(1).toString() }
         click("Done for today")
-        compose.waitUntil(5_000) { runBlocking { SettingsRepo.current().wrappedOn } == routineDay() }
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { SettingsRepo.current().wrappedOn } == routineDay() }
     }
 
     private suspend fun kindOfDay(d: LocalDate) = com.dayflow.app.rules.kindOf(d, DayRepo.kindSetup())

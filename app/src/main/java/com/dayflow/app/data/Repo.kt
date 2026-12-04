@@ -144,8 +144,9 @@ object Repo {
     /** How many background refreshes have run (tests check that a burst of writes makes one). */
     @Volatile var refreshCount = 0L; private set
     suspend fun touch() {
-        _changes.update { it + 1 }   // atomic: writes come from the app, widgets and receivers at once (B9)
+        // the request first: anyone who sees the new [changes] and then calls settle() must wait for this refresh
         requested.update { it + 1 }
+        _changes.update { it + 1 }   // atomic: writes come from the app, widgets and receivers at once (B9)
         refresher; refreshRequests.trySend(Unit)
     }
     /**
