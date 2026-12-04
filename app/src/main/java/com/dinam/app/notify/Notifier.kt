@@ -64,7 +64,7 @@ object Notifier {
     }
 
     private fun builder(ctx: Context, channel: String) = NotificationCompat.Builder(ctx, channel)
-        .setSmallIcon(R.drawable.ic_stat_dinam).setColor(0xFFE8901A.toInt())
+        .setSmallIcon(R.drawable.ic_stat_dinam).setColor(0xFF4A8A4A.toInt())   // the logo's tick green
 
     /** Posts a planned reminder with its buttons (RELEASE_1.1.0 §9). */
     suspend fun post(ctx: Context, n: Notice) {

@@ -7,8 +7,8 @@
     <!-- The launch screen until the settings are loaded (P7): the app icon on the app background, then Theme.Dinam -->
     <style name="Theme.Dinam.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#F4F6FC</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_fg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
         <item name="postSplashScreenTheme">@style/Theme.Dinam</item>
     </style>
 </resources>

@@ -1,5 +1,7 @@
+<!-- The Dinam app icon (docs/logo/Logo 1.png, Dec 2026): the logo on white; Android 13+ themed icons use the monochrome
+     layer (the logo's green parts). The mark sits inside the 66 dp safe circle, so no launcher shape cuts it. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_bg" />
-    <foreground android:drawable="@drawable/ic_fg" />
-    <monochrome android:drawable="@drawable/ic_mono" />
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
