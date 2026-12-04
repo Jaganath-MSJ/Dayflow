@@ -32,7 +32,7 @@
     <string name="wl_kinds">Different kinds of day? (optional)</string>
     <string name="wl_kinds_sub">Suggested: %s. You can change the list later.</string>
     <string name="wl_remind_title">Reminders</string>
-    <string name="wl_remind_sub">Dayflow can remind you about:</string>
+    <string name="wl_remind_sub">Dinam can remind you about:</string>
     <string name="wl_remind_routines">Routines at their times</string>
     <string name="wl_remind_meds">Medicine doses</string>
     <string name="wl_remind_water">Water, counted from your last glass</string>

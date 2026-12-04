@@ -71,7 +71,7 @@
     <!-- Settings › Reminders -->
     <string name="rem_on">Reminders</string>
     <string name="rem_on_sub">Water, habits, tasks, routines, medicine and daily summaries</string>
-    <string name="rem_blocked">Notifications are turned off for Dayflow in Android settings.</string>
+    <string name="rem_blocked">Notifications are turned off for Dinam in Android settings.</string>
     <string name="rem_open_android">Open Android settings</string>
     <string name="rem_quiet">Quiet while you sleep</string>
     <string name="rem_quiet_sub">From finishing Going to sleep until I woke up; otherwise your sleep and wake-up times. Medicines set to ring through still ring.</string>
@@ -85,11 +85,11 @@
     <string name="rem_bed_sub">Only if a habit is still open</string>
     <string name="rem_bed_when">How long before bed</string>
     <string name="rem_battery">Keep reminders on time</string>
-    <string name="rem_battery_body">Some phones stop apps in the background to save battery, which delays reminders. Let Dayflow run in the background.</string>
-    <string name="rem_battery_xiaomi">On Xiaomi, Redmi and Poco: Settings › Apps › Dayflow › Battery saver › No restrictions, and turn on Autostart.</string>
-    <string name="rem_battery_samsung">On Samsung: Settings › Battery › Background usage limits › Never sleeping apps › add Dayflow.</string>
-    <string name="rem_battery_oppo">On Oppo, Realme and OnePlus: Settings › Battery › Dayflow › Allow background activity.</string>
-    <string name="rem_battery_vivo">On Vivo and iQOO: Settings › Battery › Background power consumption › Dayflow › Allow.</string>
-    <string name="rem_battery_other">Settings › Apps › Dayflow › Battery › Unrestricted.</string>
+    <string name="rem_battery_body">Some phones stop apps in the background to save battery, which delays reminders. Let Dinam run in the background.</string>
+    <string name="rem_battery_xiaomi">On Xiaomi, Redmi and Poco: Settings › Apps › Dinam › Battery saver › No restrictions, and turn on Autostart.</string>
+    <string name="rem_battery_samsung">On Samsung: Settings › Battery › Background usage limits › Never sleeping apps › add Dinam.</string>
+    <string name="rem_battery_oppo">On Oppo, Realme and OnePlus: Settings › Battery › Dinam › Allow background activity.</string>
+    <string name="rem_battery_vivo">On Vivo and iQOO: Settings › Battery › Background power consumption › Dinam › Allow.</string>
+    <string name="rem_battery_other">Settings › Apps › Dinam › Battery › Unrestricted.</string>
     <string name="rem_open_battery">Open battery settings</string>
 </resources>

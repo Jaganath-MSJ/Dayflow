@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android phone backup (to the person's own Google account) and phone-to-phone transfer: the database and
-     settings. The in-app switch (Settings › Backup and data) can turn backup off (DayflowBackupAgent). -->
+     settings. The in-app switch (Settings › Backup and data) can turn backup off (DinamBackupAgent). -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="database" path="dayflow.db" />
-        <include domain="file" path="datastore/dayflow_settings.preferences_pb" />
+        <include domain="database" path="dinam.db" />
+        <include domain="file" path="datastore/dinam_settings.preferences_pb" />
         <include domain="sharedpref" path="backup.xml" />
     </cloud-backup>
     <device-transfer>
-        <include domain="database" path="dayflow.db" />
-        <include domain="file" path="datastore/dayflow_settings.preferences_pb" />
+        <include domain="database" path="dinam.db" />
+        <include domain="file" path="datastore/dinam_settings.preferences_pb" />
         <include domain="sharedpref" path="backup.xml" />
     </device-transfer>
 </data-extraction-rules>

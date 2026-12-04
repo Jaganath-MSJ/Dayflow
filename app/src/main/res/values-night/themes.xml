@@ -1,11 +1,11 @@
 <resources>
-    <style name="Theme.Dayflow" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Dinam" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0F1126</item>
     </style>
-    <style name="Theme.Dayflow.Starting" parent="Theme.SplashScreen">
+    <style name="Theme.Dinam.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#0F1126</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_fg</item>
         <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="postSplashScreenTheme">@style/Theme.Dayflow</item>
+        <item name="postSplashScreenTheme">@style/Theme.Dinam</item>
     </style>
 </resources>

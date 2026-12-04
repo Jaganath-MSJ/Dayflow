@@ -1,14 +1,14 @@
 <resources>
     <!-- Window colours before Compose draws (and behind the system bars): the 1.1.0 light background.
          values-night has the dark one. Compose draws edge-to-edge on top. -->
-    <style name="Theme.Dayflow" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Dinam" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F4F6FC</item>
     </style>
-    <!-- The launch screen until the settings are loaded (P7): the app icon on the app background, then Theme.Dayflow -->
-    <style name="Theme.Dayflow.Starting" parent="Theme.SplashScreen">
+    <!-- The launch screen until the settings are loaded (P7): the app icon on the app background, then Theme.Dinam -->
+    <style name="Theme.Dinam.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#F4F6FC</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_fg</item>
         <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="postSplashScreenTheme">@style/Theme.Dayflow</item>
+        <item name="postSplashScreenTheme">@style/Theme.Dinam</item>
     </style>
 </resources>

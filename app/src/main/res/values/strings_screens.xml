@@ -308,7 +308,7 @@
     <string name="pr_later">Later</string>
     <string name="pr_today_x">Today, %s</string>
     <string name="pr_yesterday_x">Yesterday, %s</string>
-    <string name="pr_started">You started using Dayflow on this day.</string>
+    <string name="pr_started">You started using Dinam on this day.</string>
     <string name="pr_x_of_y_done" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="pr_edited">Edited</string>
     <string name="pr_bar_water">Water, %1$s of %2$s</string>

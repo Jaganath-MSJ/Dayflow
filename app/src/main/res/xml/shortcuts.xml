@@ -3,19 +3,19 @@
     <shortcut android:shortcutId="water" android:enabled="true" android:icon="@drawable/sc_water"
         android:shortcutShortLabel="@string/sc_water" android:shortcutLongLabel="@string/sc_water_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="com.dayflow.app" android:targetClass="com.dayflow.app.widget.WaterShortcutActivity" />
+            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.widget.WaterShortcutActivity" />
     </shortcut>
     <shortcut android:shortcutId="next" android:enabled="true" android:icon="@drawable/sc_next"
         android:shortcutShortLabel="@string/sc_next" android:shortcutLongLabel="@string/sc_next_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="com.dayflow.app" android:targetClass="com.dayflow.app.MainActivity">
+            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.MainActivity">
             <extra android:name="open" android:value="next" />
         </intent>
     </shortcut>
     <shortcut android:shortcutId="task" android:enabled="true" android:icon="@drawable/sc_task"
         android:shortcutShortLabel="@string/sc_task" android:shortcutLongLabel="@string/sc_task_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="com.dayflow.app" android:targetClass="com.dayflow.app.MainActivity">
+            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.MainActivity">
             <extra android:name="open" android:value="new_task" />
         </intent>
     </shortcut>

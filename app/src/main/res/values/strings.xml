@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">Dayflow</string>
+    <string name="app_name">Dinam</string>
 
     <!-- Widgets -->
-    <string name="w_label_water">Dayflow water</string>
-    <string name="w_label_routines">Dayflow routines</string>
-    <string name="w_label_today">Dayflow today</string>
+    <string name="w_label_water">Dinam water</string>
+    <string name="w_label_routines">Dinam routines</string>
+    <string name="w_label_today">Dinam today</string>
     <string name="w_desc_water">How much you\'ve drunk, and + to add more</string>
     <string name="w_desc_moments">Today\'s routines, started in one tap</string>
     <string name="w_desc_today">Your score, what\'s next, tasks, habits and water</string>
@@ -34,7 +34,7 @@
     <string name="settings_look_sub">Theme and widget background</string>
     <string name="settings_backup">Backup and data</string>
     <string name="settings_backup_sub">Export, import, check and erase</string>
-    <string name="settings_about">About Dayflow</string>
+    <string name="settings_about">About Dinam</string>
     <string name="settings_about_sub">Version, privacy and licences</string>
 
     <!-- Routine runner -->
@@ -50,10 +50,10 @@
 
     <!-- errors (A6) -->
     <string name="err_save">Couldn\'t save. Please try again.</string>
-    <string name="db_problem_title">Dayflow can\'t open your data</string>
-    <string name="db_problem_body">Something went wrong while opening your data, so Dayflow stopped before changing anything. Save a copy of your data now, then update or reinstall the app. Your copy can be sent with a bug report.</string>
+    <string name="db_problem_title">Dinam can\'t open your data</string>
+    <string name="db_problem_body">Something went wrong while opening your data, so Dinam stopped before changing anything. Save a copy of your data now, then update or reinstall the app. Your copy can be sent with a bug report.</string>
     <string name="db_problem_save">Save a copy of my data</string>
     <string name="db_problem_saved">Copy saved</string>
     <string name="db_problem_failed">Couldn\'t save the copy</string>
-    <string name="db_problem_close">Close Dayflow</string>
+    <string name="db_problem_close">Close Dinam</string>
 </resources>

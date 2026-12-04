@@ -8,6 +8,6 @@
     android:previewLayout="@layout/wp_today"
     android:description="@string/w_desc_today"
     android:resizeMode="horizontal|vertical"
-    android:configure="com.dayflow.app.widget.WidgetSetupActivity"
+    android:configure="com.dinam.app.widget.WidgetSetupActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

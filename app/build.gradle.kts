@@ -7,7 +7,7 @@ plugins {
     id("androidx.baselineprofile")
 }
 // Release upload key (Play App Signing). keystore.properties sits in the project root, is git-ignored and holds:
-//   storeFile=/absolute/path/to/dayflow-upload.jks
+//   storeFile=/absolute/path/to/dinam-upload.jks
 //   storePassword=…   keyAlias=upload   keyPassword=…
 // Without it, release builds fall back to the debug key (fine for side-loading, rejected by Play).
 val keystoreProps = Properties().apply {
@@ -16,19 +16,21 @@ val keystoreProps = Properties().apply {
 val hasUploadKey = keystoreProps.getProperty("storeFile") != null
 
 android {
-    namespace = "com.dayflow.app"
+    namespace = "com.dinam.app"
     // 37.1: the newest AndroidX needs at least 37.1 to compile, and AGP 9.3 (the newest Android Studio supports)
     // is tested up to 37.1. targetSdk stays 36.
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
-        applicationId = "com.dayflow.app"
+        // the Play package id, permanent after the first upload (decided 4 Dec 2026). The code stays in com.dinam.app
+        // (namespace): it is never shown and renaming it would touch every file
+        applicationId = "com.dinam.app"
         minSdk = 31
         //noinspection OldTargetApi: 36 on purpose (see compileSdk above); raise it as its own tested change
         targetSdk = 36
         versionCode = 5
         versionName = "1.0.4"
         // in-memory database + test settings file, so instrumented tests never touch real data (ISS-33)
-        testInstrumentationRunner = "com.dayflow.app.DayflowTestRunner"
+        testInstrumentationRunner = "com.dinam.app.DinamTestRunner"
     }
     // English only (the Play plan: India, English): libraries' translations are left out of the APK (P8). Add a
     // language here when the app is translated.
@@ -71,7 +73,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 // Room writes one JSON per database version into app/schemas — commit them; they are the history migrations need.
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
-// After every release build: the new APK goes to the project root as Dayflow-v<versionName>.apk, and any older
+// After every release build: the new APK goes to the project root as Dinam-v<versionName>.apk, and any older
 // APKs in the root are moved into apk/ (never deleted; a same-named file already in apk/ gets a timestamp suffix).
 // A root APK with the *same* name (rebuilding without a version bump) is archived too, never overwritten.
 // APKs stay out of git (*.apk in .gitignore).
@@ -79,7 +81,7 @@ val publishReleaseApk = tasks.register("publishReleaseApk") {
     group = "build"; description = "Copies the release APK to the root and archives older APKs into apk/"
     val root = rootProject.layout.projectDirectory.asFile
     val built = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
-    val name = "Dayflow-v${android.defaultConfig.versionName}.apk"
+    val name = "Dinam-v${android.defaultConfig.versionName}.apk"
     doLast {
         val archive = File(root, "apk").apply { mkdirs() }
         root.listFiles { f -> f.isFile && f.name.endsWith(".apk") }?.sortedBy { it.name }?.forEach { old ->

@@ -9,7 +9,7 @@
     <string name="w_start">Start</string>
     <string name="w_all_done">All routines done</string>
     <string name="w_nothing">Nothing left for today</string>
-    <string name="w_more" tools:ignore="PluralsCandidate">+%d more in Dayflow</string>
+    <string name="w_more" tools:ignore="PluralsCandidate">+%d more in Dinam</string>
     <string name="w_add">+%s</string>
     <string name="w_of">of %s</string>
     <string name="w_routines_all_done">All done for today</string>

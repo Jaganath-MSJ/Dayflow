@@ -11,7 +11,7 @@ plugins {
  *   ANDROID_SERIAL=emulator-5560 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
  */
 android {
-    namespace = "com.dayflow.baselineprofile"
+    namespace = "com.dinam.baselineprofile"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         minSdk = 31

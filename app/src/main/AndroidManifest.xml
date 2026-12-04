@@ -6,15 +6,15 @@
     <!-- Android 16 Live Update for the running routine -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <application
-        android:name=".DayflowApp"
+        android:name=".DinamApp"
         android:allowBackup="true"
-        android:backupAgent=".DayflowBackupAgent"
+        android:backupAgent=".DinamBackupAgent"
         android:fullBackupOnly="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.Dayflow">
-        <activity android:name=".MainActivity" android:theme="@style/Theme.Dayflow.Starting" android:exported="true"
+        android:theme="@style/Theme.Dinam">
+        <activity android:name=".MainActivity" android:theme="@style/Theme.Dinam.Starting" android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
@@ -36,12 +36,12 @@
         </receiver>
         <receiver android:name=".notify.AlarmReceiver" android:exported="false" />
         <!-- the "Add water" app-icon shortcut: adds a glass without opening the app. Not exported: the launcher
-             starts shortcuts as Dayflow, so other apps can't log water (C7) -->
+             starts shortcuts as the app itself, so other apps can't log water (C7) -->
         <activity android:name=".widget.WaterShortcutActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" />
         <activity android:name=".widget.WidgetSetupActivity" android:exported="true"
-            android:theme="@style/Theme.Dayflow" android:excludeFromRecents="true">
+            android:theme="@style/Theme.Dinam" android:excludeFromRecents="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
         <receiver android:name=".widget.WaterReceiver" android:exported="true" android:label="@string/w_label_water">

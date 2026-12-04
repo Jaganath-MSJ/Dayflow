@@ -66,7 +66,7 @@
     <string name="md_reminders_for">Reminders for %s</string>
     <string name="md_exact">Exact medicine alarms</string>
     <string name="md_exact_sub">Optional. Ring on the minute, even in battery saver. Android will ask for the \"Alarms and reminders\" permission.</string>
-    <string name="md_disclaimer">Dayflow is not a medical device and does not diagnose, treat, cure or prevent any condition.</string>
+    <string name="md_disclaimer">Dinam is not a medical device and does not diagnose, treat, cure or prevent any condition.</string>
     <string name="md_name">Name</string>
     <string name="md_name_hint">e.g. Vitamin D</string>
     <string name="md_dose">Dose or note</string>
@@ -95,7 +95,7 @@
     <string name="lk_widget_bg">Widget background</string>
     <string name="lk_solid">Solid</string>
     <string name="lk_clear">Clear</string>
-    <string name="lk_widgets_note">Add widgets from your home screen: touch and hold an empty space, then Widgets › Dayflow. Touch and hold a widget to change its setup.</string>
+    <string name="lk_widgets_note">Add widgets from your home screen: touch and hold an empty space, then Widgets › Dinam. Touch and hold a widget to change its setup.</string>
 
     <!-- Backup and data -->
     <string name="bk_export">Export to a file</string>
@@ -106,7 +106,7 @@
     <string name="bk_check">Check my data</string>
     <string name="bk_check_sub">Counts everything and fixes broken links</string>
     <string name="bk_android">Android phone backup</string>
-    <string name="bk_android_sub">Android keeps an encrypted copy in your own Google account and restores it on a new phone. Dayflow itself never uploads anything.</string>
+    <string name="bk_android_sub">Android keeps an encrypted copy in your own Google account and restores it on a new phone. Dinam itself never uploads anything.</string>
     <string name="bk_erase">Erase everything</string>
     <string name="bk_erase_q">Erase everything?</string>
     <string name="bk_erase_body">All routines, habits, tasks, medicines and history on this phone will be deleted. Export a backup first if you might want it back.</string>
@@ -117,8 +117,8 @@
     <string name="bk_import_body">The file is from %1$s and holds %2$s. What\'s on this phone now will be replaced.</string>
     <string name="bk_replace">Replace</string>
     <string name="bk_imported">Backup restored</string>
-    <string name="bk_import_bad">This isn\'t a Dayflow backup file, or it\'s damaged. Nothing was changed.</string>
-    <string name="bk_import_newer">This backup is from a newer Dayflow. Update the app, then try again. Nothing was changed.</string>
+    <string name="bk_import_bad">This isn\'t a Dinam backup file, or it\'s damaged. Nothing was changed.</string>
+    <string name="bk_import_newer">This backup is from a newer Dinam. Update the app, then try again. Nothing was changed.</string>
     <string name="bk_check_title">Your data</string>
     <plurals name="bk_check_fixed"><item quantity="one">Fixed %d broken link.</item><item quantity="other">Fixed %d broken links.</item></plurals>
     <string name="bk_check_ok">Everything is linked up.</string>
@@ -132,9 +132,9 @@
     <string name="ab_version">Version %s, private and offline</string>
     <string name="ab_privacy">Privacy policy</string>
     <string name="ab_licences">Open-source licences</string>
-    <string name="ab_rate">Rate Dayflow</string>
-    <string name="ab_privacy_text">Everything you enter stays on your phone. Dayflow has no account, no ads and no analytics, and doesn\'t collect, sell or share your information with anyone.\n\nIt keeps, only on this phone: your name and wake-up and sleep times; routines and when you finish them; habits; tasks; water; medicines and when you take them; sleep and work hours worked out from your routines; kinds of day; and your settings. It doesn\'t use the internet to send or receive your data.\n\nPermissions: notifications (reminders; the app works without them), alarms and reminders (only for exact medicine alarms, if you turn them on), and run at start-up (to set reminders again after a restart). It doesn\'t ask for location, contacts, camera, microphone, photos or files.\n\nBackups: if Android\'s phone backup is on, Android may keep an encrypted copy in your own Google account; you can turn this off in Backup and data. Export to a file saves your data to a file you choose; keep it safe.\n\nDayflow is not a medical device and doesn\'t diagnose, treat, cure or prevent any condition.</string>
-    <string name="ab_licences_intro">Dayflow is built with open-source software. Thank you to everyone who made it.</string>
+    <string name="ab_rate">Rate Dinam</string>
+    <string name="ab_privacy_text">Everything you enter stays on your phone. Dinam has no account, no ads and no analytics, and doesn\'t collect, sell or share your information with anyone.\n\nIt keeps, only on this phone: your name and wake-up and sleep times; routines and when you finish them; habits; tasks; water; medicines and when you take them; sleep and work hours worked out from your routines; kinds of day; and your settings. It doesn\'t use the internet to send or receive your data.\n\nPermissions: notifications (reminders; the app works without them), alarms and reminders (only for exact medicine alarms, if you turn them on), and run at start-up (to set reminders again after a restart). It doesn\'t ask for location, contacts, camera, microphone, photos or files.\n\nBackups: if Android\'s phone backup is on, Android may keep an encrypted copy in your own Google account; you can turn this off in Backup and data. Export to a file saves your data to a file you choose; keep it safe.\n\nDinam is not a medical device and doesn\'t diagnose, treat, cure or prevent any condition.</string>
+    <string name="ab_licences_intro">Dinam is built with open-source software. Thank you to everyone who made it.</string>
 
     <!-- Day types -->
     <string name="dt_use">Use day types</string>
