@@ -20,13 +20,13 @@ import java.time.ZoneId
 class NightTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private val dao get() = Repo.dao
-    private val evening = LocalDate.now().minusDays(1)
+    private val evening = appToday().minusDays(1)
 
     /** The app clock at [time] on the night after [evening]. */
     private fun at(time: LocalTime) { val ms = evening.plusDays(1).atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); AppClock.now = { ms } }
 
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); Repo.settle() }
-    @After fun realClock() { AppClock.now = { System.currentTimeMillis() } }
+    @After fun realClock() { TestClock.reset() }
 
     @Test fun at1amTodayIsStillTheEvening() = runBlocking {
         at(LocalTime.of(1, 0))

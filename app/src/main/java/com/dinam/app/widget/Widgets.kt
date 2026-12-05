@@ -1,6 +1,7 @@
 package com.dinam.app.widget
 
 import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import kotlinx.coroutines.flow.update
 import com.dinam.app.NO_TIME
 import android.content.Context
@@ -16,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.ColorFilter
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
@@ -23,8 +27,6 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.CheckBox
-import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -139,8 +141,35 @@ private suspend fun <T> start(ctx: Context, id: GlanceId, data: suspend (WidgetS
 
 private fun bg(alphaPct: Int) = ColorProvider(Color(SURF).copy(alpha = alphaPct / 100f))
 
-@Composable private fun Shell(alpha: Int, pad: androidx.compose.ui.unit.Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) =
-    Column(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp).padding(pad), content = content)
+/**
+ * The widget's background. [setup] set: its settings button sits in the top-right corner, over the content (for
+ * layouts without a header row to hold it, see [SetupButton]).
+ */
+@Composable private fun Shell(alpha: Int, pad: androidx.compose.ui.unit.Dp = 12.dp, setup: Action? = null, content: @Composable ColumnScope.() -> Unit) =
+    Box(GlanceModifier.fillMaxSize().background(bg(alpha)).cornerRadius(22.dp)) {
+        Column(GlanceModifier.fillMaxSize().padding(pad), content = content)
+        if (setup != null) Box(GlanceModifier.fillMaxSize().padding(2.dp), contentAlignment = Alignment.TopEnd) { SetupButton(setup) }
+    }
+
+/**
+ * The widget's own settings button. Many launchers (OnePlus, Xiaomi, Oppo, Vivo…) offer no settings or edit option
+ * when a widget is touched and held, so each widget carries this small gear; it opens [WidgetSetupActivity].
+ */
+@Composable private fun SetupButton(action: Action) {
+    val ctx = LocalContext.current
+    Box(GlanceModifier.size(28.dp).cornerRadius(14.dp).clickable(action).semantics { contentDescription = ctx.getString(R.string.w_settings_desc) },
+        contentAlignment = Alignment.Center) {
+        Image(ImageProvider(R.drawable.w_settings), contentDescription = null, modifier = GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(MUT))
+    }
+}
+
+/** Opens this widget's setup. The data makes each widget's PendingIntent its own. */
+private fun setupAction(ctx: Context, appWidgetId: Int) = androidx.glance.appwidget.action.actionStartActivity(
+    android.content.Intent(ctx, WidgetSetupActivity::class.java)
+        .setData("dinam://widget-setup/$appWidgetId".toUri())
+        .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+
+private suspend fun appWidgetIdOf(ctx: Context, id: GlanceId) = runCatching { GlanceAppWidgetManager(ctx).getAppWidgetId(id) }.getOrDefault(0)
 
 /** A row. No background of its own: at Clear the whole widget is see-through (the user's choice, over ISS-38's tiles). */
 @Suppress("UNUSED_PARAMETER")
@@ -176,8 +205,6 @@ abstract class SetupReceiver : GlanceAppWidgetReceiver() {
 private fun openApp(open: String = Open.TODAY, routine: String = "", arg: String = "") =
     actionStartActivity<MainActivity>(actionParametersOf(OPEN to open, MOMENT to routine, ARG to arg))
 
-/** What + adds: the setup's choice, or your glass. */
-private fun addAmount(setup: WidgetSetup, glass: Int) = setup.waterAdd.toIntOrNull()?.takeIf { it > 0 } ?: glass
 
 // ───────────────────────────── Today ─────────────────────────────
 
@@ -213,6 +240,7 @@ class TodayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
         val session = start(context, id) { loadToday() }
+        val setupOpen = setupAction(context, appWidgetIdOf(context, id))
         provideContent {
             val (alpha, setup, t) = live(session)
             val ctx = LocalContext.current; val size = LocalSize.current
@@ -221,6 +249,7 @@ class TodayWidget : GlanceAppWidget() {
                     Title(ctx.getString(R.string.w_today), ACC, alpha, GlanceModifier.clickable(openApp()))
                     Spacer(GlanceModifier.defaultWeight())
                     Title((t.pct?.let { "$it% · " } ?: "") + ctx.getString(R.string.w_score, t.full, t.items), DONE, alpha)
+                    SetupButton(setupOpen)
                 }
                 val showNext = "next" in setup.show && size.height >= 90.dp
                 if (showNext) Box(GlanceModifier.padding(top = 6.dp)) {
@@ -232,14 +261,12 @@ class TodayWidget : GlanceAppWidget() {
                         if (nx != null) Pill(ctx.getString(if (t.running) R.string.up_continue else R.string.w_start), openApp(routine = nx.id))
                     }
                 }
-                // rows: tasks, then habits, then water; the setup's count, or fewer if they don't fit
+                // rows: tasks, then habits, then water; as many as fit the widget's height
                 val rows = mutableListOf<@Composable () -> Unit>()
                 if ("tasks" in setup.show) t.tasks.forEach { (x, list) -> rows += { TaskLine(x, list, alpha) } }
                 if ("habits" in setup.show) t.habits.forEach { h -> rows += { HabitLine(h, alpha) } }
-                if ("water" in setup.show) rows += { WaterLine(ctx, t.ml, t.goal, addAmount(setup, t.glass), alpha) }
-                // measured: 24 padding + 18 header + 40 for Up next + 16 for "+n more"; a row is about 34dp
-                val fits = ((size.height.value - 42f - (if (showNext) 40f else 0f) - 16f) / 34f).toInt().coerceIn(0, 6)
-                val n = minOf(setup.rows, fits, rows.size)
+                if ("water" in setup.show) rows += { WaterLine(ctx, t.ml, t.goal, t.glass, alpha) }
+                val n = todayRowsThatFit(size.height.value, showNext, rows.size)
                 Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
                     if (rows.isEmpty() && size.height >= 90.dp) Box(GlanceModifier.padding(top = 6.dp)) {
                         RowTile(alpha) { Text(ctx.getString(R.string.w_nothing), style = TextStyle(color = MUT, fontSize = 13.sp)) } }
@@ -251,6 +278,20 @@ class TodayWidget : GlanceAppWidget() {
     }
 }
 
+/*
+ * Measured on a device (dp): 24 padding, 28 the header (its settings button), 35 Up next, 37 a row (with its 4 gap), 18 "+n more".
+ * A RemoteViews container renders at most 10 children, so 10 rows at most.
+ */
+internal const val W_ROW_DP = 37f
+internal const val W_MAX_ROWS = 10
+
+/** How many of [count] rows the Today widget shows at [heightDp]: all if they fit, else as many as fit beside "+n more". */
+internal fun todayRowsThatFit(heightDp: Float, showNext: Boolean, count: Int): Int {
+    val room = heightDp - 24f - 28f - (if (showNext) 35f else 0f)
+    if (count <= W_MAX_ROWS && count * W_ROW_DP <= room) return count
+    return ((room - 18f) / W_ROW_DP).toInt().coerceIn(0, minOf(count, W_MAX_ROWS))
+}
+
 @Composable private fun TaskLine(x: Task, list: Pair<Int, Int>?, alpha: Int) = RowTile(alpha) {
     if (list != null) {
         // a checklist shows "1/4" and opens its tick-only view in the app
@@ -259,15 +300,28 @@ class TodayWidget : GlanceAppWidget() {
             style = TextStyle(color = DONE, fontSize = 13.sp, fontWeight = FontWeight.Bold))
         Text(x.title, modifier = GlanceModifier.defaultWeight().padding(start = 4.dp).clickable(open), maxLines = 1,
             style = TextStyle(color = INK, fontSize = 14.sp))
-    } else CheckBox(x.done, actionRunCallback<TaskToggle>(actionParametersOf(ID to x.id)), GlanceModifier.defaultWeight(), text = x.title,
-        style = TextStyle(color = INK, fontSize = 14.sp), colors = CheckboxDefaults.colors(checkedColor = DONE, uncheckedColor = MUT), maxLines = 1)
+    } else CheckLine(x.done, actionRunCallback<TaskToggle>(actionParametersOf(ID to x.id)), x.title)
+}
+
+/**
+ * A tick box and its text, the whole row one button. Drawn from an image and a text, not Glance's CheckBox: on some
+ * launchers (OnePlus OxygenOS 16) the CheckBox view lost its text and tick, leaving empty boxes.
+ */
+@Composable private fun RowScope.CheckLine(checked: Boolean, action: Action, text: String) {
+    val ctx = LocalContext.current
+    val desc = ctx.getString(if (checked) R.string.w_done_desc else R.string.w_not_done_desc, text)
+    Row(GlanceModifier.defaultWeight().padding(vertical = 6.dp).clickable(action).semantics { contentDescription = desc },
+        verticalAlignment = Alignment.CenterVertically) {
+        Image(ImageProvider(if (checked) R.drawable.w_check_on else R.drawable.w_check_off), contentDescription = null,
+            modifier = GlanceModifier.size(20.dp))
+        Text(text, modifier = GlanceModifier.padding(start = 10.dp), maxLines = 1,
+            style = TextStyle(color = if (checked) MUT else INK, fontSize = 14.sp))
+    }
 }
 
 @Composable private fun HabitLine(h: Triple<Habit, Int, Boolean>, alpha: Int) = RowTile(alpha) {
     val (habit, v, done) = h
-    if (habit.type == HabitType.Tick) CheckBox(done, actionRunCallback<HabitTick>(actionParametersOf(ID to habit.id)), GlanceModifier.defaultWeight(),
-        text = "${habit.icon} ${habit.name}", style = TextStyle(color = INK, fontSize = 14.sp),
-        colors = CheckboxDefaults.colors(checkedColor = DONE, uncheckedColor = MUT), maxLines = 1)
+    if (habit.type == HabitType.Tick) CheckLine(done, actionRunCallback<HabitTick>(actionParametersOf(ID to habit.id)), "${habit.icon} ${habit.name}")
     else {
         Text("${habit.icon} ${habit.name}", modifier = GlanceModifier.defaultWeight().padding(vertical = 8.dp), maxLines = 1,
             style = TextStyle(color = if (done) MUT else INK, fontSize = 14.sp))
@@ -295,9 +349,9 @@ class WaterWidget : GlanceAppWidget() {
             Triple(WaterRepo.ml(routineDay()), WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl)
         }
         provideContent {
-            val (alpha, setup, water) = live(session); val (ml, goal, glass) = water
+            val (alpha, _, water) = live(session); val (ml, goal, glass) = water
             val ctx = LocalContext.current; val size = LocalSize.current
-            val add = addAmount(setup, glass)
+            val add = glass   // your glass (Settings › Water); the Water widget has no setup of its own
             val addAction = actionRunCallback<WaterAdd>(actionParametersOf(AMOUNT to add))
             Shell(alpha) {
                 if (size.height < 110.dp) {
@@ -361,17 +415,19 @@ class RoutinesWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         Repo.init(context)
         val session = start(context, id) { setup -> loadRoutines(setup) }
+        val setupOpen = setupAction(context, appWidgetIdOf(context, id))
         provideContent {
             val (alpha, _, list) = live(session)
             val ctx = LocalContext.current; val size = LocalSize.current
             // as many as fit the widget's width and height (RoutineGrid); the rest stay in the app. 8 dp padding, and the
-            // title only when it doesn't cost a routine
+            // title only when it doesn't cost a routine. The settings button sits in the title row, or without a title
+            // in a column of its own on the right
             val w = size.width.value - 16f; val h = size.height.value - 16f
-            val withTitle = routineGrid(list.size, w, h - 26f); val without = routineGrid(list.size, w, h)
+            val withTitle = routineGrid(list.size, w, h - 26f); val without = routineGrid(list.size, w - 26f, h)
             val showTitle = size.height >= 110.dp && withTitle.shown >= without.shown
             val grid = if (showTitle) withTitle else without
             val label = commonLabel(list.take(grid.shown).map { it.m.name }, grid.tileW, grid.tileH)
-            Shell(alpha, pad = 8.dp) {
+            Shell(alpha, pad = 8.dp, setup = setupOpen) {
                 if (showTitle) Title(ctx.getString(R.string.w_routines), ACC, alpha, GlanceModifier.clickable(openApp()))
                 if (list.isEmpty()) {
                     Text(ctx.getString(R.string.w_routines_all_done), modifier = GlanceModifier.clickable(openApp()),
@@ -380,7 +436,8 @@ class RoutinesWidget : GlanceAppWidget() {
                 }
                 val lines = list.take(grid.shown).chunked(grid.cols)
                 // tiles keep their size (at most 96 dp); the group sits in the middle of the space left
-                Box(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (showTitle) 6.dp else 0.dp), contentAlignment = Alignment.Center) {
+                Box(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (showTitle) 6.dp else 0.dp, end = if (showTitle) 0.dp else 26.dp),
+                    contentAlignment = Alignment.Center) {
                     Column {
                         lines.forEachIndexed { r, line ->
                             Row(GlanceModifier.padding(top = if (r > 0) TILE_GAP_DP.dp else 0.dp)) {

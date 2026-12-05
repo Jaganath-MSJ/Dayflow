@@ -92,11 +92,18 @@ private suspend fun waterNotices(x: Day): List<Notice> = with(x) {
     listOfNotNull(slot, next).distinct().map { s -> Notice("w:$d:$s", Kind.Water, s, d, ctx.getString(R.string.n_water_title), body, WATER_ID) }
 }
 
+/**
+ * How long after its time a habit reminder is still shown (minutes). After that the moment has passed: set up Dinam
+ * at 6 pm and a 6:45 am "Meditate" reminder doesn't arrive that evening. Today and the before-bed reminder still list it.
+ */
+const val HABIT_LATE_BY = 180
+
 /** Habits at their reminder time (planned that day: weekday and kind), unless done. */
 private suspend fun habitNotices(x: Day): List<Notice> = with(x) {
     plan.habits.filter { it.remind && it.time != null && !HabitRepo.doneHabit(it, d) }.mapNotNull { h ->
         val at = tmin(h.time) ?: return@mapNotNull null
-        Notice("h:${h.id}:$d:${h.time}", Kind.Habit, at, d, "${h.icon} ${h.name}", ctx.getString(R.string.n_habit_body, fmtT(h.time)), h.id)
+        Notice("h:${h.id}:$d:${h.time}", Kind.Habit, at, d, "${h.icon} ${h.name}", ctx.getString(R.string.n_habit_body, fmtT(h.time)), h.id,
+            lateBy = HABIT_LATE_BY)
     }
 }
 
@@ -208,7 +215,7 @@ private suspend fun briefing(ctx: Context, p: Prefs, date: LocalDate, kind: Stri
  * One reminder pass: posts what is due and hasn't been shown, unless snoozed, quiet (except medicines set to ring
  * through) or too late to matter. Then schedules the next wake-up and refreshes the running-routine notification.
  */
-suspend fun runReminders(ctx: Context, now: LocalDateTime = LocalDateTime.now()) {
+suspend fun runReminders(ctx: Context, now: LocalDateTime = nowLocal()) {
     val rolled = DayRepo.rollDay()   // refreshes by itself when it changed tasks
     val p = SettingsRepo.current(); val minute = now.hour * 60 + now.minute; val nowMs = nowMs()
     var posted = 0

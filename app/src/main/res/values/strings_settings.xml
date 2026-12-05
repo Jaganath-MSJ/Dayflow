@@ -65,7 +65,7 @@
     <string name="md_line">%1$s, snooze %2$d min</string>
     <string name="md_reminders_for">Reminders for %s</string>
     <string name="md_exact">Exact medicine alarms</string>
-    <string name="md_exact_sub">Optional. Ring on the minute, even in battery saver. Android will ask for the \"Alarms and reminders\" permission.</string>
+    <string name="md_exact_sub">Optional. Medicine rings on the minute, even in battery saver. Android will ask for the \"Alarms and reminders\" permission. Other reminders can come a few minutes late on newer Android, which holds them back to save battery.</string>
     <string name="md_disclaimer">Dinam is not a medical device and does not diagnose, treat, cure or prevent any condition.</string>
     <string name="md_name">Name</string>
     <string name="md_name_hint">e.g. Vitamin D</string>
@@ -95,7 +95,7 @@
     <string name="lk_widget_bg">Widget background</string>
     <string name="lk_solid">Solid</string>
     <string name="lk_clear">Clear</string>
-    <string name="lk_widgets_note">Add widgets from your home screen: touch and hold an empty space, then Widgets › Dinam. Touch and hold a widget to change its setup.</string>
+    <string name="lk_widgets_note">Add widgets from your home screen: touch and hold an empty space, then Widgets › Dinam. Touch and hold a widget, then its settings or edit button, to change what it shows.</string>
 
     <!-- Backup and data -->
     <string name="bk_export">Export to a file</string>

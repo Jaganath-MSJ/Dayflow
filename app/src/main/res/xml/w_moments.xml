@@ -9,5 +9,5 @@
     android:description="@string/w_desc_moments"
     android:resizeMode="horizontal|vertical"
     android:configure="com.dinam.app.widget.WidgetSetupActivity"
-    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

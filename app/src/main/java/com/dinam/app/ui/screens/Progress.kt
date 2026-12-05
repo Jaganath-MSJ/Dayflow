@@ -96,7 +96,7 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
     val tasksTotal = sc.items - (if (w != null) 1 else 0) - hs.size - rs.size
     val td = vm.doneByDay[d.toString()].orEmpty().size
     val k = vm.kind(vm.kindOn(d)); val edited = vm.edits.value.any { it.date == d.toString() }
-    val canEdit = canEditDay(d, LocalDateTime.now())
+    val canEdit = canEditDay(d, com.dinam.app.nowLocal())
     DfCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(sc.pct?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink)

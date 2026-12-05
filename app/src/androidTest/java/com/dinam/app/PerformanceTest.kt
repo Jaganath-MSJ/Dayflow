@@ -46,7 +46,7 @@ class PerformanceTest {
         try {
             db.execSQL("INSERT INTO habits VALUES ('read','Read','📖','#fff','count',20,'pages','0|1|2|3|4|5|6',NULL,0,1,NULL)")
             for (n in 1..365 * years) {
-                val d = today.minusDays(n.toLong()).toString(); val ms = System.currentTimeMillis() - n * 86_400_000L
+                val d = today.minusDays(n.toLong()).toString(); val ms = nowMs() - n * 86_400_000L
                 db.execSQL("INSERT INTO habit_logs VALUES (?, 'water', ?)", arrayOf<Any>(d, 1500 + r.nextInt(800)))
                 if (r.nextInt(4) > 0) db.execSQL("INSERT INTO habit_logs VALUES (?, 'read', ?)", arrayOf<Any>(d, r.nextInt(25)))
                 listOf("m-wake", "m-office", "m-home", "m-sleep").forEach { m ->

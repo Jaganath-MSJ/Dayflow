@@ -91,25 +91,41 @@ object BackupRepo {
     suspend fun import(ctx: Context): Boolean = withContext(Dispatchers.IO) {
         val dir = importDir(ctx); val file = File(dir, "backup.db"); if (!file.exists()) return@withContext false
         val db = Repo.db.openHelper.writableDatabase
-        db.execSQL("ATTACH DATABASE ? AS b", arrayOf(file.path))
-        try {
-            val tables = mutableListOf<String>()
-            db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' " +
-                "AND name NOT IN ('android_metadata', 'room_master_table')").use {
-                while (it.moveToNext()) tables += it.getString(0) }
-            fun cols(schema: String,
-                t: String) = db.query("PRAGMA $schema.table_info(`$t`)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        // The backup is read through its own read-only connection, not ATTACH: on Android 12 and 13 an ATTACH turns off
+        // write-ahead logging, which reopens every connection (and empties an in-memory database).
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use { b ->
+            fun names(q: android.database.Cursor) = q.use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+            val tables = names(db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' " +
+                "AND name NOT IN ('android_metadata', 'room_master_table')"))
+            val inBackup = names(b.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null)).toSet()
+            fun cols(c: android.database.Cursor) = c.use { buildList { while (it.moveToNext()) add(it.getString(1)) } }
             db.beginTransaction()
             try {
                 tables.forEach { t ->
-                    db.execSQL("DELETE FROM main.`$t`")
-                    val shared = cols("main", t).intersect(cols("b", t).toSet())
-                    if (shared.isNotEmpty()) { val c = shared.joinToString(",") { "`$it`" }
-                        db.execSQL("INSERT INTO main.`$t` ($c) SELECT $c FROM b.`$t`") }
+                    db.execSQL("DELETE FROM `$t`")
+                    if (t !in inBackup) return@forEach
+                    // the columns both versions have (an older backup was upgraded in inspect, so normally all of them)
+                    val shared = cols(db.query("PRAGMA table_info(`$t`)")).intersect(cols(b.rawQuery("PRAGMA table_info(`$t`)", null)).toSet()).toList()
+                    if (shared.isEmpty()) return@forEach
+                    b.rawQuery("SELECT ${shared.joinToString(",") { "`$it`" }} FROM `$t`", null).use { c ->
+                        while (c.moveToNext()) {
+                            val v = android.content.ContentValues()
+                            shared.forEachIndexed { i, col ->
+                                when (c.getType(i)) {
+                                    android.database.Cursor.FIELD_TYPE_NULL -> v.putNull(col)
+                                    android.database.Cursor.FIELD_TYPE_INTEGER -> v.put(col, c.getLong(i))
+                                    android.database.Cursor.FIELD_TYPE_FLOAT -> v.put(col, c.getDouble(i))
+                                    android.database.Cursor.FIELD_TYPE_BLOB -> v.put(col, c.getBlob(i))
+                                    else -> v.put(col, c.getString(i))
+                                }
+                            }
+                            db.insert("`$t`", android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE, v)
+                        }
+                    }
                 }
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
-        } finally { db.execSQL("DETACH DATABASE b") }
+        }
         db.execSQL("VACUUM")   // the replaced rows' space goes back (R8)
         // these writes went round Room's own transactions: tell the screens' queries the tables changed
         Repo.db.invalidationTracker.refreshVersionsAsync()

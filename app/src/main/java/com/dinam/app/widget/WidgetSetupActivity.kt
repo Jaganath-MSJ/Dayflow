@@ -23,26 +23,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.dinam.app.R
 import com.dinam.app.data.*
-import com.dinam.app.fmtMl
 import com.dinam.app.ui.design.*
 import kotlinx.coroutines.launch
 
 /**
  * Set up a home-screen widget (RELEASE_1.1.0 §12): shown when a widget is added, and again from touch and hold
- * (widgetFeatures="reconfigurable|configuration_optional"). Each widget keeps its own setup (PrefsStore.widgetSetup).
+ * (widgetFeatures="reconfigurable": the launcher's settings or edit button on the widget).
+ * Each widget keeps its own setup (PrefsStore.widgetSetup).
  */
 class WidgetSetupActivity : ComponentActivity() {
-    private enum class Kind { Today, Water, Routines }
+    private enum class Kind { Today, Routines }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val id = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        // backing out leaves the widget as it was (a new one keeps its defaults: configuration_optional)
-        setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+        // backing out leaves the widget as it was, and a new one is still added, with the defaults
+        // (RESULT_CANCELED would make the launcher drop a widget being added)
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         val kind = when (AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className) {
-            WaterReceiver::class.java.name -> Kind.Water
             MomentsReceiver::class.java.name -> Kind.Routines
             else -> Kind.Today
         }
@@ -56,18 +56,17 @@ class WidgetSetupActivity : ComponentActivity() {
                 DfTheme(dark) {
                     var s by remember { mutableStateOf(start) }
                     Column(Modifier.fillMaxSize().background(Df.colors.bg).systemBarsPadding()) {
-                        DfTopBar(stringResource(when (kind) { Kind.Today -> R.string.ws_title_today; Kind.Water -> R.string.ws_title_water
+                        DfTopBar(stringResource(when (kind) { Kind.Today -> R.string.ws_title_today
                             Kind.Routines -> R.string.ws_title_routines }), onBack = { finish() })
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter)) {
                             when (kind) {
                                 Kind.Today -> TodaySetup(s) { s = it }
-                                Kind.Water -> WaterSetup(s, prefs.glassMl) { s = it }
                                 Kind.Routines -> RoutinesSetup(s, routines) { s = it }
                             }
                             Text(stringResource(R.string.ws_bg_note), style = Df.type.caption, color = Df.colors.mut,
                                 modifier = Modifier.padding(top = Space.l))
                         }
-                        DfButton(stringResource(R.string.ws_add_widget), { save(id, s) }, Modifier.fillMaxWidth().padding(Space.gutter))
+                        DfButton(stringResource(R.string.ws_save), { save(id, s) }, Modifier.fillMaxWidth().padding(Space.gutter))
                     }
                 }
             }
@@ -90,22 +89,22 @@ class WidgetSetupActivity : ComponentActivity() {
             CheckRow(key in s.show, { on -> onChange(s.copy(show = if (on) s.show + key else s.show - key)) }, stringResource(label))
         }
     }
-    DfSectionHeader(stringResource(R.string.ws_rows), Modifier.padding(top = Space.m))
-    DfSegmented(listOf(3 to "3", 4 to "4", 6 to "6"), s.rows.let { if (it in setOf(3, 4, 6)) it else 4 }, { onChange(s.copy(rows = it)) })
-}
-
-@Composable private fun WaterSetup(s: WidgetSetup, glass: Int, onChange: (WidgetSetup) -> Unit) {
-    DfSectionHeader(stringResource(R.string.ws_add_amount))
-    DfSegmented(listOf("glass" to stringResource(R.string.ws_glass, fmtMl(glass)), "500" to fmtMl(500), "1000" to fmtMl(1000)),
-        s.waterAdd.takeIf { it in setOf("glass", "500", "1000") } ?: "glass", { onChange(s.copy(waterAdd = it)) })
+    Text(stringResource(R.string.ws_rows_note), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
 }
 
 @Composable private fun RoutinesSetup(s: WidgetSetup, routines: List<Routine>, onChange: (WidgetSetup) -> Unit) {
     DfSectionHeader(stringResource(R.string.ws_pick))
     Text(stringResource(R.string.ws_pick_note), style = Df.type.caption, color = Df.colors.mut)
+    // nothing stored = all (routines added later show too), so all start ticked; ticking every one stores "all" again,
+    // and the last one can't be unticked
+    val ids = routines.map { it.id }
+    val picked = s.routines.filter { it in ids }.ifEmpty { ids }
     DfCard(Modifier.padding(top = Space.s)) {
         routines.forEach { m ->
-            CheckRow(m.id in s.routines, { want -> onChange(s.copy(routines = if (want) s.routines + m.id else s.routines - m.id)) }, "${m.icon} ${m.name}")
+            CheckRow(m.id in picked, { want ->
+                val next = if (want) picked + m.id else picked - m.id
+                if (next.isNotEmpty()) onChange(s.copy(routines = if (next.containsAll(ids)) emptyList() else next))
+            }, "${m.icon} ${m.name}")
         }
     }
     DfSectionHeader(stringResource(R.string.ws_done), Modifier.padding(top = Space.m))
@@ -120,3 +119,4 @@ class WidgetSetupActivity : ComponentActivity() {
         Text(label, style = Df.type.body, color = Df.colors.ink, modifier = Modifier.padding(start = Space.s))
     }
 }
+

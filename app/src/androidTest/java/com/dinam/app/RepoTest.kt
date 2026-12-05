@@ -83,7 +83,7 @@ class RepoTest {
 
     // ---- medicine ----
     /** The doses of [med] the reminder planner still plans today ("HH:mm"). */
-    private suspend fun plannedDoses(med: String) = planDay(ctx, java.time.LocalDateTime.now())
+    private suspend fun plannedDoses(med: String) = planDay(ctx, nowLocal())
         .filter { it.kind == Kind.Med && it.ref.startsWith("$med@") }.map { it.ref.substringAfter('@') }
 
     @Test fun plannedDosesSkipTakenAndTolerateMalformedTimes() = runBlocking {

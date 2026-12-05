@@ -76,7 +76,7 @@ suspend fun refresh(ctx: Context) {
         listOf(NEXT_A, NEXT_B).filter { it != running }.forEach { wm.cancelUniqueWork(it) }
         scheduleExactMedicine(ctx, null); Notifier.updateRunning(ctx); return
     }
-    val now = LocalDateTime.now()
+    val now = com.dinam.app.nowLocal()
     val minute = now.hour * 60 + now.minute
     val shown = Repo.dao.notified().map { it.key }.toSet()
     val upcoming = planDay(ctx, now).filter { it.at > minute && it.key !in shown }

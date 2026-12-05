@@ -111,7 +111,7 @@ class Phase5Test {
 
     @Test fun exportEraseImportRoundTrip() = runBlocking {
         welcome("work")
-        dao.putTask(Task("t1", "Pay rent", TaskKind.Note, today(), null, null, Repeat.None, false, false, null, System.currentTimeMillis(), 0))
+        dao.putTask(Task("t1", "Pay rent", TaskKind.Note, today(), null, null, Repeat.None, false, false, null, nowMs(), 0))
         WaterRepo.addMl(500)
         SettingsRepo.store.glassMl(300)
         val before = Triple(routineKeys(), habitNames(), dao.tasksOnce().map { it.title })
@@ -135,7 +135,7 @@ class Phase5Test {
 
     /** A backup made before the rename (format "dayflow-backup", entry "dayflow.db") still imports. */
     @Test fun aDayflowBackupStillImports() = runBlocking {
-        dao.putTask(Task("t1", "Pay rent", TaskKind.Note, today(), null, null, Repeat.None, false, false, null, System.currentTimeMillis(), 0))
+        dao.putTask(Task("t1", "Pay rent", TaskKind.Note, today(), null, null, Repeat.None, false, false, null, nowMs(), 0))
         val new = File(ctx.cacheDir, "new.zip").apply { delete() }
         BackupRepo.export(ctx, Uri.fromFile(new))
         // rewrite it the way the old app wrote it
@@ -165,11 +165,11 @@ class Phase5Test {
 
     @Test fun eachWidgetKeepsItsOwnSetup() = runBlocking {
         val s = SettingsRepo.store
-        s.widgetSetup(11, WidgetSetup(show = setOf("tasks", "water"), rows = 6))
-        s.widgetSetup(12, WidgetSetup(waterAdd = "500"))
+        s.widgetSetup(11, WidgetSetup(show = setOf("tasks", "water")))
+        s.widgetSetup(12, WidgetSetup(doneRoutines = "dim"))
         s.widgetSetup(13, WidgetSetup(routines = listOf("m-wake", "m-sleep")))
-        assertEquals(WidgetSetup(show = setOf("tasks", "water"), rows = 6), s.widgetSetup(11))
-        assertEquals("500", s.widgetSetup(12).waterAdd)
+        assertEquals(WidgetSetup(show = setOf("tasks", "water")), s.widgetSetup(11))
+        assertEquals("dim", s.widgetSetup(12).doneRoutines)
         assertEquals(listOf("m-wake", "m-sleep"), s.widgetSetup(13).routines)
         s.removeWidget(11); assertEquals(WidgetSetup(), s.widgetSetup(11))
     }

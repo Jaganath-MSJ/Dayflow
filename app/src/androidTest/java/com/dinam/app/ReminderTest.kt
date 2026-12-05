@@ -28,7 +28,7 @@ class ReminderTest {
     private val dao get() = Repo.dao
     private val nm get() = ctx.getSystemService(NotificationManager::class.java)
     private val d = today()
-    private fun at(h: Int, m: Int = 0) = LocalDateTime.of(LocalDate.now(), LocalTime.of(h, m))
+    private fun at(h: Int, m: Int = 0) = LocalDateTime.of(appToday(), LocalTime.of(h, m))
     private fun keys() = runBlocking { dao.notified().map { it.key }.toSet() }
 
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); Repo.settle(); dao.wipeNotified(); nm.cancelAll() }
@@ -37,6 +37,15 @@ class ReminderTest {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "10:00", true, 1))
         runReminders(ctx, at(10, 5)); runReminders(ctx, at(10, 20))
         assertEquals(1, dao.notified().count { it.key == "h:h1:$d:10:00" })
+    }
+
+    /** A habit reminder whose moment has long passed isn't sent (set up in the evening: no 6:45 am reminders). */
+    @Test fun aHabitReminderIsNotSentHoursLate() = runBlocking {
+        dao.putHabit(Habit("h1", "Meditate", "🧘", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "06:45", true, 1))
+        runReminders(ctx, at(18, 0))
+        assertTrue("11 hours late: not sent", keys().none { it.startsWith("h:h1") })
+        runReminders(ctx, at(9, 30))   // within HABIT_LATE_BY (3 h) of 6:45
+        assertTrue("2¾ hours late: still sent", keys().contains("h:h1:$d:06:45"))
     }
 
     @Test fun notBeforeItsTime() = runBlocking {
@@ -69,13 +78,13 @@ class ReminderTest {
     /** An old button acts on its own day and never marks today. */
     @Test fun anOldHabitButtonMarksItsOwnDay() = runBlocking {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "10:00", true, 1))
-        val yesterday = LocalDate.now().minusDays(1).toString()
+        val yesterday = appToday().minusDays(1).toString()
         handleAction(ctx, A.HABIT, "h:h1:$yesterday:10:00", yesterday, "h1")
         assertEquals(1, HabitRepo.logVal(yesterday, "h1")); assertEquals(0, HabitRepo.logVal(d, "h1"))
     }
 
     @Test fun anOldWaterButtonDoesNothing() = runBlocking {
-        val yesterday = LocalDate.now().minusDays(1).toString()
+        val yesterday = appToday().minusDays(1).toString()
         handleAction(ctx, A.WATER, "w:$yesterday:600", yesterday, WATER_ID)
         assertEquals(0, WaterRepo.ml()); assertEquals(0, HabitRepo.logVal(yesterday, WATER_ID))
     }
@@ -100,7 +109,7 @@ class ReminderTest {
 
     @Test fun routineReminderAndNotToday() = runBlocking {
         runReminders(ctx, at(9, 5))
-        assertTrue(keys().contains("r:m-office:$d:09:00") || java.time.LocalDate.now().dayOfWeek.value >= 6)
+        assertTrue(keys().contains("r:m-office:$d:09:00") || appToday().dayOfWeek.value >= 6)
         handleAction(ctx, A.NOT_TODAY, "r:m-office:$d:09:00", d, "m-office")
         assertTrue(dao.skipsOnce().any { it.momentId == "m-office" && it.date == d })
         assertTrue(planDay(ctx, at(9, 6)).none { it.ref == "m-office" })
@@ -142,6 +151,6 @@ class ReminderTest {
     @Test fun taskTomorrowMovesAOneOffTask() = runBlocking {
         dao.putTask(Task("t1", "Call bank", TaskKind.Note, d, "10:00", null, Repeat.None, true, false, null, nowMs(), 0))
         handleAction(ctx, A.TASK_TOMORROW, "t:t1:$d:10:00", d, "t1")
-        assertEquals(LocalDate.now().plusDays(1).toString(), dao.task("t1")!!.date)
+        assertEquals(appToday().plusDays(1).toString(), dao.task("t1")!!.date)
     }
 }

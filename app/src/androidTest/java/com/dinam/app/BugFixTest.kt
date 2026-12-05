@@ -36,15 +36,15 @@ class BugFixTest {
     private val nm get() = ctx.getSystemService(NotificationManager::class.java)
 
     /** Sets the app clock to [time] on the real calendar's today. */
-    private fun at(time: LocalTime) { val ms = LocalDate.now().atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); AppClock.now = { ms } }
+    private fun at(time: LocalTime) { val ms = appToday().atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); AppClock.now = { ms } }
 
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); Repo.settle(); dao.wipeNotified(); nm.cancelAll() }
-    @After fun realClock() { AppClock.now = { System.currentTimeMillis() } }
+    @After fun realClock() { TestClock.reset() }
 
     // ── B1: between midnight and 4 am everything is on the app day (the evening before) ──
     @Test fun at1amATickAndWaterCountOnTheDayTodayShows() = runBlocking {
         at(LocalTime.of(1, 0))
-        val appDay = routineDay(); assertEquals("1 am is still the evening before", LocalDate.now().minusDays(1).toString(), appDay)
+        val appDay = routineDay(); assertEquals("1 am is still the evening before", appToday().minusDays(1).toString(), appDay)
         dao.putHabit(Habit("walk", "Walk", "🚶", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
         HabitRepo.tickHabit("walk")
         assertEquals(1, HabitRepo.logVal(appDay, "walk")); assertEquals(0, HabitRepo.logVal(today(), "walk"))
@@ -109,12 +109,12 @@ class BugFixTest {
 
     // ── B6: before bed goes when the last habit planned today is done ──
     @Test fun beforeBedClearsWhenTheLastPlannedHabitIsDone() = runBlocking {
-        DayTypesRepo.applyPreset("office"); DayRepo.setKind(LocalDate.now(), 1, "office")
+        DayTypesRepo.applyPreset("office"); DayRepo.setKind(appToday(), 1, "office")
         dao.putHabit(Habit("read", "Read", "📖", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
         dao.putHabit(Habit("gym", "Gym", "🏋️", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 2, kinds = "holiday"))   // paused today
-        runReminders(ctx, LocalDateTime.of(LocalDate.now(), LocalTime.of(22, 40)))
+        runReminders(ctx, LocalDateTime.of(appToday(), LocalTime.of(22, 40)))
         assertTrue("before bed posted", eventually { nm.activeNotifications.any { it.id == SUMMARY_NOTIF_ID } })
-        HabitRepo.setLog(LocalDate.now().toString(), "read", 1)
+        HabitRepo.setLog(appToday().toString(), "read", 1)
         assertTrue("before bed gone: Gym is paused today", eventually { nm.activeNotifications.none { it.id == SUMMARY_NOTIF_ID } })
     }
 

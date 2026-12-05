@@ -24,14 +24,12 @@ enum class Theme(val key: String) {
 enum class BriefPart(val key: String) { Kind("type"), Routine("routine"), Tasks("tasks"), Meds("meds") }
 
 /**
- * How one home-screen widget is set up when added (RELEASE_1.1.0 §12). [show] and [rows] are for Today,
- * [waterAdd] for Water ("glass", "500" or "1000" ml). Routines: [routines] are the picked ids (none = all of today's),
- * [doneRoutines] what happens to one finished today: "hide" (the default) or "dim".
+ * How one home-screen widget is set up (RELEASE_1.1.0 §12). Today: [show] (it shows as many rows as fit its height).
+ * Routines: [routines] are the picked ids (none = all of today's), [doneRoutines] what happens to one finished today:
+ * "hide" (the default) or "dim". The Water widget has no setup: + adds your glass.
  */
 data class WidgetSetup(
-    val show: Set<String> = setOf("next", "tasks", "habits"),
-    val rows: Int = 4,
-    val waterAdd: String = "glass",
+    val show: Set<String> = setOf("next", "tasks", "habits", "water"),
     val routines: List<String> = emptyList(),
     val doneRoutines: String = "hide",
 )
@@ -210,15 +208,15 @@ class PrefsStore(private val store: DataStore<Preferences>) {
             val p = s?.split('|') ?: return List(7) { null }
             return (0..6).map { p.getOrNull(it)?.ifEmpty { null } }
         }
-        /** "show=a,b;rows=4;add=glass;r=id1,id2" (ids never contain "," or ";"). */
+        /** "show=a,b;r=id1,id2;done=hide" (ids never contain "," or ";"). Older "rows=" and "add=" parts are ignored. */
         internal fun encodeWidget(w: WidgetSetup) =
-            "show=${w.show.sorted().joinToString(",")};rows=${w.rows};add=${w.waterAdd};r=${w.routines.joinToString(",")};done=${w.doneRoutines}"
+            "show=${w.show.sorted().joinToString(",")};r=${w.routines.joinToString(",")};done=${w.doneRoutines}"
         internal fun decodeWidget(s: String?): WidgetSetup {
             if (s == null) return WidgetSetup()
             val m = s.split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 } }.associate { it[0] to it[1] }
             fun list(k: String) = m[k]?.split(',')?.filter { it.isNotEmpty() }
             val d = WidgetSetup()
-            return WidgetSetup(list("show")?.toSet() ?: d.show, m["rows"]?.toIntOrNull() ?: d.rows, m["add"] ?: d.waterAdd, list("r") ?: d.routines,
+            return WidgetSetup(list("show")?.toSet() ?: d.show, list("r") ?: d.routines,
                 m["done"]?.takeIf { it == "hide" || it == "dim" } ?: d.doneRoutines)
         }
     }

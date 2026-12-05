@@ -10,6 +10,7 @@ import com.dinam.app.data.Repo
  */
 class DinamTestRunner : AndroidJUnitRunner() {
     override fun callApplicationOnCreate(app: Application) {
+        TestClock.reset()   // a fixed time of day for every test (see TestClock)
         Repo.setupForTests(app)
         // WorkManager's reminder passes would run at the real time, in the middle of whatever test is running, and
         // post or clear its notifications. Tests run passes themselves (runReminders); queued work is still recorded.

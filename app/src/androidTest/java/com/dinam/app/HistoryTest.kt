@@ -41,7 +41,7 @@ class HistoryTest {
         val raw = Repo.db.dao()
         raw.putHabit(raw.habit(WATER_ID)!!.copy(goal = 1500))
         raw.putHabit(Habit("read", "Read", "📖", "#fff", HabitType.Count, 20, "pages", ALL_DAYS, null, false, 1))
-        raw.putTask(Task("t1", "Pay rent", TaskKind.Note, y, null, null, Repeat.None, false, false, null, System.currentTimeMillis() - 3 * 86_400_000L, 0))
+        raw.putTask(Task("t1", "Pay rent", TaskKind.Note, y, null, null, Repeat.None, false, false, null, nowMs() - 3 * 86_400_000L, 0))
         raw.putLog(HabitLog(y, WATER_ID, 1500)); raw.putLog(HabitLog(y, "read", 20))
         Repo.touch()
     }

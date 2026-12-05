@@ -134,7 +134,7 @@ fun MorningEveningSettings(vm: Vm) {
     val p = vm.prefs.value; val ctx = LocalContext.current
     var preview by remember { mutableStateOf<Pair<String?, String>?>(null) }
     LaunchedEffect(p, vm.minute) {
-        val plan = com.dinam.app.notify.planDay(ctx, java.time.LocalDateTime.now())
+        val plan = com.dinam.app.notify.planDay(ctx, com.dinam.app.nowLocal())
         fun bodyOf(k: com.dinam.app.notify.Kind) = plan.find { it.kind == k }?.body
         preview = bodyOf(com.dinam.app.notify.Kind.Briefing) to (bodyOf(com.dinam.app.notify.Kind.WrapUp) ?: "")
     }

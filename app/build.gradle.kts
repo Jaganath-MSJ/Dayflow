@@ -13,7 +13,8 @@ plugins {
 val keystoreProps = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-val hasUploadKey = keystoreProps.getProperty("storeFile") != null
+// the key file must really exist: keystore.properties with the example path still means "no upload key yet"
+val hasUploadKey = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
 
 android {
     namespace = "com.dinam.app"
@@ -27,8 +28,8 @@ android {
         minSdk = 31
         //noinspection OldTargetApi: 36 on purpose (see compileSdk above); raise it as its own tested change
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.1.0"
         // in-memory database + test settings file, so instrumented tests never touch real data (ISS-33)
         testInstrumentationRunner = "com.dinam.app.DinamTestRunner"
     }

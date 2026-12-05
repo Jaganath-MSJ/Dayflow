@@ -104,3 +104,18 @@ fun msFromNow(days: Int): Long = nowMs() + days * 86_400_000L
  * A wait ends as soon as its condition holds, so this only costs time when something is really wrong.
  */
 const val UI_WAIT_MS = 20_000L
+
+/**
+ * The tests' clock: noon today, moving on in real time. The app day ends at 4 am, so tests that compare with the
+ * calendar day would fail between midnight and 4 am (CI's emulator runs on UTC). Tests that need another time of day
+ * set AppClock.now themselves and go back with [reset].
+ */
+object TestClock {
+    private val started = System.currentTimeMillis()
+    private val noon = LocalDate.now().atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val pinned: () -> Long = { noon + (System.currentTimeMillis() - started) }
+    fun reset() { AppClock.now = pinned }
+}
+
+/** Today by the app clock (the tests' noon), as a date. */
+fun appToday(): LocalDate = nowLocal().toLocalDate()
