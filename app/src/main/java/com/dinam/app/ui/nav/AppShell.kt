@@ -70,7 +70,7 @@ fun AppShell(vm: Vm) {
         UiSheets(vm)
         DfToastHost(vm.toasts, Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            .padding(bottom = when { showBar -> Size.tabBar; nav.top == Route.Runner || nav.top == Route.WrapUp -> 84.dp; else -> 0.dp }))
+            .padding(bottom = when { showBar -> Size.tabBar; nav.top == Route.Runner || nav.top is Route.RunDone || nav.top == Route.WrapUp -> 84.dp; else -> 0.dp }))
     }
 }
 
@@ -91,6 +91,7 @@ private fun Page(vm: Vm, route: Route) {
             SettingsSection.About -> AboutSettings(vm)
         }
         Route.Runner -> RunnerScreen(vm)
+        is Route.RunDone -> RunDoneScreen(vm, route.runId)
         is Route.HabitPage -> HabitPage(vm, route.id)
         is Route.RoutineEdit -> RoutineEditor(vm, route.id)
         is Route.TaskEdit -> TaskEditor(vm, route.id, route.date)

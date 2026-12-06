@@ -94,22 +94,7 @@ fun RunnerScreen(vm: Vm) {
             if (m.mkey == "sleep") item { HabitsLeft(vm) }
             itemsIndexed(its, key = { _, it -> it.id }) { i, it ->
                 val on = it.id in ck; val skipped = !on && it.id in sk; val isNow = total != null && cur?.id == it.id
-                Row(Modifier.padding(horizontal = Space.gutter).fillMaxWidth().clip(RoundedCornerShape(Radius.tile))
-                    .background(if (isNow) Df.colors.acc.copy(alpha = .14f) else Df.colors.bg)
-                    .toggleable(on, role = Role.Checkbox) { _ -> vm.act { RoutineRepo.toggleStep(it.id) } }
-                    .heightIn(min = Size.rowMin).padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                    DfCheckMark(on)
-                    Spacer(Modifier.width(Space.m))
-                    Column(Modifier.weight(1f).padding(vertical = Space.s)) {
-                        Text(it.text, style = if (on) Df.type.body else Df.type.bodyStrong, color = if (on) Df.colors.mut else Df.colors.ink,
-                            textDecoration = if (on) TextDecoration.LineThrough else null)
-                        if (skipped) Text(stringResource(R.string.run_skipped), style = Df.type.caption, color = Df.colors.mut)
-                    }
-                    if (it.minutes != null) Text(if (isNow) stringResource(R.string.run_now_min, it.minutes) else stringResource(R.string.run_min, it.minutes),
-                        style = if (isNow) Df.type.label else Df.type.caption, color = if (isNow) Df.colors.ink else Df.colors.mut)
-                    if (!on && (isNow || skipped)) DfTextButton(stringResource(if (skipped) R.string.run_unskip else R.string.run_skip),
-                        { vm.act { RoutineRepo.skipStep(it.id) } })
-                }
+                StepRow(it, on, skipped, isNow, { vm.act { RoutineRepo.toggleStep(it.id) } }, { vm.act { RoutineRepo.skipStep(it.id) } })
             }
             val saved = vm.tasks.value.filter { it.placeId == m.id && !it.done }
             if (saved.isNotEmpty()) item {
@@ -132,6 +117,83 @@ fun RunnerScreen(vm: Vm) {
         confirm = stringResource(R.string.run_finish_anyway) to { confirm = false; finish() },
         onDismissRequest = { confirm = false }, text = stringResource(R.string.run_unticked_body),
         dismiss = stringResource(R.string.run_keep_going) to { confirm = false })
+}
+
+/** A step of the runner: the whole row ticks it; [onSkip] (none once finished) skips the step now or a skipped one. */
+@Composable
+private fun StepRow(it: RoutineStep, on: Boolean, skipped: Boolean, isNow: Boolean, onToggle: () -> Unit, onSkip: (() -> Unit)?) {
+    Row(Modifier.padding(horizontal = Space.gutter).fillMaxWidth().clip(RoundedCornerShape(Radius.tile))
+        .background(if (isNow) Df.colors.acc.copy(alpha = .14f) else Df.colors.bg)
+        .toggleable(on, role = Role.Checkbox) { _ -> onToggle() }
+        .heightIn(min = Size.rowMin).padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        DfCheckMark(on)
+        Spacer(Modifier.width(Space.m))
+        Column(Modifier.weight(1f).padding(vertical = Space.s)) {
+            Text(it.text, style = if (on) Df.type.body else Df.type.bodyStrong, color = if (on) Df.colors.mut else Df.colors.ink,
+                textDecoration = if (on) TextDecoration.LineThrough else null)
+            if (skipped) Text(stringResource(R.string.run_skipped), style = Df.type.caption, color = Df.colors.mut)
+        }
+        if (it.minutes != null) Text(if (isNow) stringResource(R.string.run_now_min, it.minutes) else stringResource(R.string.run_min, it.minutes),
+            style = if (isNow) Df.type.label else Df.type.caption, color = if (isNow) Df.colors.ink else Df.colors.mut)
+        if (onSkip != null && !on && (isNow || skipped)) DfTextButton(stringResource(if (skipped) R.string.run_unskip else R.string.run_skip), onSkip)
+    }
+}
+
+/**
+ * A routine finished today, opened again from the Today arc: the runner's page and steps, as it was finished, with
+ * "Done at" in place of the time left. Ticking a step corrects the saved run straight away; nothing starts again.
+ */
+@Composable
+fun RunDoneScreen(vm: Vm, runId: String) {
+    var run by remember(runId) { mutableStateOf<RoutineRun?>(null) }
+    var ck by remember(runId) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(runId) {
+        val r = Repo.dao.run(runId)
+        if (r == null) { vm.nav.close(Route.RunDone(runId)); return@LaunchedEffect }
+        run = r; ck = RoutineRepo.runTicks(r)
+    }
+    val r = run; val ticked = ck; val m = vm.routine(r?.momentId)
+    if (r == null || ticked == null || m == null) return
+    val its = vm.stepsOf(m.id)
+    val col = runCatching { col(m.color) }.getOrDefault(Df.colors.acc)
+    val close = { vm.nav.close(Route.RunDone(runId)) }
+    val done = its.count { it.id in ticked }
+    Box(Modifier.fillMaxSize().background(Df.colors.bg)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(col.copy(alpha = .22f), Df.colors.bg)))
+                    .padding(start = Space.gutter, end = Space.gutter, bottom = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DfIconButton(Icons.Filled.Close, stringResource(R.string.close), close)
+                        Spacer(Modifier.weight(1f))
+                        Text(stringResource(R.string.run_n_of_m, done, its.size), style = Df.type.label, color = Df.colors.mut)
+                    }
+                    Text(m.icon, fontSize = 40.sp, modifier = Modifier.clearAndSetSemantics { })
+                    Text(m.name, style = Df.type.display, color = Df.colors.ink, modifier = Modifier.semantics { heading() })
+                    Row(Modifier.padding(top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                        StatusPill(stringResource(R.string.run_done_at, fmtMinute(java.time.Instant.ofEpochMilli(r.ts)
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalTime().let { it.hour * 60 + it.minute })), Df.colors.done)
+                    }
+                    Text(stringResource(R.string.run_done_edit_note), style = Df.type.caption, color = Df.colors.mut,
+                        modifier = Modifier.padding(top = Space.s))
+                    DfBar(if (its.isEmpty()) 1f else done.toFloat() / its.size, col, Modifier.padding(top = Space.m))
+                }
+            }
+            if (m.mkey == "wake") item { TodaysPlan(vm) }
+            if (m.mkey == "sleep") item { HabitsLeft(vm) }
+            itemsIndexed(its, key = { _, it -> it.id }) { _, it ->
+                val on = it.id in ticked
+                StepRow(it, on, skipped = false, isNow = false, onToggle = {
+                    val next = if (on) ticked - it.id else ticked + it.id
+                    ck = next; vm.act { RoutineRepo.editRun(runId, next) }
+                }, onSkip = null)
+            }
+            if (m.mkey == "sleep") item { Bedtime(vm) }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Df.colors.bg).padding(Space.l)) {
+            DfButton(stringResource(R.string.run_done), close, Modifier.fillMaxWidth())
+        }
+    }
 }
 
 @Composable

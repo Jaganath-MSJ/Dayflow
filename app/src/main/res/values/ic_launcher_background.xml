@@ -1,3 +1,4 @@
 <resources>
+    <!-- Behind the logo in the app icon and splash: white in light mode, the dark card colour in dark mode (values-night) -->
     <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

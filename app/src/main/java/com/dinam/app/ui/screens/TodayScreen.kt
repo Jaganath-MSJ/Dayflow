@@ -136,7 +136,7 @@ private fun DayArc(vm: Vm, date: LocalDate) {
                 // 48 dp to tap; the dot inside stays 28 dp
                 val d = Size.touch; val half = with(density) { (d / 2).toPx() }
                 Box(Modifier.offset(with(density) { (o.x - half).toDp() }, with(density) { (o.y - half).toDp() }).size(d)
-                    .clip(CircleShape).clickable(role = Role.Button) { vm.startRoutine(r.id) }.semantics { contentDescription = label },
+                    .clip(CircleShape).clickable(role = Role.Button) { vm.openRoutine(r.id, date) }.semantics { contentDescription = label },
                     contentAlignment = Alignment.Center) {
                     Box(Modifier.size(28.dp).clip(CircleShape)
                         .background(if (done) c.done else androidx.compose.ui.graphics.lerp(c.surf, col, .22f))

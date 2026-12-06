@@ -26,6 +26,8 @@ sealed interface Route {
     data class SettingsPage(val page: SettingsSection) : Route
     /** The full-screen routine runner. */
     data object Runner : Route
+    /** A routine finished today, opened again from the Today arc: the runner's page, its ticks editable. */
+    data class RunDone(val runId: String) : Route
     /** A habit's page: streaks, weekly chart, last 14 days. */
     data class HabitPage(val id: String) : Route
     /** New (id null) or edit routine or place. */

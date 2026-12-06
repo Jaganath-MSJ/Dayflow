@@ -214,6 +214,8 @@
     <string name="run_good_night">Good night</string>
     <string name="run_done">Done</string>
     <string name="run_finished">%s done</string>
+    <string name="run_done_at">✓ Done at %s</string>
+    <string name="run_done_edit_note">Missed a tick? Tap a step to correct it. Changes save straight away.</string>
     <plurals name="run_unticked_title"><item quantity="one">%d item not ticked</item><item quantity="other">%d items not ticked</item></plurals>
     <string name="run_unticked_body">Finish anyway? They will show up in \"Did you forget?\" next time.</string>
     <string name="run_finish_anyway">Finish anyway</string>

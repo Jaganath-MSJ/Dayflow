@@ -155,6 +155,11 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
     fun stepsOf(id: String): List<RoutineStep> = stepsByRoutine[id].orEmpty()
     fun routine(id: String?) = routines.value.find { it.id == id }
 
+    /** From the Today arc: a routine finished on [date] opens that run (its ticks editable); otherwise it starts. */
+    fun openRoutine(id: String, date: java.time.LocalDate) {
+        val run = runs.value.filter { it.momentId == id && it.date == date.toString() }.maxByOrNull { it.ts }
+        if (run != null) nav.open(com.dinam.app.ui.nav.Route.RunDone(run.id)) else startRoutine(id)
+    }
     /** Opens (or continues) a routine in the full-screen runner. */
     fun startRoutine(id: String) = act { RoutineRepo.startRoutine(id); runner = true }
 }

@@ -14,6 +14,7 @@ fun Route.saved(): String = when (this) {
     Route.Settings -> enc("settings")
     is Route.SettingsPage -> enc("settings-page", page.name)
     Route.Runner -> enc("runner")
+    is Route.RunDone -> enc("run-done", runId)
     is Route.HabitPage -> enc("habit", id)
     is Route.RoutineEdit -> enc("routine-edit", id)
     is Route.TaskEdit -> enc("task-edit", id, date)
@@ -32,6 +33,7 @@ fun routeOf(s: String): Route? {
             "settings" -> Route.Settings
             "settings-page" -> Route.SettingsPage(SettingsSection.valueOf(arg(1)))
             "runner" -> Route.Runner
+            "run-done" -> Route.RunDone(arg(1))
             "habit" -> Route.HabitPage(arg(1))
             "routine-edit" -> Route.RoutineEdit(arg(1).orNull())
             "task-edit" -> Route.TaskEdit(arg(1).orNull(), arg(2).orNull())

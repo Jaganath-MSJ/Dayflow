@@ -29,6 +29,7 @@ object RoutineRepo {
      * until it is finished: sleep and work hours start and end on finishing (RELEASE_1.1.0 §4).
      */
     suspend fun startRoutine(id: String) {
+        if (closeOvernightRun()) Repo.touch()   // yesterday's open run is saved on its day, not replaced
         if (dao.routine(id) == null || dao.activeOnce()?.momentId == id) return
         dao.putActive(Active(momentId = id, startedAt = nowMs(), checked = "", note = "")); Repo.touch()
     }
@@ -74,7 +75,11 @@ object RoutineRepo {
      */
     // one transaction: the run, its missed steps, the counters and clearing the running routine are saved together,
     // and a notification "Finish" racing the app's records one run, not two (B7)
-    suspend fun finishRoutine() = Repo.tx {
+    suspend fun finishRoutine() {
+        if (closeOvernightRun()) { Repo.touch(); return }   // left open past midnight: it belongs to its own day
+        finishNow()
+    }
+    private suspend fun finishNow() = Repo.tx {
         val a = dao.activeOnce() ?: return@tx; val m = dao.routine(a.momentId) ?: return@tx
         val its = dao.stepsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked); val now = nowMs()
         val run = RoutineRun(uid(), m.id, routineDay(now), now, ck.size, its.size, a.note)
@@ -89,6 +94,47 @@ object RoutineRepo {
         }
         dao.clearActive(); Repo.touch()
     }
+    /**
+     * A routine still running at midnight (Finish later, or never finished) is saved on the day it was started,
+     * with the steps ticked so far, and the new day starts with nothing running (decided 6 Dec 2026, for every
+     * routine, Going to sleep too). Only the run is saved: no sleep, quiet hours or work hours start from it.
+     * Called by the day roll-over (app start and the after-midnight pass), and before finishing or starting one.
+     * Returns true when it saved a run; the caller refreshes.
+     */
+    suspend fun closeOvernightRun(): Boolean = Repo.tx {
+        val a = dao.activeOnce() ?: return@tx false
+        val started = localOf(a.startedAt).toLocalDate()
+        if (!nowLocal().toLocalDate().isAfter(started)) return@tx false
+        val m = dao.routine(a.momentId)
+        if (m != null) {
+            val its = stepsOf(m.id); val ck = uncsv(a.checked).toSet()
+            // the last moment of its day, so it sorts and counts there (the Today arc, Progress, streaks)
+            val end = started.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
+            val run = RoutineRun(uid(), m.id, routineDay(a.startedAt), end, its.count { it.id in ck }, its.size, a.note)
+            dao.putRun(run)
+            its.filter { it.id !in ck }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
+            dao.putRoutine(m.copy(runs = m.runs + 1, lastRun = end))
+        }
+        dao.clearActive(); true
+    }
+    /**
+     * A finished run's ticked steps, for opening it again (the Today arc). A run keeps the steps left unticked by
+     * their text, so a step is ticked when its text isn't among them (each missed text counts once).
+     */
+    suspend fun runTicks(run: RoutineRun): Set<String> {
+        val missed = dao.missedOf(run.id).map { it.text }.toMutableList()
+        return stepsOf(run.momentId).filter { !missed.remove(it.text) }.map { it.id }.toSet()
+    }
+    /** Corrects a finished run's ticks: its count of done and the steps left unticked ("Did you forget?" counts those). */
+    suspend fun editRun(runId: String, ticked: Set<String>) = Repo.tx {
+        val run = dao.run(runId) ?: return@tx; val its = stepsOf(run.momentId)
+        dao.putRun(run.copy(done = its.count { it.id in ticked }, total = its.size))
+        dao.delMissedOf(run.id)
+        its.filter { it.id !in ticked }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
+        Repo.touch()
+    }
+    private suspend fun stepsOf(momentId: String) = dao.stepsOnce().filter { it.momentId == momentId }.sortedBy { it.sortOrder }
+
     /** Stops the running routine without recording a run (Discard). */
     suspend fun discard() { dao.clearActive(); Repo.touch() }
 

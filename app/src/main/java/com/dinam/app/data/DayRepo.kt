@@ -81,7 +81,8 @@ object DayRepo {
     /** Re-opens repeating tasks completed on an earlier day. Runs on every start and reminder tick, so it must be idempotent. */
     /** Returns whether anything changed (the screens and widgets are then refreshed, P6). */
     suspend fun rollDay(): Boolean {
-        val (newDay, changed) = Repo.tx { rollTasks() }
+        val closed = RoutineRepo.closeOvernightRun()   // a routine left running past midnight is saved on its day
+        val (newDay, tasksChanged) = Repo.tx { rollTasks() }; val changed = tasksChanged || closed
         // keep SQLite's query plans good as tables grow (milliseconds, once a day; R8). Outside the transaction:
         // a raw query on another thread inside it would wait for the transaction to end
         if (newDay) runCatching { withContext(Dispatchers.IO) { Repo.db.openHelper.writableDatabase.query("PRAGMA optimize").use { it.moveToFirst() } } }

@@ -23,7 +23,7 @@ enum class Motion { Tab, Page, Modal }
 /** Tabs: the four top-level places. Modal: full-screen tasks you close with ✕. Everything else is a page. */
 fun motionOf(r: Route): Motion = when (r) {
     is Route.Tab -> Motion.Tab
-    Route.Runner, Route.WrapUp, Route.Welcome, is Route.RoutineEdit, is Route.TaskEdit, is Route.MedEdit -> Motion.Modal
+    Route.Runner, is Route.RunDone, Route.WrapUp, Route.Welcome, is Route.RoutineEdit, is Route.TaskEdit, is Route.MedEdit -> Motion.Modal
     else -> Motion.Page
 }
 
