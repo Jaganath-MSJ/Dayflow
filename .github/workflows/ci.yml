@@ -71,6 +71,9 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # a real phone's screen (411×914 dp). Without a profile the emulator is 320×640 dp, narrower than
+          # Android 12+ phones, where 7 weekday buttons can't each be 48 dp wide and A11yTest fails
+          profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew connectedDebugAndroidTest --stacktrace

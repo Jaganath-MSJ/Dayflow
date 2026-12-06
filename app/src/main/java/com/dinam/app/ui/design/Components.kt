@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
@@ -328,7 +330,9 @@ fun DfBottomSheet(onDismissRequest: () -> Unit, title: String? = null, content: 
             Box(Modifier.size(64.dp, Size.touch).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(Df.colors.line)) } },
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = Space.xl)) {
+        // scrolls when it's taller than the screen (a small phone, large text): Save must always be reachable.
+        // Lists inside a sheet need a height cap (heightIn(max)) rather than their own unbounded scroll
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = Space.xl)) {
             if (title != null) Text(title, style = Df.type.title, color = Df.colors.ink,
                 modifier = Modifier.padding(bottom = Space.m).semantics { heading() })
             content()

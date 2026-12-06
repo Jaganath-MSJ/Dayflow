@@ -81,7 +81,9 @@ class A11yTest {
 
     @Test fun everyScreenPassesAccessibilityChecks() {
         compose.enableAccessibilityChecks()
-        compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("Habits", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // loaded: Today's "n of m done today" sits at the top, so it shows on any screen size (CI's emulator is 320×640 dp;
+        // lower sections like Habits aren't composed there until scrolled to)
+        compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("done today", substring = true).fetchSemanticsNodes().isNotEmpty() }
 
         Route.Tab.entries.forEach { t -> ui { nav.selectTab(t) }; check("tab ${t.name}") }
         ui { nav.selectTab(Route.Tab.Today) }

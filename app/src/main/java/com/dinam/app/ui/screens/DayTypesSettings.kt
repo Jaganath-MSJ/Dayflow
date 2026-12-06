@@ -157,7 +157,7 @@ private fun PresetList(vm: Vm, title: String, after: () -> Unit = {}) {
 @Composable
 fun KindPresetsSheet(vm: Vm, close: () -> Unit) = DfBottomSheet(close, title = stringResource(R.string.dt_restart)) {
     Text(stringResource(R.string.dt_restart_sub), style = Df.type.body, color = Df.colors.mut)
-    Column(Modifier.verticalScroll(rememberScrollState())) { PresetList(vm, "", close) }
+    PresetList(vm, "", close)   // the sheet scrolls (DfBottomSheet)
 }
 
 /** Add or edit one kind of day: name, one of 16 icons, what's on to start with (new), "new things start paused". */

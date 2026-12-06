@@ -340,7 +340,7 @@ fun HabitSheet(vm: Vm, id: String?, close: () -> Unit) {
     val deleted = stringResource(R.string.undo_deleted, h.name)
     val iconLabel = stringResource(R.string.habit_icon)
     DfBottomSheet(close, title = stringResource(if (existing == null) R.string.habit_new else R.string.habit_edit)) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column {   // the sheet scrolls (DfBottomSheet)
             if (existing == null) {
                 Text(stringResource(R.string.habit_templates), style = Df.type.label, color = Df.colors.mut)
                 Row(Modifier.horizontalScrollCompat().padding(vertical = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -464,7 +464,7 @@ private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Uni
             Row { Text(stringResource(R.string.task_ticked, its.count { it.done }, its.size), style = Df.type.caption,
                 color = Df.colors.mut, modifier = Modifier.weight(1f))
                 if (t.done) DfPill(stringResource(R.string.habit_done)) }
-            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 380.dp)) {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {   // capped first: the sheet itself scrolls
                 its.forEachIndexed { i, it ->
                     DfListRow(it.text, divider = i < its.lastIndex, leading = { DfCheck(it.done,
                         { _ -> vm.act { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } }, it.text) },
