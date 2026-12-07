@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,20 +55,22 @@ fun WelcomeScreen(vm: Vm) {
     val ctx = LocalContext.current
     var step by rememberSaveable { mutableStateOf(Step.Hello) }
     var answers by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var plan by remember { mutableStateOf(welcomePlan(emptyList())) }
-    var rows by remember { mutableStateOf(listOf<WelcomeRepo.Row>()) }
-    var habits by remember { mutableStateOf(listOf<String>()) }
-    var meds by remember { mutableStateOf(true) }
-    var track by remember { mutableStateOf(true) }
-    var name by remember { mutableStateOf(vm.prefs.value.name) }
-    var dayTypes by remember { mutableStateOf(false) }
+    // all saveable: Add medicine opens its editor page, and the welcome must come back with its plan (6 Dec 2026)
+    var skipped by rememberSaveable { mutableStateOf(false) }
+    val plan = remember(answers, skipped) { welcomePlan(answers, skipped) }
+    var rows by rememberSaveable(stateSaver = RowsSaver) { mutableStateOf(listOf<WelcomeRepo.Row>()) }
+    var habits by rememberSaveable(stateSaver = StringsSaver) { mutableStateOf(listOf<String>()) }
+    var meds by rememberSaveable { mutableStateOf(true) }
+    var track by rememberSaveable { mutableStateOf(true) }
+    var name by rememberSaveable { mutableStateOf(vm.prefs.value.name) }
+    var dayTypes by rememberSaveable { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<BackupRepo.Info?>(null) }
     val steps = listOfNotNull(Step.Hello, Step.Groups, Step.Plan, if ("health" in answers) Step.Meds else null, Step.Day, Step.Remind)
     val idx = steps.indexOf(step).coerceAtLeast(0)
-    fun build(skipped: Boolean = false) {
-        plan = welcomePlan(answers, skipped)
-        rows = plan.routines.map { WelcomeRepo.Row(it.key, it.time, true) }
-        habits = plan.habits; meds = plan.medicine || vm.meds.value.isNotEmpty(); dayTypes = false
+    fun build(skip: Boolean = false) {
+        skipped = skip; val p = welcomePlan(answers, skip)
+        rows = p.routines.map { WelcomeRepo.Row(it.key, it.time, true) }
+        habits = p.habits; meds = p.medicine || vm.meds.value.isNotEmpty(); dayTypes = false
     }
     fun finish(reminders: Boolean) {
         val wake = rows.find { it.key == "wake" }?.time ?: plan.wake; val sleep = rows.find { it.key == "sleep" }?.time ?: plan.sleep
@@ -111,7 +114,7 @@ fun WelcomeScreen(vm: Vm) {
                 Step.Groups -> {
                     DfButton(stringResource(R.string.wl_continue), { build(); next() }, Modifier.fillMaxWidth())
                     DfTextButton(stringResource(R.string.wl_skip),
-                        { answers = emptyList(); build(skipped = true); finish(vm.prefs.value.notifications) }, Modifier.align(Alignment.CenterHorizontally))
+                        { answers = emptyList(); build(skip = true); finish(vm.prefs.value.notifications) }, Modifier.align(Alignment.CenterHorizontally))
                 }
                 Step.Meds -> {
                     DfButton(stringResource(R.string.wl_continue), { next() }, Modifier.fillMaxWidth())
@@ -272,3 +275,9 @@ private fun Title(t: String) = Text(t, style = Df.type.display.copy(fontSize = 2
 
 @Composable
 private fun Sub(t: String) = Text(t, style = Df.type.body, color = Df.colors.mut, modifier = Modifier.padding(top = Space.xs, bottom = Space.s))
+
+/** The welcome's routine rows, saved as "key,minutes,on;…" (keys are template names, no commas). */
+private val RowsSaver = Saver<List<WelcomeRepo.Row>, String>(
+    save = { rows -> rows.joinToString(";") { "${it.key},${it.time},${it.on}" } },
+    restore = { s -> if (s.isEmpty()) emptyList() else s.split(";").map { val p = it.split(","); WelcomeRepo.Row(p[0], p[1].toInt(), p[2].toBoolean()) } })
+private val StringsSaver = Saver<List<String>, ArrayList<String>>(save = { ArrayList(it) }, restore = { it })

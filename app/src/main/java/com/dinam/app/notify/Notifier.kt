@@ -16,7 +16,10 @@ import com.dinam.app.rules.*
 
 /** Notification channels (RELEASE_1.1.0 §9); people can tune each one in Android settings. */
 const val CH_REMINDERS = "reminders"; const val CH_MEDICINE = "medicine"
-const val CH_RUNNING = "running"; const val CH_SUMMARIES = "summaries"
+// the running routine: default importance so Android counts it as a normal notification and shows it on the lock
+// screen (low importance is "silent", hidden there by default on Pixel phones); it never makes a sound. A channel's
+// importance can't be raised once created, so this replaced the 1.1.0-dev channel "running" (6 Dec 2026)
+const val CH_RUNNING = "routine_running"; const val CH_SUMMARIES = "summaries"
 
 /** Button actions; each carries the reminder's key, its date and what it refers to. */
 object A {
@@ -38,13 +41,15 @@ object Notifier {
     fun init(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("review")   // 1.0.x weekly review channel (the review is gone)
+        nm.deleteNotificationChannel("running")  // the old low-importance running-routine channel
         listOf(
             NotificationChannel(CH_REMINDERS, ctx.getString(R.string.ch_reminders),
                 NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_reminders_desc) },
             NotificationChannel(CH_MEDICINE, ctx.getString(R.string.ch_medicine),
                 NotificationManager.IMPORTANCE_HIGH).apply { description = ctx.getString(R.string.ch_medicine_desc) },
             NotificationChannel(CH_RUNNING, ctx.getString(R.string.ch_running),
-                NotificationManager.IMPORTANCE_LOW).apply { description = ctx.getString(R.string.ch_running_desc); setShowBadge(false) },
+                NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_running_desc); setShowBadge(false)
+                    setSound(null, null); enableVibration(false) },
             NotificationChannel(CH_SUMMARIES, ctx.getString(R.string.ch_summaries),
                 NotificationManager.IMPORTANCE_DEFAULT).apply { description = ctx.getString(R.string.ch_summaries_desc) },
         ).forEach { nm.createNotificationChannel(it) }

@@ -148,6 +148,15 @@ class ReminderTest {
         assertTrue(eventually { nm.activeNotifications.none { it.id == RUNNING_NOTIF_ID } })
     }
 
+    /** The running routine must show on the lock screen: low importance counts as silent, hidden there on Pixels. */
+    @Test fun runningRoutineChannelIsNotSilent() {
+        Notifier.init(ctx)
+        val ch = nm.getNotificationChannel(CH_RUNNING)!!
+        assertTrue("importance ${ch.importance}", ch.importance >= NotificationManager.IMPORTANCE_DEFAULT)
+        assertNull("no sound", ch.sound); assertFalse("no vibration", ch.shouldVibrate())
+        assertNull("old channel gone", nm.getNotificationChannel("running"))
+    }
+
     @Test fun taskTomorrowMovesAOneOffTask() = runBlocking {
         dao.putTask(Task("t1", "Call bank", TaskKind.Note, d, "10:00", null, Repeat.None, true, false, null, nowMs(), 0))
         handleAction(ctx, A.TASK_TOMORROW, "t:t1:$d:10:00", d, "t1")

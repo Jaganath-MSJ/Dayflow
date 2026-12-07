@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget-picker preview. Static copy of the Glance widget's design with sample data; keep in sync with Widgets.kt. -->
+<!-- Widget-picker preview. Static copy of the Glance widget's design with sample data; keep in sync with Widgets.kt.
+     drawable-nodpi/wpi_moments.png is a picture of this layout, for launchers that ignore previewLayout (OnePlus); redo it when this changes. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent" android:layout_height="match_parent" tools:ignore="HardcodedText"
     android:orientation="horizontal" android:background="@drawable/wp_bg" android:padding="12dp" android:baselineAligned="false">

@@ -6,6 +6,7 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/w_loading"
     android:previewLayout="@layout/wp_moments"
+    android:previewImage="@drawable/wpi_moments"
     android:description="@string/w_desc_moments"
     android:resizeMode="horizontal|vertical"
     android:configure="com.dinam.app.widget.WidgetSetupActivity"

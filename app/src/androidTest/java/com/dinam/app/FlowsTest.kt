@@ -69,6 +69,29 @@ class FlowsTest {
         }
     }
 
+    /** Adding a medicine opens its editor page; coming back, the welcome still has its plan (found 6 Dec 2026). */
+    @Test fun welcomeKeepsThePlanAfterAddingAMedicine() {
+        runBlocking { SettingsRepo.store.welcome(false, emptyList()); dao.routinesOnce().forEach { dao.delRoutine(it.id) } }
+        compose.runOnUiThread { vm.nav.open(Route.Welcome) }
+        click("Get started")
+        click("My health"); click("Continue")
+        waitText("Your starting plan"); click("Continue")
+        waitText("Your medicines"); click("Add medicine")
+        waitText("e.g. Vitamin D")
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Vitamin D")
+        click("Save")
+        waitText("Your medicines"); waitText("Vitamin D"); click("Continue")
+        waitText("Your day"); click("Continue")
+        waitText("Reminders"); click("Not now")
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { SettingsRepo.current().welcomeDone } }
+        runBlocking {
+            val keys = dao.routinesOnce().mapNotNull { it.mkey }.toSet()
+            assertTrue("the plan's routines were created: $keys", keys.containsAll(setOf("wake", "sleep")))
+            assertTrue("the plan's habits were created", dao.habitsOnce().any { it.name == "Morning walk" })
+            assertTrue(dao.medsOnce().any { it.name == "Vitamin D" && it.enabled })
+        }
+    }
+
     @Test fun fixYesterdayTicksAHabit() {
         val y = LocalDate.parse(routineDay()).minusDays(1).toString()
         tab("Progress"); waitText("Day")

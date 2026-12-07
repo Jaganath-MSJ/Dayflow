@@ -26,6 +26,8 @@ class DinamApp : Application() {
             // once per process, off the main thread (A7): channels, the periodic passes, then seeding and the daily roll
             Notifier.init(this@DinamApp); schedule(this@DinamApp)
             Repo.init(this@DinamApp)
+            // the app icon and launch screen follow Settings › Look (AppLook), also after a backup is restored
+            launch { SettingsRepo.flow.map { it.theme }.distinctUntilChanged().collect { AppLook.apply(this@DinamApp, it) } }
             // a change to a setting that reminders or widgets use re-plans them now, not at the next 15-minute pass (B4)
             SettingsRepo.flow.map { it.planned() }.distinctUntilChanged().drop(1).collect { Repo.touch() }
         }
