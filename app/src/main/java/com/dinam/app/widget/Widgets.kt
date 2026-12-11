@@ -36,7 +36,8 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.runComposition
+import kotlinx.coroutines.flow.first
 import androidx.glance.background
 import androidx.glance.layout.*
 import androidx.glance.semantics.contentDescription
@@ -63,7 +64,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /*
- * Home-screen widgets (RELEASE_1.1.0 §12): Today, Water and Routines. Each is set up when it's added
+ * Home-screen widgets (RELEASE_1.1.0 §12): Today, Water and Routines (Water is plain RemoteViews: WaterWidget.kt). Each is set up when it's added
  * (WidgetSetupActivity) and again from touch and hold. The background follows Settings › Look and widgets;
  * below 50% every row sits on its own tile, so text stays readable on any wallpaper (ISS-38).
  * All use SizeMode.Exact; RemoteViews containers render at most 10 children, so rows are capped.
@@ -89,9 +90,42 @@ private val ARG = ActionParameters.Key<String>("arg")
 private val widgetTick = kotlinx.coroutines.flow.MutableStateFlow(0L)
 
 suspend fun refreshAll(ctx: Context) {
-    widgetTick.update { it + 1 }   // running sessions reload; updateAll starts sessions for widgets that have none
-    try { WaterWidget().updateAll(ctx); RoutinesWidget().updateAll(ctx); TodayWidget().updateAll(ctx) }
-    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; com.dinam.app.logError("widget update", e) }
+    widgetTick.update { it + 1 }   // sessions that happen to be running reload too
+    try { WaterWidget.drawAll(ctx) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; com.dinam.app.logError("water widget", e) }
+    drawNow(ctx, TodayWidget(), TodayReceiver::class.java)
+    drawNow(ctx, RoutinesWidget(), MomentsReceiver::class.java)
+}
+
+/**
+ * Draws every placed [widget] now, in this process, and hands the result to the home screen (Dec 2026). Not
+ * updateAll(): with no session running, Glance draws through a WorkManager job, and battery savers (seen on a
+ * OnePlus, which freezes and kills apps in the background) can hold that job back for minutes, so a widget tap
+ * seemed to do nothing or the widget kept old numbers. Every button here is a broadcast or an activity, which work
+ * without a session.
+ */
+@OptIn(androidx.glance.ExperimentalGlanceApi::class)   // runComposition (Glance 1.2.0, pinned)
+private suspend fun drawNow(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
+    val mgr = android.appwidget.AppWidgetManager.getInstance(ctx); val glance = GlanceAppWidgetManager(ctx)
+    mgr.getAppWidgetIds(android.content.ComponentName(ctx, receiver)).forEach { appWidgetId ->
+        try {
+            val options = mgr.getAppWidgetOptions(appWidgetId)
+            val id = glance.getGlanceIdBy(appWidgetId)
+            // every size the launcher reported, in one RemoteViews the way Glance's own session builds it. Not a map of
+            // compose() results: each of those is already sized, and Android refuses nested sized views ("Expected
+            // RemoteViews to have ideal size", seen on Android 14 and 17 when the launcher reports 2 sizes)
+            val views = widget.runComposition(ctx, id, options, widgetSizes(options)).first()
+            mgr.updateAppWidget(appWidgetId, views)
+        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; com.dinam.app.logError("widget draw", e) }
+    }
+}
+
+/** The sizes the launcher shows a widget at (portrait and landscape), as Glance's SizeMode.Exact uses them. */
+internal fun widgetSizes(options: android.os.Bundle): List<androidx.compose.ui.unit.DpSize> {
+    @Suppress("DEPRECATION") val listed = options.getParcelableArrayList<android.util.SizeF>(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES)
+    if (!listed.isNullOrEmpty()) return listed.map { androidx.compose.ui.unit.DpSize(it.width.dp, it.height.dp) }.distinct().take(16)
+    val w = options.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val h = options.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+    return listOf(if (w > 0 && h > 0) androidx.compose.ui.unit.DpSize(w.dp, h.dp) else androidx.compose.ui.unit.DpSize(250.dp, 150.dp))
 }
 
 class WaterAdd : ActionCallback {
@@ -140,6 +174,8 @@ private suspend fun <T> start(ctx: Context, id: GlanceId, data: suspend (WidgetS
 }
 
 private fun bg(alphaPct: Int) = ColorProvider(Color(SURF).copy(alpha = alphaPct / 100f))
+/** The widget background as an ARGB int, for the plain RemoteViews widgets (WaterWidget). */
+internal fun widgetBackground(alphaPct: Int): Int = ((alphaPct.coerceIn(0, 100) * 255 / 100) shl 24) or (SURF.toInt() and 0xFFFFFF)
 
 /**
  * The widget's background. [setup] set: its settings button sits in the top-right corner, over the content (for
@@ -341,53 +377,7 @@ class TodayReceiver : SetupReceiver() { override val glanceAppWidget = TodayWidg
 
 // ───────────────────────────── Water ─────────────────────────────
 
-class WaterWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        Repo.init(context)
-        val session = start(context, id) {
-            Triple(WaterRepo.ml(routineDay()), WaterRepo.water()?.goal ?: DEFAULT_WATER_GOAL_ML, SettingsRepo.current().glassMl)
-        }
-        provideContent {
-            val (alpha, _, water) = live(session); val (ml, goal, glass) = water
-            val ctx = LocalContext.current; val size = LocalSize.current
-            val add = glass   // your glass (Settings › Water); the Water widget has no setup of its own
-            val addAction = actionRunCallback<WaterAdd>(actionParametersOf(AMOUNT to add))
-            Shell(alpha) {
-                if (size.height < 110.dp) {
-                    // short: one line, and the + button
-                    val label = if (size.width < 150.dp) "+$add" else ctx.getString(R.string.w_add, fmtMl(add))
-                    val desc = ctx.getString(R.string.water_add, fmtMl(add))
-                    if (size.width < 150.dp) Column(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Title("💧 ${fmtMl(ml)}", WATER, alpha, GlanceModifier.clickable(openApp()))
-                        Box(GlanceModifier.padding(top = 6.dp)) { Pill(label, addAction, WATER, ON_ACC, desc = desc) }
-                    } else Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(GlanceModifier.defaultWeight()) { Title("💧 ${fmtMl(ml)}", WATER, alpha, GlanceModifier.clickable(openApp())) }
-                        Pill(label, addAction, WATER, ON_ACC, desc = desc)
-                    }
-                    return@Shell
-                }
-                Title(ctx.getString(R.string.w_water), WATER, alpha, GlanceModifier.clickable(openApp()))
-                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(fmtMl(ml), maxLines = 1, style = TextStyle(color = INK, fontSize = if (size.width < 140.dp) 22.sp else 28.sp,
-                        fontWeight = FontWeight.Bold))
-                    Text(ctx.getString(R.string.w_of, fmtMl(goal)), maxLines = 1, style = TextStyle(color = MUT, fontSize = 12.sp))
-                    LinearProgressIndicator((ml.toFloat() / maxOf(1, goal)).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(8.dp).padding(top = 4.dp),
-                        color = WATER, backgroundColor = SURF2)
-                }
-                Box(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Box(GlanceModifier.fillMaxWidth().background(WATER).cornerRadius(14.dp).padding(vertical = 8.dp).clickable(addAction)
-                        .semantics { contentDescription = ctx.getString(R.string.water_add, fmtMl(add)) }, contentAlignment = Alignment.Center) {
-                        Text(ctx.getString(R.string.w_add, fmtMl(add)), maxLines = 1, style = TextStyle(color = ON_ACC, fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold))
-                    }
-                }
-            }
-        }
-    }
-}
-class WaterReceiver : SetupReceiver() { override val glanceAppWidget = WaterWidget() }
+// The Water widget is plain RemoteViews, in WaterWidget.kt.
 
 // ───────────────────────────── Routines ─────────────────────────────
 

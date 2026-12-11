@@ -1,8 +1,6 @@
 <resources>
     <!-- Behind the logo in the app icon and splash: white in light mode, the dark card colour in dark mode (values-night).
-         The app sets its own night mode from Settings › Look (AppLook.kt), so the splash follows the app's theme. -->
+         The launcher icon follows the phone's dark mode; the splash follows Settings › Look, which sets the app's own
+         night mode (AppLook.kt). -->
     <color name="ic_launcher_background">#FFFFFF</color>
-    <!-- Fixed backgrounds for the Light and Dark launcher icons (ic_launcher_light / ic_launcher_dark) -->
-    <color name="ic_launcher_bg_light">#FFFFFF</color>
-    <color name="ic_launcher_bg_dark">#181B36</color>
 </resources>

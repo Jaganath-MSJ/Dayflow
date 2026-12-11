@@ -17,33 +17,14 @@
         <activity android:name=".MainActivity" android:theme="@style/Theme.Dinam.Starting" android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
-        <!-- The launcher entries, one per Settings › Look choice so the app icon matches the app's theme; AppLook.kt
-             keeps exactly one enabled. Follow the phone (the default) uses the icon that follows the phone's dark mode. -->
-        <activity-alias android:name=".LauncherFollow" android:targetActivity=".MainActivity" android:exported="true"
-            android:icon="@mipmap/ic_launcher" android:enabled="true">
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            <!-- one launcher icon; it follows the phone's light or dark mode (mipmap-anydpi/ic_launcher.xml, values-night) -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
-        <activity-alias android:name=".LauncherLight" android:targetActivity=".MainActivity" android:exported="true"
-            android:icon="@mipmap/ic_launcher_light" android:enabled="false">
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name=".LauncherDark" android:targetActivity=".MainActivity" android:exported="true"
-            android:icon="@mipmap/ic_launcher_dark" android:enabled="false">
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        </activity>
         <receiver android:name=".notify.ActionReceiver" android:exported="false" />
         <receiver android:name=".notify.BootReceiver" android:exported="true">
             <intent-filter>
@@ -68,6 +49,8 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_water" />
         </receiver>
+        <!-- the Water widget's + button; not exported, so other apps can't log water (C7) -->
+        <receiver android:name=".widget.WaterAddReceiver" android:exported="false" />
         <receiver android:name=".widget.MomentsReceiver" android:exported="true" android:label="@string/w_label_routines">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_moments" />

@@ -15,7 +15,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The app icon and launch screen follow Settings › Look, not only the phone's dark mode (Dec 2026). */
+/**
+ * The launch screen and colours follow Settings › Look; the app icon follows the phone's light or dark mode and is
+ * never switched, which closed the app and removed its home-screen shortcut (Dec 2026).
+ */
 @RunWith(AndroidJUnit4::class)
 class AppLookTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
@@ -32,27 +35,31 @@ class AppLookTest {
         while (!ok()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(100) }
     }
 
-    @Test fun followThePhoneIsTheOnlyIconByDefault() {
-        assertEquals(listOf("com.dinam.app.LauncherFollow"), launchers())
+    @Test fun oneLauncherIconTheMainScreen() {
+        assertEquals(listOf("com.dinam.app.MainActivity"), launchers())
     }
 
-    @Test fun darkThemeUsesTheDarkIconAndDarkLaunchScreen() {
+    @Test fun darkThemeUsesTheDarkLaunchScreen() {
         AppLook.apply(ctx, Theme.Dark)
-        assertEquals(listOf("com.dinam.app.LauncherDark"), launchers())
         waitFor("the app's resources are in night mode") { night() }
     }
 
-    @Test fun lightThemeUsesTheLightIconAndLightLaunchScreen() {
+    @Test fun lightThemeUsesTheLightLaunchScreen() {
         AppLook.apply(ctx, Theme.Dark); waitFor("dark first") { night() }
         AppLook.apply(ctx, Theme.Light)
-        assertEquals(listOf("com.dinam.app.LauncherLight"), launchers())
         waitFor("the app's resources are in day mode") { !night() }
     }
 
-    /** Changing the setting is enough: the app applies it (DinamApp), also after a restore. */
-    @Test fun changingTheSettingSwitchesTheIcon() = runBlocking {
+    /** Changing the theme with the app open keeps it open and leaves the icon alone. */
+    @Test fun changingTheSettingKeepsTheAppOpenAndTheIcon() = runBlocking {
+        val app = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
         SettingsRepo.store.theme(Theme.Dark)
-        waitFor("the dark icon after the setting changes") { launchers() == listOf("com.dinam.app.LauncherDark") }
-        assertEquals(Theme.Dark, AppLook.current(ctx))
+        waitFor("the app's resources are in night mode") { night() }
+        Thread.sleep(1_000)
+        app.onActivity { assertFalse("the screen is still open", it.isFinishing) }
+        app.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        Thread.sleep(1_000)
+        assertEquals(listOf("com.dinam.app.MainActivity"), launchers())
+        app.close()
     }
 }
