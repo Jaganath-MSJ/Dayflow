@@ -159,7 +159,9 @@ object Notifier {
         if (Build.VERSION.SDK_INT >= 36) {
             // Android 16 Live Update: a progress notification with one segment per step and a chip "🏢 1/5"
             b.setRequestPromotedOngoing(true).setShortCriticalText("${m.icon} ${ck.size}/${its.size}")
-            val style = NotificationCompat.ProgressStyle().setStyledByProgress(false)
+            // styled by progress: ticked steps in the routine's colour, the rest faded. With it off the bar looked the
+            // same at 0 of 5 and 3 of 5 (TC-NOT-031)
+            val style = NotificationCompat.ProgressStyle().setStyledByProgress(true)
             its.forEach { style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(1).setColor(color)) }
             b.setStyle(style.setProgress(ck.size))
         }

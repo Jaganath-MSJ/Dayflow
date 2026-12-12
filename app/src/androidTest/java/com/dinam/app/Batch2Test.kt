@@ -29,12 +29,12 @@ class Batch2Test {
 
     // ---- #6 ----
     @Test fun movingTaskTimeAfterItsReminderRemindsAgain() = runBlocking {
-        dao.putTask(task("t1", time = "00:00"))
+        dao.putTask(task("t1", time = "11:00"))   // a time before 4 am is tonight's (TC-REM-044)
         runReminders(ctx, LocalDateTime.of(appToday(), LocalTime.NOON))
-        assertTrue(dao.notified().any { it.key == "t:t1:${today()}:00:00" })
-        dao.putTask(dao.task("t1")!!.copy(time = "00:01"))   // user edits the time
+        assertTrue(dao.notified().any { it.key == "t:t1:${today()}:11:00" })
+        dao.putTask(dao.task("t1")!!.copy(time = "11:01"))   // user edits the time
         runReminders(ctx, LocalDateTime.of(appToday(), LocalTime.NOON))
-        assertTrue("fires again for the new time", dao.notified().any { it.key == "t:t1:${today()}:00:01" })
+        assertTrue("fires again for the new time", dao.notified().any { it.key == "t:t1:${today()}:11:01" })
     }
 
     @Test fun movingHabitTimeAfterItsReminderRemindsAgain() = runBlocking {

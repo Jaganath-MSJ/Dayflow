@@ -155,7 +155,11 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM active WHERE id='active'") fun active(): Flow<Active?>
     @Query("SELECT * FROM active WHERE id='active'") suspend fun activeOnce(): Active?
     @Upsert suspend fun putActive(a: Active)
-    @Query("DELETE FROM active") suspend fun clearActive()
+    /** Stops the running routine. Other routines' set-aside progress stays (rows "paused:<routine id>", see RoutineRepo). */
+    @Query("DELETE FROM active WHERE id='active'") suspend fun clearActive()
+    @Query("SELECT * FROM active WHERE id != 'active'") suspend fun pausedOnce(): List<Active>
+    @Query("SELECT * FROM active WHERE id = :id") suspend fun activeRow(id: String): Active?
+    @Query("DELETE FROM active WHERE id = :id") suspend fun delActiveRow(id: String)
 
     @Query("SELECT * FROM notified") suspend fun notified(): List<Notified>
     @Upsert suspend fun putNotified(n: Notified)
@@ -265,8 +269,35 @@ abstract class Db : RoomDatabase() {
     companion object {
         fun build(ctx: Context): Db =
             // no destructive fallback: a missing migration must fail loudly in testing, never wipe user data
-            Room.databaseBuilder(ctx, Db::class.java, DB_FILE).addMigrations(*ALL_MIGRATIONS).build()
+            Room.databaseBuilder(ctx, Db::class.java, DB_FILE).addMigrations(*ALL_MIGRATIONS)
+                .openHelperFactory(KeepDamagedFactory()).build()
         /** Lives only in memory and disappears with the process — for instrumented tests. */
         fun inMemory(ctx: Context): Db = Room.inMemoryDatabaseBuilder(ctx, Db::class.java).build()
+    }
+}
+
+/**
+ * Opens databases like Room's default, except that a damaged file is never deleted (Dec 2026, F-DAT-01). SQLite's
+ * default handler deletes a damaged file and opens an empty one: the app then started with no data and no word, and a
+ * damaged backup passed the check as an empty one. Here opening fails instead: the app shows "Dinam can't open your
+ * data" with "Save a copy of my data", and a backup check says the file isn't a Dinam backup.
+ */
+class KeepDamagedFactory(
+    private val base: androidx.sqlite.db.SupportSQLiteOpenHelper.Factory = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory(),
+) : androidx.sqlite.db.SupportSQLiteOpenHelper.Factory {
+    override fun create(configuration: androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration): androidx.sqlite.db.SupportSQLiteOpenHelper {
+        val cb = configuration.callback
+        val keep = object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(cb.version) {
+            override fun onConfigure(db: androidx.sqlite.db.SupportSQLiteDatabase) = cb.onConfigure(db)
+            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = cb.onCreate(db)
+            override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = cb.onUpgrade(db, oldVersion, newVersion)
+            override fun onDowngrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = cb.onDowngrade(db, oldVersion, newVersion)
+            override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) = cb.onOpen(db)
+            override fun onCorruption(db: androidx.sqlite.db.SupportSQLiteDatabase) =
+                throw android.database.sqlite.SQLiteDatabaseCorruptException("damaged database kept, not deleted: ${db.path}")
+        }
+        return base.create(androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(configuration.context)
+            .name(configuration.name).callback(keep).noBackupDirectory(configuration.useNoBackupDirectory)
+            .allowDataLossOnRecovery(configuration.allowDataLossOnRecovery).build())
     }
 }

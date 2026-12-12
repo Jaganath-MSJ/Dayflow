@@ -119,7 +119,10 @@ class ReminderTest {
         dao.putHabit(Habit("h1", "Read", "📖", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
         runReminders(ctx, at(22, 35))   // wrap-up at 22:00, before bed at 22:30 (sleep 23:00)
         val k = keys()
-        assertTrue(k.contains("bed:$d")); assertFalse("Before bed wins", k.contains("wrap:$d"))
+        assertTrue(k.contains("bed:$d"))
+        // the wrap-up is recorded as done for the day (so it can't come back, TC-REM-074) but not posted: Before bed wins
+        assertTrue("Before bed wins", eventually { nm.activeNotifications.firstOrNull { it.id == SUMMARY_NOTIF_ID }
+            ?.notification?.extras?.getString("android.title") == ctx.getString(R.string.n_bed_title) })
         assertTrue("one summary notification", eventually { nm.activeNotifications.count { it.id == SUMMARY_NOTIF_ID } == 1 })
         HabitRepo.tickHabit("h1")
         assertTrue("gone once the last habit is ticked", eventually { nm.activeNotifications.none { it.id == SUMMARY_NOTIF_ID } })

@@ -98,14 +98,22 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
     val k = vm.kind(vm.kindOn(d)); val edited = vm.edits.value.any { it.date == d.toString() }
     val canEdit = canEditDay(d, com.dinam.app.nowLocal())
     DfCard {
+        val extras: @Composable () -> Unit = {
+            if (k != null) DfPill("${k.icon} ${k.name}")
+            if (edited) DfPill(stringResource(R.string.pr_edited))
+            if (canEdit) DfButton(stringResource(R.string.edit), { vm.uiSheet = UiSheet.FixYesterday }, kind = DfButtonKind.Secondary, icon = Icons.Filled.Edit)
+        }
+        // at large font sizes the score keeps its own line and the pills and Edit wrap below it: in one row "5 of 5
+        // done" was squeezed to a letter per line and Edit cut to "E d" (TC-A11Y-007)
+        val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(sc.pct?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink)
             Spacer(Modifier.width(Space.s))
             Text(stringResource(R.string.pr_x_of_y_done, sc.full, sc.items), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.weight(1f))
-            if (k != null) DfPill("${k.icon} ${k.name}")
-            if (edited) { Spacer(Modifier.width(Space.xs)); DfPill(stringResource(R.string.pr_edited)) }
-            if (canEdit) DfButton(stringResource(R.string.edit), { vm.uiSheet = UiSheet.FixYesterday }, kind = DfButtonKind.Secondary, icon = Icons.Filled.Edit)
+            if (!big) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) { extras() }
         }
+        if (big) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = Space.s),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) { extras() }
         val goal = w?.goal ?: DEFAULT_WATER_GOAL_ML
         BarChart(listOf(
             Bar(ml.toFloat() / goal, stringResource(R.string.water), "${litres(ml)}/${litres(goal)} L",

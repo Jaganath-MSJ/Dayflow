@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Water widget, 110 dp tall or more (WaterWidget.kt). A plain RemoteViews layout, not Glance: it redraws
+<!-- Water widget, 160 dp tall or more (WaterWidget.kt; 110 to 159 dp: w_water_medium.xml). A plain RemoteViews layout, not Glance: it redraws
      straight from the tap, without a WorkManager job that OnePlus-style battery savers can hold back. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"

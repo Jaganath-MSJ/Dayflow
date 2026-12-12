@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Water widget, 110 to 159 dp tall (WaterWidget.kt): the amount and goal on one line, the bar and the + button. The
+     full layout (w_water.xml) needs about 155 dp; below that it clipped the goal and the bar (TC-WID-010). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_card">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="10dp">
+        <LinearLayout android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="bottom">
+            <TextView android:id="@+id/w_ml" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#F3EFE4" android:textSize="20sp" android:textStyle="bold" android:maxLines="1" />
+            <TextView android:id="@+id/w_goal" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:paddingBottom="2dp" android:textColor="#AEB3D6" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/w_bar" style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="6dp"
+            android:max="1000" android:progressTint="#4FD6DE" android:progressBackgroundTint="#2A2F5C" android:progressBackgroundTintMode="src_over" />
+        <!-- a spacer: widgets can't use View or Space -->
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" tools:ignore="UselessLeaf" />
+        <TextView android:id="@+id/w_add" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:background="@drawable/w_pill_water" android:gravity="center"
+            android:paddingTop="6dp" android:paddingBottom="6dp" android:textColor="#2A1600" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" />
+    </LinearLayout>
+</FrameLayout>

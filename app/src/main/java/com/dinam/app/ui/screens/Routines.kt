@@ -80,14 +80,18 @@ fun SearchField(q: String, onChange: (String) -> Unit, hint: String) {
 
 /** A borderless text input (search, checklist items). */
 @Composable
-fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, padH: Dp = 0.dp) {
+fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, padH: Dp = 0.dp,
+               wrap: Boolean = false) {
     val c = Df.colors
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
     val change by rememberUpdatedState(onChange)
     LaunchedEffect(value) { if (state.text.toString() != value) state.edit { replace(0, length, value) } }
     LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { change(it) } }
+    com.dinam.app.ui.design.ShowWhatWasKept(state, value) { v -> state.edit { replace(0, length, v) } }
     androidx.compose.foundation.text.BasicTextField(state, modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { contentDescription = hint },
-        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+        // [wrap]: up to 3 lines, so a long step name stays readable on a narrow phone or with large text (TC-RUN-047)
+        lineLimits = if (wrap) androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(1, 3)
+            else androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
         textStyle = Df.type.body.copy(color = c.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.acc),
         keyboardOptions = if (number) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
             else androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
@@ -277,9 +281,17 @@ private fun ColourPicker(current: String, pick: (String) -> Unit) {
 /** A routine's checklist: drag to reorder (or the accessibility actions), text, minutes, remove, add. */
 @Composable
 private fun StepsEditor(steps: List<StepDraft>, total: Int?, set: (List<StepDraft>) -> Unit) {
-    Row(Modifier.padding(top = Space.l, bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.routine_checklist) + (total?.let { stringResource(R.string.up_about_min, it) } ?: ""),
-            style = Df.type.titleSmall, color = Df.colors.ink, modifier = Modifier.weight(1f))
+    // a narrow phone or large text: the drag hint goes under the heading and each step's minutes under its name, so
+    // nothing wraps a letter at a time ("Checklis / t", "mi / n") or cuts the step name (TC-RUN-047)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val widthDp = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
+    val narrow = widthDp.value / density.fontScale < 300
+    val heading = stringResource(R.string.routine_checklist) + (total?.let { stringResource(R.string.up_about_min, it) } ?: "")
+    if (narrow) Column(Modifier.padding(top = Space.l, bottom = Space.s)) {
+        Text(heading, style = Df.type.titleSmall, color = Df.colors.ink)
+        Text(stringResource(R.string.routine_drag_hint), style = Df.type.caption, color = Df.colors.mut)
+    } else Row(Modifier.padding(top = Space.l, bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Text(heading, style = Df.type.titleSmall, color = Df.colors.ink, modifier = Modifier.weight(1f))
         Text(stringResource(R.string.routine_drag_hint), style = Df.type.caption, color = Df.colors.mut)
     }
     DfCard(padding = PaddingValues(horizontal = Space.xs, vertical = 2.dp)) {
@@ -296,13 +308,20 @@ private fun StepsEditor(steps: List<StepDraft>, total: Int?, set: (List<StepDraf
                     }, verticalAlignment = Alignment.CenterVertically) {
                         Icon(androidx.compose.material.icons.Icons.Filled.DragHandle, stringResource(R.string.routine_drag_desc, s.text),
                             tint = Df.colors.mut, modifier = Modifier.draggableHandle().size(Size.touch).padding(12.dp))
-                        Box(Modifier.weight(1f)) { PlainField(s.text, { t -> set(steps.map { if (it.id == s.id) it.copy(text = t) else it }) },
-                            stringResource(R.string.routine_item_n, i + 1)) }
-                        Box(Modifier.width(56.dp).padding(horizontal = 4.dp).clip(RoundedCornerShape(Radius.check)).background(Df.colors.surf2)) {
-                            PlainField(s.minutes,
-                                { t -> set(steps.map { if (it.id == s.id) it.copy(minutes = t.filter(Char::isDigit).take(3)) else it }) },
-                                stringResource(R.string.routine_min), number = true, padH = 6.dp)
+                        val minutes: @Composable () -> Unit = {
+                            Box(Modifier.width(56.dp * density.fontScale.coerceIn(1f, 2f)).padding(horizontal = 4.dp)
+                                .clip(RoundedCornerShape(Radius.check)).background(Df.colors.surf2)) {
+                                PlainField(s.minutes,
+                                    { t -> set(steps.map { if (it.id == s.id) it.copy(minutes = t.filter(Char::isDigit).take(3)) else it }) },
+                                    stringResource(R.string.routine_min), number = true, padH = 6.dp)
+                            }
                         }
+                        Column(Modifier.weight(1f)) {
+                            PlainField(s.text, { t -> set(steps.map { if (it.id == s.id) it.copy(text = t.replace('\n', ' ')) else it }) },
+                                stringResource(R.string.routine_item_n, i + 1), wrap = narrow)
+                            if (narrow) Box(Modifier.padding(bottom = Space.xs)) { minutes() }
+                        }
+                        if (!narrow) minutes()
                         DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, s.text),
                             { set(steps.filter { it.id != s.id }) }, tint = Df.colors.mut)
                     }

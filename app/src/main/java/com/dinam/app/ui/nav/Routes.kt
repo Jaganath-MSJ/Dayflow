@@ -84,12 +84,40 @@ class Nav(start: List<Route> = listOf(Route.Tab.Today)) {
     /** The tab the bottom bar highlights. */
     val tab: Route.Tab get() = backStack.filterIsInstance<Route.Tab>().last()
 
+    // Switching tabs keeps the welcome screens if they're open (TC-SHC-011: "Add a task" on a new install used to
+    // clear the welcome away)
     fun selectTab(t: Route.Tab) {
+        val welcome = Route.Welcome in backStack
         backStack.clear(); backStack.add(Route.Tab.Today)
         if (t != Route.Tab.Today) backStack.add(t)
+        if (welcome) backStack.add(Route.Welcome)
     }
     fun open(r: Route) { if (top != r) backStack.add(r) }
+    /**
+     * For pages a shortcut, widget or notification opens: under the welcome screens while they're open, so the
+     * welcome still comes first and the page is there when it's finished (TC-SHC-011). The welcome's own pages
+     * (adding a medicine) use [open] and go on top.
+     */
+    fun openFromOutside(r: Route) {
+        fromOutside = r
+        if (top == Route.Welcome && r != Route.Welcome) { if (r !in backStack) backStack.add(backStack.lastIndex, r) }
+        else open(r)
+    }
+    /** The last page [openFromOutside] opened: the welcome may have been pushed on top of it after (it waits for the data). */
+    private var fromOutside: Route? = null
+    /** The welcome is done: Today, plus the page a shortcut asked for meanwhile, if it's still there underneath. */
+    fun welcomeFinished() {
+        val keep = fromOutside?.takeIf { it in backStack.takeWhile { r -> r != Route.Welcome } }
+        close(Route.Welcome); selectTab(Route.Tab.Today)
+        keep?.let { open(it) }; fromOutside = null
+    }
     /** Pops one page; false when already at the bottom (the system then closes the app). */
-    fun back(): Boolean = if (backStack.size > 1) { backStack.removeAt(backStack.lastIndex); true } else false
-    fun close(r: Route) { backStack.remove(r) }
+    fun back(): Boolean = if (backStack.size > 1) { backStack.removeAt(backStack.lastIndex); closedAt = System.nanoTime(); true } else false
+    fun close(r: Route) { if (backStack.remove(r)) closedAt = System.nanoTime() }
+    private var closedAt = 0L
+    /**
+     * A page closed less than half a second ago. The tab bar comes back at once under a closing page, so a quick
+     * second tap meant for the page (Done for today) landed on a tab (TC-WRP-013); the bar ignores taps meanwhile.
+     */
+    fun justClosed(): Boolean = System.nanoTime() - closedAt < 500_000_000L
 }

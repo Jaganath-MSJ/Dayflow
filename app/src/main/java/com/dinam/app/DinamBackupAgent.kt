@@ -30,6 +30,16 @@ class DinamBackupAgent : BackupAgent() {
             }
         } catch (e: Exception) { logError("backup checkpoint", e) }   // back up what's in the main file anyway
     }
+    /**
+     * Restoring dinam.db: a write-ahead log (or journal) already on the phone belongs to the old database, and SQLite
+     * would replay it onto the restored one. The backup holds no log (data_extraction_rules.xml), so any is removed
+     * first (TC-BKP-046). Restore runs while the app is stopped.
+     */
+    override fun onRestoreFile(data: ParcelFileDescriptor, size: Long, destination: java.io.File, type: Int, mode: Long, mtime: Long) {
+        if (destination.name == com.dinam.app.data.DB_FILE)
+            listOf("-wal", "-shm", "-journal").forEach { java.io.File(destination.path + it).delete() }
+        super.onRestoreFile(data, size, destination, type, mode, mtime)
+    }
     // key-value backup isn't used (fullBackupOnly)
     override fun onBackup(oldState: ParcelFileDescriptor?, data: BackupDataOutput?, newState: ParcelFileDescriptor?) {}
     override fun onRestore(data: BackupDataInput?, appVersionCode: Int, newState: ParcelFileDescriptor?) {}

@@ -109,9 +109,17 @@ private suspend fun habitNotices(x: Day): List<Notice> = with(x) {
 
 /** Tasks with "Remind me at the time". */
 private fun taskNotices(x: Day): List<Notice> = with(x) {
-    openTasks.filter { !it.done && it.notify && it.time != null && taskDueOn(it, d, dw) }.mapNotNull { t ->
+    // a time before 4 am is the end of its app day (decided Dec 2026, TC-REM-044): a daily "Night check" at 1:00
+    // reminds at 1:00 that night. After midnight the app day is still yesterday, so its 00:00–03:59 tasks are due
+    // now; from 4 am a 00:00–03:59 task waits for tonight instead of being sent hours late
+    val dayEnd = com.dinam.app.data.ROUTINE_DAY_ENDS_AT_HOUR * 60
+    val night = minute < dayEnd
+    val appDay = if (night) date.minusDays(1) else date
+    val ad = appDay.toString(); val adw = com.dinam.app.rules.dowOf(appDay)
+    openTasks.filter { !it.done && it.notify && it.time != null && taskDueOn(it, ad, adw) }.mapNotNull { t ->
         val at = tmin(t.time) ?: return@mapNotNull null
-        Notice("t:${t.id}:$d:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(t.time)), t.id)
+        if (night != (at < dayEnd)) return@mapNotNull null
+        Notice("t:${t.id}:$ad:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(t.time)), t.id)
     }
 }
 
@@ -150,8 +158,10 @@ private fun lateNotice(x: Day): Notice? = with(x) {
     val ck = uncsv(a.checked).toSet(); val sk = uncsv(a.skipped).toSet()
     val its = steps.filter { it.momentId == m.id }.sortedBy { it.sortOrder }.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
     if (totalMinutes(its) == null) return null
-    val lateAt = readyBy - minutesLeft(its)   // from this minute on, finishing on time is no longer possible
     val late = lateBy(its, minute, readyBy) ?: 0
+    // from this minute on, finishing on time is no longer possible; from the wrapped late figure, so a Ready by just
+    // after midnight isn't "late" at 23:50 (TC-RUN-012)
+    val lateAt = (minute - late).coerceIn(0, 1439)
     Notice("late:${m.id}:${a.startedAt}", Kind.Late, lateAt.coerceAtLeast(0), d, ctx.getString(R.string.n_late_title, m.name),
         ctx.getString(R.string.n_late_body, late.coerceAtLeast(1), fmtT(hhmm(readyBy))), m.id, color = m.color)
 }
@@ -215,25 +225,36 @@ private suspend fun briefing(ctx: Context, p: Prefs, date: LocalDate, kind: Stri
  * One reminder pass: posts what is due and hasn't been shown, unless snoozed, quiet (except medicines set to ring
  * through) or too late to matter. Then schedules the next wake-up and refreshes the running-routine notification.
  */
+/**
+ * What a pass at [now] posts ([first]) and what it drops for good ([second]): due, not shown, not snoozed, not too
+ * late, not held by quiet hours. Water posts only its latest slot; Before bed wins over the wrap-up when both are due.
+ * Shared by the pass and by [refresh], which runs a pass at once when something is due now (TC-REM-065: finishing
+ * "I woke up" early lets the held briefing through straight away, not at the next 15-minute pass).
+ */
+internal suspend fun dueNow(ctx: Context, p: Prefs, now: LocalDateTime, plan: List<Notice>): Pair<List<Notice>, List<Notice>> {
+    val minute = now.hour * 60 + now.minute; val nowMs = nowMs()
+    val snoozes = Repo.dao.snoozes().associate { it.key to it.until }
+    val shown = Repo.dao.notified().map { it.key }.toSet()
+    val wakeId = Repo.dao.routinesOnce().find { it.mkey == "wake" }?.id
+    val woke = Repo.dao.runsOn(now.toLocalDate().toString()).any { it.momentId == wakeId }
+    val quiet = isQuiet(p, minute, woke)
+    val due = plan.filter { n -> n.at <= minute && (n.lateBy == null || minute - n.at <= n.lateBy) && n.key !in shown &&
+        (snoozes[n.key]?.let { nowMs >= it } ?: true) && (!quiet || n.ringsInQuiet) }
+    val water = due.filter { it.kind == Kind.Water }.maxByOrNull { it.at }
+    val bed = due.find { it.kind == Kind.BeforeBed }
+    val skipped = due.filter { bed != null && it.kind == Kind.WrapUp }
+    return due.filter { it.kind != Kind.Water && it !in skipped }.plus(listOfNotNull(water)) to skipped
+}
+
 suspend fun runReminders(ctx: Context, now: LocalDateTime = nowLocal()) {
     val rolled = DayRepo.rollDay()   // refreshes by itself when it changed tasks
     val p = SettingsRepo.current(); val minute = now.hour * 60 + now.minute; val nowMs = nowMs()
     var posted = 0
     if (p.notifications) {   // reminders off: nothing to plan or post (P6)
-        val plan = planDay(ctx, now)
-        val snoozes = Repo.dao.snoozes().associate { it.key to it.until }
-        val shown = Repo.dao.notified().map { it.key }.toSet()
-        val wakeId = Repo.dao.routinesOnce().find { it.mkey == "wake" }?.id
-        val woke = Repo.dao.runsOn(now.toLocalDate().toString()).any { it.momentId == wakeId }
-        val quiet = isQuiet(p, minute, woke)
-        val due = plan.filter { n -> n.at <= minute && (n.lateBy == null || minute - n.at <= n.lateBy) && n.key !in shown &&
-            (snoozes[n.key]?.let { nowMs >= it } ?: true) && (!quiet || n.ringsInQuiet) }
-        // water: only the latest slot; summaries: Before bed wins over the wrap-up when both are due
-        val water = due.filter { it.kind == Kind.Water }.maxByOrNull { it.at }
-        val bed = due.find { it.kind == Kind.BeforeBed }
-        due.filter { it.kind != Kind.Water && !(bed != null && it.kind == Kind.WrapUp) }.plus(listOfNotNull(water)).forEach { n ->
-            Repo.dao.putNotified(Notified(n.key, nowMs)); Notifier.post(ctx, n); posted++
-        }
+        val (post, skip) = dueNow(ctx, p, now, planDay(ctx, now))
+        // a wrap-up skipped for Before bed is done for the day: it must not come back at the next pass (TC-REM-074)
+        skip.forEach { Repo.dao.putNotified(Notified(it.key, nowMs)) }
+        post.forEach { n -> Repo.dao.putNotified(Notified(n.key, nowMs)); Notifier.post(ctx, n); posted++ }
     }
     // Widgets change with time only when the app day or up next moves on; otherwise a quiet pass doesn't redraw them,
     // it only plans the next pass and updates the running routine (P6: 96 passes a day used to redraw everything)

@@ -24,4 +24,10 @@ fun eta(steps: List<Step>, now: Int): Int = now + minutesLeft(steps)
  * step has minutes (nothing to say).
  */
 fun lateBy(steps: List<Step>, now: Int, readyBy: Int?): Int? =
-    if (readyBy == null || totalMinutes(steps) == null) null else eta(steps, now) - readyBy
+    if (readyBy == null || totalMinutes(steps) == null) null else aroundMidnight(eta(steps, now) - readyBy)
+
+/**
+ * Minutes of the day wrap at midnight: done at 00:00 for a Ready by of 00:05 is 5 minutes early, not 1,435 minutes
+ * late (TC-RUN-012). A difference is taken the short way round, within half a day either side.
+ */
+fun aroundMidnight(diff: Int): Int { val d = Math.floorMod(diff, 1440); return if (d > 720) d - 1440 else d }

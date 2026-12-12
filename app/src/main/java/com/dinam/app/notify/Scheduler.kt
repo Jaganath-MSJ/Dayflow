@@ -79,9 +79,13 @@ suspend fun refresh(ctx: Context) {
     val now = com.dinam.app.nowLocal()
     val minute = now.hour * 60 + now.minute
     val shown = Repo.dao.notified().map { it.key }.toSet()
-    val upcoming = planDay(ctx, now).filter { it.at > minute && it.key !in shown }
-    upcoming.minOfOrNull { it.at }?.let { at ->
-        val delay = java.time.Duration.between(now, now.toLocalDate().atStartOfDay().plusMinutes(at.toLong())).toMillis().coerceAtLeast(0)
+    val plan = planDay(ctx, now)
+    val upcoming = plan.filter { it.at > minute && it.key !in shown }
+    // something already due (held by quiet hours until "I woke up" was just finished, say): a pass right away
+    val dueAlready = dueNow(ctx, SettingsRepo.current(), now, plan).first.isNotEmpty()
+    (if (dueAlready) minute else upcoming.minOfOrNull { it.at })?.let { at ->
+        val delay = if (dueAlready) 0L
+            else java.time.Duration.between(now, now.toLocalDate().atStartOfDay().plusMinutes(at.toLong())).toMillis().coerceAtLeast(0)
         val wm = WorkManager.getInstance(ctx)
         val running = runningNext
         val slot = if (running == NEXT_A) NEXT_B else NEXT_A

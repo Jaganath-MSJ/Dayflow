@@ -100,6 +100,8 @@ class PlanHistory(versions: List<PlanVersion>) {
     /** One stored version; its JSON is decoded the first time it's needed, then kept (P2). */
     private class V(val until: String, val data: String?) {
         @Volatile var decoded: Any? = null; @Volatile var isDecoded = false
+        /** The stored JSON couldn't be read (a damaged backup): the live row is used instead of crashing (TC-DB-023). */
+        @Volatile var broken = false
     }
     private val byItem: Map<Pair<String, String>, List<V>> =
         versions.groupBy { it.kind to it.itemId }.mapValues { (_, v) -> v.sortedBy { it.until }.map { V(it.until, it.data) } }
@@ -112,7 +114,10 @@ class PlanHistory(versions: List<PlanVersion>) {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> V.value(decode: (String) -> T): T? {
-        if (!isDecoded) { decoded = data?.let(decode); isDecoded = true }   // two threads may both decode: same result
+        if (!isDecoded) {   // two threads may both decode: same result
+            decoded = data?.let { d -> runCatching { decode(d) }.onFailure { broken = true; com.dinam.app.logError("plan history row", it) }.getOrNull() }
+            isDecoded = true
+        }
         return decoded as T?
     }
 
@@ -128,7 +133,7 @@ class PlanHistory(versions: List<PlanVersion>) {
         val liveIds = HashSet<String>(live.size)
         val kept = live.mapNotNull { x ->
             val i = id(x); liveIds += i
-            if (i !in withHistory) x else { val v = version(kind, i, day); if (v == null) x else v.value(decode) }
+            if (i !in withHistory) x else { val v = version(kind, i, day); if (v == null) x else v.value(decode) ?: x.takeIf { v.broken } }
         }
         val gone = ids.filter { it !in liveIds }.mapNotNull { i -> version(kind, i, day)?.value(decode) }
         return sort(kept + gone).also { memo[kind to day] = live to it }
@@ -139,7 +144,7 @@ class PlanHistory(versions: List<PlanVersion>) {
     /** One habit as it was on [day]; null when it didn't exist then. */
     fun habitOn(day: String, live: Habit?, id: String): Habit? {
         val v = version(H_HABIT, id, day) ?: return live
-        return v.value(::habitOf)
+        return v.value(::habitOf) ?: live.takeIf { v.broken }
     }
     /** Ids that have history (a deleted habit's logs are kept for its past days). */
     fun hasHistory(kind: String, id: String) = byItem.containsKey(kind to id)

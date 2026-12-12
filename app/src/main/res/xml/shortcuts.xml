@@ -8,14 +8,14 @@
     <shortcut android:shortcutId="next" android:enabled="true" android:icon="@drawable/sc_next"
         android:shortcutShortLabel="@string/sc_next" android:shortcutLongLabel="@string/sc_next_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.MainActivity">
+            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.widget.OpenShortcutActivity">
             <extra android:name="open" android:value="next" />
         </intent>
     </shortcut>
     <shortcut android:shortcutId="task" android:enabled="true" android:icon="@drawable/sc_task"
         android:shortcutShortLabel="@string/sc_task" android:shortcutLongLabel="@string/sc_task_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.MainActivity">
+            android:targetPackage="com.dinam.app" android:targetClass="com.dinam.app.widget.OpenShortcutActivity">
             <extra android:name="open" android:value="new_task" />
         </intent>
     </shortcut>

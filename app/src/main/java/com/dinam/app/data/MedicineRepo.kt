@@ -38,7 +38,9 @@ object MedicineRepo {
         Repo.effects.cancelReminder(medNotifKey(medId, t, time)); Repo.touch()
     }
     suspend fun snooze(key: String, minutes: Int) {
-        dao.delNotified(key); dao.putSnooze(Snooze(key, nowMs() + minutes * 60000L)); Repo.touch()
+        dao.delNotified(key); dao.putSnooze(Snooze(key, nowMs() + minutes * 60000L))
+        Repo.effects.cancelReminder(key)   // also from the Today card, not only the notification's button (TC-TOD-045)
+        Repo.touch()
         Repo.effects.wakeLater(key, minutes)
     }
 }

@@ -1,6 +1,7 @@
 package com.dinam.app
 
 import android.app.Application
+import androidx.core.content.edit
 import com.dinam.app.data.Prefs
 import com.dinam.app.data.Repo
 import com.dinam.app.data.SettingsRepo
@@ -16,12 +17,29 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class DinamApp : Application() {
+    /**
+     * The widgets size their text from the font size when they're drawn (WaterWidget, at most 1.3×), so a change of
+     * the phone's font size redraws them: while the app runs, and at its next start (TC-WID-022).
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig); redrawWidgetsIfFontChanged()
+    }
+    private fun redrawWidgetsIfFontChanged() {
+        val fs = resources.configuration.fontScale; val sp = getSharedPreferences("widgets", MODE_PRIVATE)
+        val before = sp.getFloat("font_scale", -1f)
+        if (before == fs) return
+        sp.edit { putFloat("font_scale", fs) }
+        if (before < 0f) return   // the first start: nothing drawn with another size yet
+        scope.launch { Repo.init(this@DinamApp); com.dinam.app.widget.refreshAll(this@DinamApp) }
+    }
+
     // a start-up failure is logged and kept in Repo.problem (the app then shows the database problem screen), not a crash (A6)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> logError("start-up", e) })
     override fun onCreate() {
         super.onCreate()
         Repo.effects = AndroidEffects(this)      // widgets, notifications and alarms after writes (A2)
         Repo.setup(this)                         // handles only; UI flows can subscribe immediately
+        redrawWidgetsIfFontChanged()
         scope.launch {
             // once per process, off the main thread (A7): channels, the periodic passes, then seeding and the daily roll
             Notifier.init(this@DinamApp); schedule(this@DinamApp)

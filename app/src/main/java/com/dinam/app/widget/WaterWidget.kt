@@ -43,40 +43,68 @@ object WaterWidget {
     }
 
     /**
-     * One layout per size; Android picks the largest that fits the widget's reported size (the same 110 / 150 dp
-     * cut-offs the Glance widget used).
+     * One layout per size; Android picks the fitting layout closest to the widget's size. Small and short under 110 dp
+     * tall; medium (amount and goal on one line) from 110 dp; the full layout from 160 dp, which it needs (TC-WID-010).
+     * The wide entries let a wide, short-ish widget get the layout that fits its height, not the one-line one (TC-WID-009).
      */
     internal fun views(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int): RemoteViews = RemoteViews(mapOf(
         SizeF(40f, 40f) to small(ctx, ml, glass, alpha),
-        SizeF(150f, 40f) to short(ctx, ml, glass, alpha),
-        SizeF(40f, 110f) to tall(ctx, ml, goal, glass, alpha, mlSp = 22f),
-        SizeF(140f, 110f) to tall(ctx, ml, goal, glass, alpha, mlSp = 28f)))
+        SizeF(150f, 40f) to short(ctx, ml, glass, alpha, "+$glass"),
+        SizeF(220f, 40f) to short(ctx, ml, glass, alpha, ctx.getString(R.string.w_add, fmtMl(glass))),
+        SizeF(40f, 110f) to medium(ctx, ml, goal, glass, alpha),
+        SizeF(140f, 110f) to medium(ctx, ml, goal, glass, alpha),
+        SizeF(300f, 110f) to medium(ctx, ml, goal, glass, alpha),
+        SizeF(40f, 160f) to tall(ctx, ml, goal, glass, alpha, mlSp = 22f),
+        SizeF(140f, 160f) to tall(ctx, ml, goal, glass, alpha, mlSp = 28f),
+        SizeF(300f, 160f) to tall(ctx, ml, goal, glass, alpha, mlSp = 28f)))
+
+    /**
+     * Text sizes follow the phone's font size up to 1.3×: a widget's size doesn't grow with it, and at 200 % the goal,
+     * the bar or the amount were pushed out (TC-WID-022). Font size is drawn in sp, so this scales sp back down.
+     */
+    private fun RemoteViews.text(ctx: Context, id: Int, sp: Float) {
+        val fs = ctx.resources.configuration.fontScale
+        setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, if (fs > 1.3f) sp * 1.3f / fs else sp)
+    }
 
     private fun tall(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int, mlSp: Float) =
         RemoteViews(ctx.packageName, R.layout.w_water).apply {
             card(alpha)
-            setTextViewText(R.id.w_ml, fmtMl(ml)); setTextViewTextSize(R.id.w_ml, TypedValue.COMPLEX_UNIT_SP, mlSp)
-            setTextViewText(R.id.w_goal, ctx.getString(R.string.w_of, fmtMl(goal)))
+            setTextViewText(R.id.w_ml, fmtMl(ml)); text(ctx, R.id.w_ml, mlSp)
+            setTextViewText(R.id.w_goal, ctx.getString(R.string.w_of, fmtMl(goal))); text(ctx, R.id.w_goal, 12f)
+            text(ctx, R.id.w_title, 13f)
             setProgressBar(R.id.w_bar, 1000, (ml * 1000L / maxOf(1, goal)).toInt().coerceIn(0, 1000), false)
             setOnClickPendingIntent(R.id.w_title, Notifier.open(ctx))
-            add(ctx, glass, ctx.getString(R.string.w_add, fmtMl(glass)))
+            add(ctx, glass, ctx.getString(R.string.w_add, fmtMl(glass)), 14f)
         }
 
-    private fun short(ctx: Context, ml: Int, glass: Int, alpha: Int) = RemoteViews(ctx.packageName, R.layout.w_water_short).apply {
-        card(alpha); amount(ctx, ml); add(ctx, glass, ctx.getString(R.string.w_add, fmtMl(glass)))
+    private fun medium(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int) =
+        RemoteViews(ctx.packageName, R.layout.w_water_medium).apply {
+            card(alpha)
+            // no drop here: "1.25 L of 2 L" must fit one line at large font sizes (TC-WID-010)
+            setTextViewText(R.id.w_ml, fmtMl(ml)); text(ctx, R.id.w_ml, 20f)
+            setTextViewText(R.id.w_goal, ctx.getString(R.string.w_of, fmtMl(goal))); text(ctx, R.id.w_goal, 12f)
+            setProgressBar(R.id.w_bar, 1000, (ml * 1000L / maxOf(1, goal)).toInt().coerceIn(0, 1000), false)
+            setOnClickPendingIntent(R.id.w_title, Notifier.open(ctx))
+            add(ctx, glass, ctx.getString(R.string.w_add, fmtMl(glass)), 13f)
+        }
+
+    // a short widget under 220 dp wide gets "+250", so the button leaves the amount room (it hid the "L" at 200 %, TC-WID-022)
+    private fun short(ctx: Context, ml: Int, glass: Int, alpha: Int, label: String) = RemoteViews(ctx.packageName, R.layout.w_water_short).apply {
+        card(alpha); amount(ctx, ml); add(ctx, glass, label, 13f)
     }
 
     private fun small(ctx: Context, ml: Int, glass: Int, alpha: Int) = RemoteViews(ctx.packageName, R.layout.w_water_small).apply {
-        card(alpha); amount(ctx, ml); add(ctx, glass, "+$glass")
+        card(alpha); amount(ctx, ml); add(ctx, glass, "+$glass", 13f)
     }
 
     private fun RemoteViews.card(alpha: Int) =
         setColorStateList(R.id.w_root, "setBackgroundTintList", ColorStateList.valueOf(widgetBackground(alpha)))
     private fun RemoteViews.amount(ctx: Context, ml: Int) {
-        setTextViewText(R.id.w_title, "💧 ${fmtMl(ml)}"); setOnClickPendingIntent(R.id.w_title, Notifier.open(ctx))
+        setTextViewText(R.id.w_title, "💧 ${fmtMl(ml)}"); text(ctx, R.id.w_title, 13f); setOnClickPendingIntent(R.id.w_title, Notifier.open(ctx))
     }
-    private fun RemoteViews.add(ctx: Context, glass: Int, label: String) {
-        setTextViewText(R.id.w_add, label)
+    private fun RemoteViews.add(ctx: Context, glass: Int, label: String, sp: Float) {
+        setTextViewText(R.id.w_add, label); text(ctx, R.id.w_add, sp)
         setContentDescription(R.id.w_add, ctx.getString(R.string.water_add, fmtMl(glass)))
         setOnClickPendingIntent(R.id.w_add, addIntent(ctx, glass))
     }

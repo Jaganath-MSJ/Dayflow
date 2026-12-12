@@ -20,7 +20,6 @@ import com.dinam.app.rules.taskOnToday
 import com.dinam.app.rules.waterSlots
 import com.dinam.app.rules.waterWindow
 import org.junit.Assert.*
-import org.junit.Ignore
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -200,7 +199,6 @@ class TestCasesUnitTest {
         assertFalse(canEditDay(LocalDate.of(2026, 12, 7), now))
     }
 
-    @Ignore("Finding F-TOD-09: routineDay (shifts real time) and appDay (shifts the wall clock) disagree for an hour on DST days")
     @Test fun fix017_theAppDayIsTheSameEverywhereOnADaylightSavingDay() = inZone("Europe/London") {
         assertEquals(appDay(LocalDateTime.parse("2027-03-28T04:30")).toString(), routineDay(ms("2027-03-28T04:30")))
         assertEquals(appDay(LocalDateTime.parse("2026-10-25T03:00")).toString(), routineDay(ms("2026-10-25T03:00")))
@@ -245,9 +243,64 @@ class TestCasesUnitTest {
         assertEquals("ticked and skipped steps don't count", -15, lateBy(listOf(Step("a", 5, checked = true), Step("b", 5, skipped = true)), 500, 515))
     }
 
-    @Ignore("Finding F-PLN-12: Ready by across midnight isn't wrapped: 23:50 + 10 min against 00:05 reads as 1425 min late")
     @Test fun run012_readyByAfterMidnightIsMinutesNotADayLate() {
         // started 23:50, 10 min of steps, ready by 00:05: done at 00:00, 5 min early
         assertEquals(-5, lateBy(listOf(Step("a", 5), Step("b", 5)), 1430, 5))
+    }
+
+    @Test fun run012b_theLateMomentAlsoWrapsAroundMidnight() {
+        assertEquals(-5, com.dinam.app.rules.aroundMidnight(1435)); assertEquals(5, com.dinam.app.rules.aroundMidnight(-1435))
+        assertEquals(720, com.dinam.app.rules.aroundMidnight(720)); assertEquals(-719, com.dinam.app.rules.aroundMidnight(721))
+        assertEquals("late during the day stays late", 30, lateBy(listOf(Step("a", 10)), 500, 480))
+    }
+
+    // ── Welcome over a shortcut (TC-SHC-011) ──
+
+    @Test fun shc011_theWelcomeStaysOnTopOfAPageAShortcutOpens() {
+        val nav = com.dinam.app.ui.nav.Nav()
+        nav.open(com.dinam.app.ui.nav.Route.Welcome)
+        nav.selectTab(com.dinam.app.ui.nav.Route.Tab.Today); nav.openFromOutside(com.dinam.app.ui.nav.Route.TaskEdit(null))
+        assertEquals(com.dinam.app.ui.nav.Route.Welcome, nav.top)
+        assertTrue(com.dinam.app.ui.nav.Route.TaskEdit(null) in nav.backStack)
+        nav.welcomeFinished()
+        assertEquals("after the welcome, the page the shortcut opened", com.dinam.app.ui.nav.Route.TaskEdit(null), nav.top)
+        assertEquals("on Today", com.dinam.app.ui.nav.Route.Tab.Today, nav.backStack.first())
+    }
+
+    @Test fun shc011c_aShortcutPageOpenedBeforeTheWelcomeLoadsComesBackAfterIt() {
+        val nav = com.dinam.app.ui.nav.Nav()
+        nav.selectTab(com.dinam.app.ui.nav.Route.Tab.Today); nav.openFromOutside(com.dinam.app.ui.nav.Route.TaskEdit(null))
+        nav.open(com.dinam.app.ui.nav.Route.Welcome)   // the welcome is pushed once the data has loaded
+        nav.welcomeFinished()
+        assertEquals(com.dinam.app.ui.nav.Route.TaskEdit(null), nav.top)
+        val again = com.dinam.app.ui.nav.Nav(); again.open(com.dinam.app.ui.nav.Route.Settings); again.open(com.dinam.app.ui.nav.Route.Welcome)
+        again.welcomeFinished()
+        assertEquals("showing the welcome again from Settings ends on Today", com.dinam.app.ui.nav.Route.Tab.Today, again.top)
+    }
+
+    @Test fun shc011b_withoutTheWelcomePagesOpenOnTopAsBefore() {
+        val nav = com.dinam.app.ui.nav.Nav()
+        nav.open(com.dinam.app.ui.nav.Route.Settings); nav.openFromOutside(com.dinam.app.ui.nav.Route.TaskEdit(null))
+        assertEquals(com.dinam.app.ui.nav.Route.TaskEdit(null), nav.top)
+        val w = com.dinam.app.ui.nav.Nav(); w.open(com.dinam.app.ui.nav.Route.Welcome); w.open(com.dinam.app.ui.nav.Route.MedEdit(null))
+        assertEquals("the welcome's own pages go on top", com.dinam.app.ui.nav.Route.MedEdit(null), w.top)
+    }
+
+    // ── Personal data in logs (TC-SEC-013) ──
+
+    @Test fun sec013_aJsonErrorsTextIsNotLogged() {
+        val e = org.json.JSONException("Expected ':' at character 68 of {\"name\":{\"t\":\"s\",\"v\":\"PrivateName\"}")
+        assertFalse(private(e).message!!.contains("PrivateName"))
+        assertFalse("also as the cause of another error", private(IllegalStateException("x", e)).toString().contains("PrivateName"))
+        val other = IllegalStateException("disk full"); assertSame("other errors are logged as they are", other, private(other))
+    }
+
+    // ── Damaged plan history (TC-DB-023) ──
+
+    @Test fun db023_aDamagedHistoryRowShowsTheLiveItemInsteadOfCrashing() {
+        val live = listOf(habit("h0", HabitType.Count, 20))
+        val h = PlanHistory(listOf(PlanVersion(H_HABIT, "h0", "2026-12-09", "{bad")))
+        assertEquals(live, h.habitsOn("2026-12-01", live))
+        assertEquals(live[0], h.habitOn("2026-12-01", live[0], "h0"))
     }
 }

@@ -26,6 +26,9 @@ class ActionReceiver : BroadcastReceiver() {
                 Repo.init(ctx)
                 handleAction(ctx, intent.action, key, date, ref, minutes)
                 Repo.settle()
+            } catch (e: Exception) {
+                // the data can't be opened: the app shows the problem screen when it's opened, not a crash now (TC-SYS-005)
+                com.dinam.app.logError("notification action", e)
             } finally { pending.finish() }
         }
     }
@@ -86,7 +89,9 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { Repo.init(ctx); Notifier.init(ctx); runReminders(ctx); Repo.settle() } finally { pending.finish() }
+            try { Repo.init(ctx); Notifier.init(ctx); runReminders(ctx); Repo.settle() }
+            catch (e: Exception) { com.dinam.app.logError("alarm pass", e) }   // as above (TC-SYS-005)
+            finally { pending.finish() }
         }
     }
 }

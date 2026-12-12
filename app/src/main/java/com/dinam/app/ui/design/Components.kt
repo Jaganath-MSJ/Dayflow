@@ -312,6 +312,8 @@ class SheetCloser(private val done: () -> Unit) {
     internal fun finish() = done()
 }
 val LocalSheetCloser = staticCompositionLocalOf<SheetCloser?> { null }
+/** The app's messages, so a bottom sheet can show them too: the sheet is its own window, above the app's toast (TC-HAB-012). */
+val LocalToasts = staticCompositionLocalOf<DfToastState?> { null }
 
 /** A bottom sheet: 28 dp top corners, grab handle, optional title. Opens fully (no half state). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -332,10 +334,13 @@ fun DfBottomSheet(onDismissRequest: () -> Unit, title: String? = null, content: 
     ) {
         // scrolls when it's taller than the screen (a small phone, large text): Save must always be reachable.
         // Lists inside a sheet need a height cap (heightIn(max)) rather than their own unbounded scroll
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = Space.xl)) {
-            if (title != null) Text(title, style = Df.type.title, color = Df.colors.ink,
-                modifier = Modifier.padding(bottom = Space.m).semantics { heading() })
-            content()
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = Space.xl)) {
+                if (title != null) Text(title, style = Df.type.title, color = Df.colors.ink,
+                    modifier = Modifier.padding(bottom = Space.m).semantics { heading() })
+                content()
+            }
+            LocalToasts.current?.let { DfToastHost(it, Modifier.align(Alignment.BottomCenter).padding(bottom = Space.s)) }
         }
     }
 }
@@ -362,7 +367,9 @@ fun DfDialog(
             if (text != null) { Spacer(Modifier.height(Space.s)); Text(text, style = Df.type.body, color = Df.colors.mut) }
             if (content != null) { Spacer(Modifier.height(Space.m)); content() }
             Spacer(Modifier.height(Space.l))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) {
+            // the buttons go onto two lines when they don't fit (200 % text), instead of cutting a label (TC-A11Y-008)
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 if (dismiss != null) DfTextButton(dismiss.first, dismiss.second, color = Df.colors.ink)
                 DfButton(confirm.first, confirm.second, kind = if (destructive) DfButtonKind.Danger else DfButtonKind.Primary)
             }
@@ -427,7 +434,8 @@ fun DfTopBar(title: String, modifier: Modifier = Modifier, onBack: (() -> Unit)?
     Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = if (onBack != null) Space.xs else Space.gutter),
         verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) DfIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ds_back), onBack)
-        Text(title, style = Df.type.headline, color = Df.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // two lines before it's shortened: at large text sizes "Backup and data" was cut to "Backup and d…" (TC-A11Y-008)
+        Text(title, style = Df.type.headline, color = Df.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = if (onBack != null) Space.xs else 0.dp).semantics { heading() })
         actions()
     }
@@ -459,6 +467,22 @@ fun <T> DfSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -
 }
 private fun Modifier.selectableGroupCompat() = this.then(Modifier.semantics { })
 
+/**
+ * When the caller keeps less than was typed (a name cut to 40 characters, digits only, a 4-digit goal), its value
+ * doesn't change, so the field would go on showing the rejected text (Dec 2026 tests TC-TOD-003, TC-HAB-014). Once
+ * typing pauses, the field shows the caller's value again. The pause leaves callers that save asynchronously time
+ * to catch up, so nothing typed is lost.
+ */
+@Composable
+fun ShowWhatWasKept(state: androidx.compose.foundation.text.input.TextFieldState, value: String, reset: (String) -> Unit) {
+    val text = state.text.toString()
+    LaunchedEffect(value, text) {
+        if (text == value) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        if (state.text.toString() != value) reset(value)
+    }
+}
+
 /** A labelled field (label above the text, in a bordered box), like the prototype's `.field`. */
 @Composable
 fun DfTextField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
@@ -469,6 +493,7 @@ fun DfTextField(label: String, value: String, onChange: (String) -> Unit, modifi
     // keep the field and the caller's value in step both ways
     LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
     LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { change(it) } }
+    ShowWhatWasKept(state, value) { state.setTextAndPlaceCursorAtEnd(it) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.field)).background(c.surf)
         .border(1.dp, c.line, RoundedCornerShape(Radius.field)).padding(horizontal = 14.dp, vertical = Space.s)) {
         Text(label, style = Df.type.caption, color = c.mut)

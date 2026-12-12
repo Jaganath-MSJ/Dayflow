@@ -96,6 +96,12 @@ data class Prefs(
     fun lastGlassOn(day: String): Int? = lastGlass?.split('|')?.takeIf { it.size == 2 && it[0] == day }?.get(1)?.toIntOrNull()
 }
 
+/**
+ * A stored setting, or null when it's missing or of another type. A backup's settings.json can hold "glass_ml" as text;
+ * reading it as a number crashed every start (TC-BKP-016). With a wrong type the default applies instead.
+ */
+private inline fun <reified T> Preferences.typed(k: Preferences.Key<T>): T? = asMap()[k] as? T
+
 class PrefsStore(private val store: DataStore<Preferences>) {
     private object K {
         // 1.0 keys no longer read ("wg", "ws", "we", "qe", "qs", "qn", "sound", "accent", "focus", "re", "rt") stay in old
@@ -129,27 +135,27 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
-        Prefs(name = p[K.name] ?: "", waterInterval = p[K.wi] ?: 120, wake = p[K.wake] ?: "06:30", sleep = p[K.slp] ?: "23:00",
-            notifications = p[K.notif] ?: true, sleeping = p[K.sleeping] ?: false, sleepStart = p[K.ss] ?: 0L, widgetAlpha = p[K.wbg] ?: 100,
-            theme = Theme.of(p[K.theme]), glassMl = p[K.glass] ?: 250,
-            dayTypesOn = p[K.dtOn] ?: false, usualWeek = decodeWeek(p[K.usual]),
-            welcomeDone = p[K.wDone] ?: false, welcomeAnswers = p[K.wAns]?.split(',')?.filter { it.isNotEmpty() } ?: emptyList(),
-            trackSleepWork = p[K.track] ?: true,
-            morningOn = p[K.mOn] ?: true, morningAt = p[K.mAt],
-            morningParts = p[K.mParts]?.let { s -> BriefPart.entries.filter { it.key in s.split(',') }.toSet() } ?: BriefPart.entries.toSet(),
-            wrapUpOn = p[K.eOn] ?: true, wrapUpAt = p[K.eAt],
-            beforeBedOn = p[K.bOn] ?: true, beforeBedMin = p[K.bMin] ?: 30,
-            liveLock = p[K.lLock] ?: true, liveLate = p[K.lLate] ?: true, exactMedAlarms = p[K.exact] ?: false,
-            wrappedOn = p[K.wrapped], quietSleep = p[K.quietSleep] ?: true, lastGlass = p[K.lastGlass],
-            lastExport = p[K.lastExport] ?: 0L, historyFrom = p[K.historyFrom])
+        Prefs(name = p.typed(K.name) ?: "", waterInterval = p.typed(K.wi) ?: 120, wake = p.typed(K.wake) ?: "06:30", sleep = p.typed(K.slp) ?: "23:00",
+            notifications = p.typed(K.notif) ?: true, sleeping = p.typed(K.sleeping) ?: false, sleepStart = p.typed(K.ss) ?: 0L, widgetAlpha = p.typed(K.wbg) ?: 100,
+            theme = Theme.of(p.typed(K.theme)), glassMl = p.typed(K.glass) ?: 250,
+            dayTypesOn = p.typed(K.dtOn) ?: false, usualWeek = decodeWeek(p.typed(K.usual)),
+            welcomeDone = p.typed(K.wDone) ?: false, welcomeAnswers = p.typed(K.wAns)?.split(',')?.filter { it.isNotEmpty() } ?: emptyList(),
+            trackSleepWork = p.typed(K.track) ?: true,
+            morningOn = p.typed(K.mOn) ?: true, morningAt = p.typed(K.mAt),
+            morningParts = p.typed(K.mParts)?.let { s -> BriefPart.entries.filter { it.key in s.split(',') }.toSet() } ?: BriefPart.entries.toSet(),
+            wrapUpOn = p.typed(K.eOn) ?: true, wrapUpAt = p.typed(K.eAt),
+            beforeBedOn = p.typed(K.bOn) ?: true, beforeBedMin = p.typed(K.bMin) ?: 30,
+            liveLock = p.typed(K.lLock) ?: true, liveLate = p.typed(K.lLate) ?: true, exactMedAlarms = p.typed(K.exact) ?: false,
+            wrappedOn = p.typed(K.wrapped), quietSleep = p.typed(K.quietSleep) ?: true, lastGlass = p.typed(K.lastGlass),
+            lastExport = p.typed(K.lastExport) ?: 0L, historyFrom = p.typed(K.historyFrom))
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
-    suspend fun sampleRemoved(): Boolean = store.data.first()[K.noSample] ?: false
+    suspend fun sampleRemoved(): Boolean = store.data.first().typed(K.noSample) ?: false
     suspend fun markSampleRemoved() = set { it[K.noSample] = true }
-    suspend fun v6Upgraded(): Boolean = store.data.first()[K.v6] ?: false
+    suspend fun v6Upgraded(): Boolean = store.data.first().typed(K.v6) ?: false
     suspend fun markV6Upgraded() = set { it[K.v6] = true }
-    suspend fun lastRollDay(): String? = store.data.first()[K.roll]
+    suspend fun lastRollDay(): String? = store.data.first().typed(K.roll)
     suspend fun lastRollDay(d: String) = set { it[K.roll] = d }
     suspend fun wrappedOn(d: String) = set { it[K.wrapped] = d }
     suspend fun quietSleep(v: Boolean) = set { it[K.quietSleep] = v }
@@ -197,7 +203,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun beforeBed(on: Boolean, minutes: Int) = set { it[K.bOn] = on; it[K.bMin] = minutes }
     suspend fun live(lock: Boolean, late: Boolean) = set { it[K.lLock] = lock; it[K.lLate] = late }
     suspend fun exactMedAlarms(v: Boolean) = set { it[K.exact] = v }
-    suspend fun widgetSetup(id: Int): WidgetSetup = decodeWidget(store.data.first()[K.widget(id)])
+    suspend fun widgetSetup(id: Int): WidgetSetup = decodeWidget(store.data.first().typed(K.widget(id)))
     suspend fun widgetSetup(id: Int, w: WidgetSetup) = set { it[K.widget(id)] = encodeWidget(w) }
     suspend fun removeWidget(id: Int) = set { it.remove(K.widget(id)) }
 

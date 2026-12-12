@@ -48,20 +48,23 @@ class WaterWidgetTest {
             val mgr = AppWidgetManager.getInstance(ctx)
             assertTrue("bind allowed", mgr.bindAppWidgetIdIfAllowed(id, ComponentName(ctx, WaterReceiver::class.java)))
             view = host.createView(ctx, id, mgr.getAppWidgetInfo(id))
-            view.updateAppWidgetSize(Bundle(), listOf(SizeF(160f, 160f)))
+            view.updateAppWidgetSize(Bundle(), listOf(SizeF(180f, 180f)))   // 164 dp inside the host's 8 dp padding: the full layout
         }
         WaterWidget.drawAll(ctx)
         waitText("0 ml")
     }
     @After fun remove() = ins.runOnMainSync { host.deleteAppWidgetId(id); host.stopListening() }
 
+    /** The size the widget is laid out at (dp): the host picks the layout from it. */
+    private var w = 180; private var h = 180
     private fun texts(): List<String> {
         val out = mutableListOf<String>()
         fun walk(v: View) { if (v is TextView) out += v.text.toString(); if (v is ViewGroup) (0 until v.childCount).forEach { walk(v.getChildAt(it)) } }
         ins.runOnMainSync {
-            // a real 160 × 160 dp layout, so Android picks the full-size Water layout (the host shows the smallest until laid out)
-            val px = (160 * ctx.resources.displayMetrics.density).toInt(); val spec = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
-            view.measure(spec, spec); view.layout(0, 0, px, px); walk(view)
+            // a real 180 × 180 dp layout, so Android picks the full-size Water layout (the host shows the smallest until laid out)
+            val d = ctx.resources.displayMetrics.density; val pw = (w * d).toInt(); val ph = (h * d).toInt()
+            view.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, pw, ph); walk(view)
         }
         return out
     }
@@ -80,6 +83,14 @@ class WaterWidgetTest {
     @Test fun waterAddedInTheAppShowsOnTheWidget() = runBlocking {
         WaterRepo.addMl(500); Repo.settle()
         waitText("500 ml")
+    }
+
+    /** 110–159 dp tall: the medium layout, with the goal and the bar (they were clipped in the full layout, TC-WID-010). */
+    @Test fun aMediumHeightWidgetShowsTheGoalAndBar() {
+        w = 160; h = 130
+        ins.runOnMainSync { view.updateAppWidgetSize(Bundle(), listOf(SizeF(160f, 130f))) }   // about 144 × 114 dp inside the padding
+        runBlocking { WaterWidget.drawAll(ctx) }
+        waitText("0 ml"); assertTrue("of the goal: ${texts()}", texts().any { it.startsWith("of ") })
     }
 
     /** Another app can't log water through the + button's receiver. */

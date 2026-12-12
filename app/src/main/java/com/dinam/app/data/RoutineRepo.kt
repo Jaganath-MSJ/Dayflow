@@ -31,8 +31,18 @@ object RoutineRepo {
     suspend fun startRoutine(id: String) {
         if (closeOvernightRun()) Repo.touch()   // yesterday's open run is saved on its day, not replaced
         if (dao.routine(id) == null || dao.activeOnce()?.momentId == id) return
-        dao.putActive(Active(momentId = id, startedAt = nowMs(), checked = "", note = "")); Repo.touch()
+        // each routine keeps its own ticks (decided Dec 2026, TC-RTN-008): the running one is set aside with its
+        // ticks, skips and note, and a routine set aside earlier today continues where it was
+        Repo.tx {
+            dao.activeOnce()?.let { cur -> dao.putActive(cur.copy(id = pausedId(cur.momentId))) }
+            val saved = dao.activeRow(pausedId(id))
+            if (saved != null) { dao.delActiveRow(saved.id); dao.putActive(saved.copy(id = "active")) }
+            else dao.putActive(Active(momentId = id, startedAt = nowMs(), checked = "", note = ""))
+        }
+        Repo.touch()
     }
+    /** The row that keeps a routine's progress while another one runs. */
+    private fun pausedId(momentId: String) = "paused:$momentId"
     /** Ticks or unticks a step of the running routine (a ticked step is no longer skipped). */
     suspend fun toggleStep(itemId: String) {
         val a = dao.activeOnce() ?: return
@@ -102,9 +112,17 @@ object RoutineRepo {
      * Returns true when it saved a run; the caller refreshes.
      */
     suspend fun closeOvernightRun(): Boolean = Repo.tx {
-        val a = dao.activeOnce() ?: return@tx false
+        // routines set aside for another one are closed the same way as the running one
+        var closed = false
+        dao.pausedOnce().forEach { p -> if (closeOvernight(p)) { dao.delActiveRow(p.id); closed = true } }
+        val a = dao.activeOnce() ?: return@tx closed
+        if (!closeOvernight(a)) return@tx closed
+        dao.clearActive(); true
+    }
+    /** Saves [a] as a run on the day it was started, if that day has ended; true when it did. */
+    private suspend fun closeOvernight(a: Active): Boolean {
         val started = localOf(a.startedAt).toLocalDate()
-        if (!nowLocal().toLocalDate().isAfter(started)) return@tx false
+        if (!nowLocal().toLocalDate().isAfter(started)) return false
         val m = dao.routine(a.momentId)
         if (m != null) {
             val its = stepsOf(m.id); val ck = uncsv(a.checked).toSet()
@@ -115,7 +133,7 @@ object RoutineRepo {
             its.filter { it.id !in ck }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
             dao.putRoutine(m.copy(runs = m.runs + 1, lastRun = end))
         }
-        dao.clearActive(); true
+        return true
     }
     /**
      * A finished run's ticked steps, for opening it again (the Today arc). A run keeps the steps left unticked by
@@ -150,6 +168,7 @@ object RoutineRepo {
     suspend fun delete(id: String): (suspend () -> Unit)? {
         val m = dao.routine(id) ?: return null; val its = dao.stepsOnce().filter { it.momentId == id }
         if (dao.activeOnce()?.momentId == id) dao.clearActive()
+        dao.delActiveRow(pausedId(id))
         dao.delRoutine(id); dao.delStepsOf(id); Repo.touch()
         return { dao.putRoutine(m); its.forEach { dao.putStep(it) }; Repo.touch() }
     }

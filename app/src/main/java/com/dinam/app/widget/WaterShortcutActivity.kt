@@ -17,7 +17,12 @@ class WaterShortcutActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
-            Repo.init(applicationContext)
+            // the data can't be opened (or has no water): the app shows what's wrong instead of a crash or a wrong
+            // "Added 250 ml" (TC-SHC-013)
+            if (runCatching { Repo.init(applicationContext) }.isFailure || WaterRepo.water() == null) {
+                startActivity(android.content.Intent(this@WaterShortcutActivity, com.dinam.app.MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); finish(); return@launch
+            }
             val glass = SettingsRepo.current().glassMl
             WaterRepo.addMl(glass)
             Repo.settle()   // widgets and reminders updated before the activity (and maybe the process) goes

@@ -75,7 +75,7 @@ fun WelcomeScreen(vm: Vm) {
     fun finish(reminders: Boolean) {
         val wake = rows.find { it.key == "wake" }?.time ?: plan.wake; val sleep = rows.find { it.key == "sleep" }?.time ?: plan.sleep
         vm.act { WelcomeRepo.apply(answers, rows, habits, meds, track, name, wake, sleep, dayTypes, reminders) }
-        vm.nav.close(Route.Welcome); vm.nav.selectTab(Route.Tab.Today)
+        vm.nav.welcomeFinished()   // and the page a shortcut opened meanwhile (TC-SHC-011)
     }
     fun next() { step = steps[(idx + 1).coerceAtMost(steps.lastIndex)] }
     BackHandler(enabled = idx > 0) { step = steps[idx - 1] }

@@ -44,6 +44,7 @@ fun AppShell(vm: Vm) {
     val showBar = nav.top is Route.Tab && !keyboard
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val reduce = androidx.compose.runtime.remember { reduceMotion(ctx) }
+    androidx.compose.runtime.CompositionLocalProvider(com.dinam.app.ui.design.LocalToasts provides vm.toasts) {
     Box(Modifier.fillMaxSize().background(Df.colors.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)
@@ -64,13 +65,14 @@ fun AppShell(vm: Vm) {
                     androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(250), expandFrom = Alignment.Top),
                 exit = if (reduce) androidx.compose.animation.ExitTransition.None else
                     androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200), shrinkTowards = Alignment.Top)) {
-                TabBar(nav.tab) { nav.selectTab(it) }
+                TabBar(nav.tab) { if (!nav.justClosed()) nav.selectTab(it) }
             }
         }
         UiSheets(vm)
         DfToastHost(vm.toasts, Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .padding(bottom = when { showBar -> Size.tabBar; nav.top == Route.Runner || nav.top is Route.RunDone || nav.top == Route.WrapUp -> 84.dp; else -> 0.dp }))
+    }
     }
 }
 

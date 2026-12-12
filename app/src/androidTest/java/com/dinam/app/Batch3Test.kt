@@ -58,9 +58,9 @@ class Batch3Test {
     }
 
     @Test fun taskReminderClearsWhenCompleted() = runBlocking {
-        dao.putTask(Task("t1", "Call bank", TaskKind.Note, null, "00:00", null, Repeat.None, true, false, null, nowMs(), 0))
+        dao.putTask(Task("t1", "Call bank", TaskKind.Note, null, "11:00", null, Repeat.None, true, false, null, nowMs(), 0))
         runReminders(ctx, LocalDateTime.of(appToday(), LocalTime.NOON))
-        val id = Notifier.nid("t:t1:${today()}:00:00"); assertTrue(eventually { id in shown() })
+        val id = Notifier.nid("t:t1:${today()}:11:00"); assertTrue(eventually { id in shown() })
         TaskRepo.toggleTask("t1"); Repo.settle()                // app checkbox / Today widget tap
         assertTrue(eventually { id !in shown() })
     }

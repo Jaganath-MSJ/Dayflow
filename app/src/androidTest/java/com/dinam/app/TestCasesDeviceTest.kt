@@ -18,7 +18,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestRule
@@ -190,12 +189,33 @@ class TestCasesDeviceTest {
         assertTrue(SettingsRepo.current().sleeping); assertNull(dao.activeOnce())
     }
 
-    @Ignore("Finding F-PLN-01: starting another routine replaces the running one; its ticks are lost and no run is saved")
-    @Test fun rtn008_startingAnotherRoutineDoesNotLoseTheRunningOnesTicks() = runBlocking {
-        val s = steps("m-office"); RoutineRepo.startRoutine("m-office"); RoutineRepo.toggleStep(s[0].id); RoutineRepo.toggleStep(s[1].id)
+    /** Decided Dec 2026: each routine keeps its own ticks when another one is started (F-PLN-01). */
+    @Test fun rtn008_eachRoutineKeepsItsOwnTicksWhenAnotherIsStarted() = runBlocking {
+        val o = steps("m-office"); val z = steps("m-sleep")
+        RoutineRepo.startRoutine("m-office"); RoutineRepo.toggleStep(o[0].id)
+        RoutineRepo.startRoutine("m-sleep"); RoutineRepo.toggleStep(z[0].id); RoutineRepo.toggleStep(z[1].id)
+        RoutineRepo.startRoutine("m-office")
+        assertEquals("Before office continues with its 1 tick", listOf(o[0].id), uncsv(dao.activeOnce()!!.checked))
+        RoutineRepo.startRoutine("m-sleep")
+        assertEquals("Going to sleep continues with its 2 ticks", listOf(z[0].id, z[1].id), uncsv(dao.activeOnce()!!.checked))
+        assertTrue("nothing was saved as a run", dao.runsOnce().isEmpty())
+    }
+
+    @Test fun rtn008b_aRoutineSetAsideOvernightIsSavedOnItsDay() = runBlocking {
+        val day = LocalDate.now().minusDays(3)
+        atDay(day, 9, 0); RoutineRepo.startRoutine("m-office"); RoutineRepo.toggleStep(steps("m-office")[0].id)
         RoutineRepo.startRoutine("m-home")
-        val kept = dao.runsOnce().any { it.momentId == "m-office" && it.done == 2 } || dao.activeOnce()?.momentId == "m-office"
-        assertTrue("Before office's 2 ticks are kept (saved as a run, or it keeps running)", kept)
+        atDay(day.plusDays(1), 9, 0); DayRepo.rollDay()
+        assertTrue(dao.runsOnce().any { it.momentId == "m-office" && it.date == day.toString() && it.done == 1 })
+        assertTrue(dao.pausedOnce().isEmpty()); assertNull(dao.activeOnce())
+    }
+
+    @Test fun rtn008c_deletingARoutineDropsItsSetAsideTicks() = runBlocking {
+        RoutineRepo.startRoutine("m-office"); RoutineRepo.toggleStep(steps("m-office")[0].id)
+        RoutineRepo.startRoutine("m-home")
+        RoutineRepo.delete("m-office")
+        assertTrue(dao.pausedOnce().none { it.momentId == "m-office" })
+        assertEquals("m-home", dao.activeOnce()!!.momentId)
     }
 
     // ── Reminders (TC-REM, TC-NOT) ──
@@ -219,14 +239,15 @@ class TestCasesDeviceTest {
         assertTrue(keys().isEmpty())
     }
 
-    @Ignore("Finding F-REM-03: when Before bed and the wrap-up are due together the wrap-up is skipped but not marked shown, so it replaces Before bed 15 min later")
     @Test fun rem074_theWrapUpSkippedForBeforeBedDoesNotComeBackLater() = runBlocking {
-        val d = today()
         dao.putHabit(habit("h1")); SettingsRepo.store.wrapUp(true, "22:30"); SettingsRepo.store.beforeBed(true, 30)
+        val bedTitle = ctx.getString(R.string.n_bed_title)
+        fun summary() = nm.activeNotifications.firstOrNull { it.id == SUMMARY_NOTIF_ID }?.notification?.extras?.getString("android.title")
         runReminders(ctx, at(22, 31))
-        assertTrue("bed:$d" in keys()); assertTrue("wrap:$d" !in keys())
+        waitFor("Before bed is posted") { summary() == bedTitle }
         runReminders(ctx, at(22, 46))
-        assertFalse("the wrap-up doesn't replace Before bed", "wrap:$d" in keys())
+        Thread.sleep(500)
+        assertEquals("the wrap-up doesn't come back over Before bed", bedTitle, summary())
     }
 
     @Test fun not017_takingYesterdaysDoseFromItsNotificationMarksYesterday() = runBlocking {
@@ -268,11 +289,53 @@ class TestCasesDeviceTest {
         assertEquals(BackupRepo.Check.Bad, BackupRepo.inspect(ctx, Uri.fromFile(other)))
     }
 
-    @Ignore("Finding F-DAT-01 (P1, reproduced on Android 14, 10 Dec 2026): a backup whose database is damaged passes as an empty backup (all counts 0), so Replace would erase the phone")
     @Test fun bkp013_aBackupWhoseDatabaseIsDamagedIsRejected() = runBlocking {
         val junk = ByteArray(8192).also { java.util.Random(1).nextBytes(it) }
         val bad = rewrite(exported(), "damaged.zip") { n, b -> n to if (n == "dinam.db") junk else b }
         val check = BackupRepo.inspect(ctx, Uri.fromFile(bad))
         assertEquals("a damaged database must not pass as an empty backup: $check", BackupRepo.Check.Bad, check)
+    }
+
+    // ── Fixes of Dec 2026 ──
+
+    /** Decided Dec 2026: a time before 4 am is the end of its app day (TC-REM-044). */
+    @Test fun rem044_aDailyTaskAt1amRemindsAt1amAndNotLate() = runBlocking {
+        val day = LocalDate.parse(routineDay())
+        SettingsRepo.store.quietSleep(false)   // 1:05 is in the default quiet hours, which hold it until the morning
+        dao.putTask(Task("n", "Night check", TaskKind.Note, day.toString(), "01:00", null, Repeat.Daily, true, false, null, nowMs(), 0))
+        atDay(day.plusDays(1), 1, 5); runReminders(ctx, nowLocal())
+        assertTrue("reminded at 1:05: ${keys()}", "t:n:$day:01:00" in keys())
+        dao.wipeNotified()
+        atDay(day.plusDays(1), 4, 15); runReminders(ctx, nowLocal())
+        assertTrue("no late reminder after 4 am: ${keys()}", keys().none { it.startsWith("t:n:") })
+    }
+
+    @Test fun tod045_snoozingADoseFromTodayClearsItsNotification() = runBlocking {
+        TestData.putMed("m1", "Vit", "10:00"); val key = MedicineRepo.medNotifKey("m1", today(), "10:00")
+        runReminders(ctx, at(10, 5))
+        waitFor("the dose is posted") { nm.activeNotifications.any { it.id == nid(key) } }
+        MedicineRepo.snooze(key, 10)
+        waitFor("snoozing from the Today card clears it") { nm.activeNotifications.none { it.id == nid(key) } }
+    }
+
+    /** F-DAT-01: a damaged database is kept and opening it fails (the problem screen), never wiped (TC-NAV-016). */
+    @Test fun nav016_aDamagedDatabaseIsKeptNotWiped() {
+        // random bytes: a file SQLite reads as damaged (a 1-byte file counts as a new empty database)
+        val junk = ByteArray(8192).also { java.util.Random(2).nextBytes(it) }
+        val f = ctx.getDatabasePath("tc-damaged.db").apply { parentFile!!.mkdirs(); writeBytes(junk) }
+        val db = androidx.room.Room.databaseBuilder(ctx, Db::class.java, f.name).openHelperFactory(KeepDamagedFactory()).build()
+        val r = runCatching { runBlocking { db.dao().routinesOnce() } }
+        db.close()
+        assertTrue("opening fails", r.isFailure)
+        assertArrayEquals("the file is left as it was", junk, f.readBytes())
+        ctx.deleteDatabase(f.name)
+    }
+
+    /** A backup's settings with the wrong type for a known setting: the default applies, no crash (TC-BKP-016). */
+    @Test fun bkp016_aSettingOfTheWrongTypeReadsAsTheDefault() = runBlocking {
+        SettingsRepo.store.fromJson(JSONObject().put("glass_ml", JSONObject().put("t", "s").put("v", "250"))
+            .put("name", JSONObject().put("t", "s").put("v", "Asha")))
+        val p = SettingsRepo.current()
+        assertEquals(250, p.glassMl); assertEquals("Asha", p.name)
     }
 }

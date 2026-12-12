@@ -41,6 +41,10 @@
         <activity android:name=".widget.WaterShortcutActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" />
+        <!-- "Start the next routine" and "Add a task": passed on to the Dinam already open, not "clear task" (TC-SHC-010) -->
+        <activity android:name=".widget.OpenShortcutActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" />
         <activity android:name=".widget.WidgetSetupActivity" android:exported="true"
             android:theme="@style/Theme.Dinam" android:excludeFromRecents="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>

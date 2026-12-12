@@ -76,7 +76,9 @@ fun PlanScreen(vm: Vm) {
     val week = (0..6).map { monday.plusDays(it.toLong()) }
     val rows = TaskRows(selecting, sel) { id -> sel = if (id in sel) sel - id else sel + id }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 110.dp)) {
+        // room under the last row for the + button or the select bar, which grow with the text size (TC-RUN-047)
+        val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 110.dp * fs + (if (selecting) 48.dp else 0.dp))) {
             item {
                 PlanHeader(search, { search = it; if (!it) q = "" }, q, { q = it }, selecting) { selecting = !selecting; sel = emptySet() }
             }
@@ -215,14 +217,24 @@ private fun LazyListScope.listItems(vm: Vm, today: LocalDate, all: List<Task>, s
 @Composable
 private fun SelectionBar(vm: Vm, sel: Set<String>, modifier: Modifier, finish: () -> Unit) {
     val doneMsg = stringResource(R.string.plan_bulk_done); val delMsg = stringResource(R.string.plan_bulk_deleted)
-    Row(modifier.fillMaxWidth().padding(Space.l).clip(RoundedCornerShape(Radius.card))
-        .background(Df.colors.surf).border(1.dp, Df.colors.line, RoundedCornerShape(Radius.card)).padding(Space.m),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text(stringResource(R.string.plan_n_selected, sel.size), style = Df.type.bodyStrong, color = Df.colors.ink, modifier = Modifier.weight(1f))
+    val label = stringResource(R.string.plan_n_selected, sel.size)
+    val buttons: @Composable () -> Unit = {
         DfButton(stringResource(R.string.plan_done), { val ids = sel; finish(); vm.undoable(doneMsg) { TaskRepo.complete(ids) } },
             enabled = sel.isNotEmpty())
         DfButton(stringResource(R.string.delete), { val ids = sel; finish(); vm.undoable(delMsg) { TaskRepo.delete(ids) } },
             kind = DfButtonKind.Danger, enabled = sel.isNotEmpty())
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().padding(Space.l).clip(RoundedCornerShape(Radius.card))
+        .background(Df.colors.surf).border(1.dp, Df.colors.line, RoundedCornerShape(Radius.card)).padding(Space.m)) {
+        // on a narrow phone or with large text the label gets its own line, so it doesn't break a word per line (TC-RUN-047)
+        val narrow = maxWidth / androidx.compose.ui.platform.LocalDensity.current.fontScale < 300.dp
+        if (narrow) Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            Text(label, style = Df.type.bodyStrong, color = Df.colors.ink)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End)) { buttons() }
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Text(label, style = Df.type.bodyStrong, color = Df.colors.ink, modifier = Modifier.weight(1f))
+            buttons()
+        }
     }
 }
 
@@ -247,10 +259,14 @@ private fun RowScope.DayCell(vm: Vm, d: LocalDate, today: LocalDate, selected: B
         Column(Modifier.clip(RoundedCornerShape(14.dp))
             .background(if (selected) c.acc else androidx.compose.ui.graphics.Color.Transparent)
             .then(if (d == today && !selected) Modifier.border(2.dp, c.acc, RoundedCornerShape(14.dp)) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(d.format(DateTimeFormatter.ofPattern("EEE", locale())), style = Df.type.caption.copy(fontSize = 12.sp),
-                color = if (selected) c.accInk else c.mut)
-            Text("${d.dayOfMonth}", style = Df.type.bodyStrong, color = if (selected) c.accInk else c.ink)
+            .padding(horizontal = 4.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // seven cells share the width: at large font sizes on a narrow phone the labels grow at most 1.3×, and
+            // never wrap a letter at a time (TC-RUN-047)
+            val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale; val k = if (fs > 1.3f) 1.3f / fs else 1f
+            Text(d.format(DateTimeFormatter.ofPattern("EEE", locale())), style = Df.type.caption.copy(fontSize = 12.sp * k),
+                color = if (selected) c.accInk else c.mut, maxLines = 1, softWrap = false)
+            Text("${d.dayOfMonth}", style = Df.type.bodyStrong.copy(fontSize = Df.type.bodyStrong.fontSize * k),
+                color = if (selected) c.accInk else c.ink, maxLines = 1, softWrap = false)
         }
         Box(Modifier.padding(top = 4.dp).size(6.dp).clip(CircleShape).background(when { open.isEmpty() -> androidx.compose.ui.graphics.Color.Transparent
             late -> c.alert; else -> c.acc }))
@@ -266,13 +282,21 @@ private val ItemDraftsSaver = rowsSaver<ItemDraft>({ listOf(it.id, it.text, it.d
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
-    val existing = vm.tasks.value.find { it.id == id }
+    // a task outside the loaded window (finished long ago, opened from Done) is read from the database, so the editor
+    // still says "Edit task" and offers Delete (TC-PLN-059)
+    var stored by remember(id) { mutableStateOf<Task?>(null) }
+    LaunchedEffect(id) { if (id != null && vm.tasks.value.none { it.id == id }) stored = com.dinam.app.data.Repo.dao.task(id) }
+    val opened = remember(id) { vm.tasks.value.find { it.id == id } }   // found when the editor opened (it may leave the loaded list)
+    val existing = vm.tasks.value.find { it.id == id } ?: opened ?: stored
     val today = vm.appDate()
     // saveable: the draft survives Android stopping the app in the background (A5)
     var t by rememberSaveable(id, stateSaver = TaskDraftSaver) { mutableStateOf(existing ?: Task(uid(), "", TaskKind.Note, presetDate, null,
         null, Repeat.None, false, false, null, nowMs(),
         (vm.tasks.value.maxOfOrNull { it.sortOrder } ?: 0) + 1)) }
     var items by rememberSaveable(id, stateSaver = ItemDraftsSaver) { mutableStateOf(vm.itemsOf(t.id).map { ItemDraft(it.id, it.text, it.done) }) }
+    // read from the database after the draft began as a new task: edit that task instead
+    LaunchedEffect(stored) { val st = stored ?: return@LaunchedEffect
+        if (t.id != st.id) { t = st; items = com.dinam.app.data.Repo.dao.itemsOf(st.id).map { ItemDraft(it.id, it.text, it.done) } } }
     var pickDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val needTitle = stringResource(R.string.task_title_needed); val saved = stringResource(R.string.task_saved)

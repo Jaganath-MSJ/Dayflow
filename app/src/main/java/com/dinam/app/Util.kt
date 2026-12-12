@@ -10,7 +10,17 @@ import java.util.Locale
 import java.util.UUID
 
 /** Logs a handled error (A6): nothing is swallowed without a trace in `adb logcat -s Dinam`. */
-fun logError(what: String, e: Throwable) { android.util.Log.w("Dinam", what, e) }
+// runCatching: in JVM unit tests android.util.Log isn't there, and logging must never be what fails
+fun logError(what: String, e: Throwable) { runCatching { android.util.Log.w("Dinam", what, private(e)) } }
+
+/**
+ * [e] as it may go into the log. A JSON parsing error's message quotes the text it read, which can be a whole
+ * settings file with the person's name (TC-SEC-013), so its message is left out; the type and stack trace stay.
+ */
+internal fun private(e: Throwable): Throwable {
+    if (generateSequence(e) { it.cause }.take(10).none { it is org.json.JSONException }) return e
+    return Exception("${e.javaClass.name} (message hidden: it can quote personal data)").apply { stackTrace = e.stackTrace }
+}
 
 fun uid(): String = UUID.randomUUID().toString().take(18)
 fun pad(n: Int) = if (n < 10) "0$n" else "$n"

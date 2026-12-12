@@ -218,7 +218,9 @@ fun MedicineSettings(vm: Vm) {
     var canExact by remember { mutableStateOf(am.canScheduleExactAlarms()) }
     LifecycleResumeEffect(Unit) {
         canExact = am.canScheduleExactAlarms()
-        if (p.exactMedAlarms && !canExact) vm.act { SettingsRepo.store.exactMedAlarms(false) }   // permission taken back in Android settings
+        // permission refused or taken back in Android settings. The settings as they are now, not as the page first
+        // read them: turning the switch on and refusing on Android's page left it on (TC-PRM-014)
+        if (vm.prefs.value.exactMedAlarms && !canExact) vm.act { SettingsRepo.store.exactMedAlarms(false) }
         onPauseOrDispose { }
     }
     SettingsPage(vm, stringResource(R.string.settings_medicine)) {

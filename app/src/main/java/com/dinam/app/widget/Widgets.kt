@@ -128,26 +128,30 @@ internal fun widgetSizes(options: android.os.Bundle): List<androidx.compose.ui.u
     return listOf(if (w > 0 && h > 0) androidx.compose.ui.unit.DpSize(w.dp, h.dp) else androidx.compose.ui.unit.DpSize(250.dp, 150.dp))
 }
 
+/** A widget button's work; when the data can't be opened it's logged, not a crash (TC-SYS-005). */
+private suspend inline fun safely(block: () -> Unit) {
+    try { block() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; com.dinam.app.logError("widget button", e) }
+}
 class WaterAdd : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) { safely {
         Repo.init(context); val ml = parameters[AMOUNT] ?: 0
         if (ml > 0) WaterRepo.addMl(ml) else WaterRepo.addGlasses(1)
-        Repo.settle()
+        Repo.settle() }
     }
 }
 class HabitTick : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); HabitRepo.tickHabit(parameters[ID] ?: return); Repo.settle()
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) { safely {
+        Repo.init(context); HabitRepo.tickHabit(parameters[ID] ?: return); Repo.settle() }
     }
 }
 class HabitBump : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); HabitRepo.bumpHabit(parameters[ID] ?: return, parameters[DELTA] ?: 1); Repo.settle()
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) { safely {
+        Repo.init(context); HabitRepo.bumpHabit(parameters[ID] ?: return, parameters[DELTA] ?: 1); Repo.settle() }
     }
 }
 class TaskToggle : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context); TaskRepo.toggleTask(parameters[ID] ?: return); Repo.settle()
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) { safely {
+        Repo.init(context); TaskRepo.toggleTask(parameters[ID] ?: return); Repo.settle() }
     }
 }
 
@@ -282,9 +286,16 @@ class TodayWidget : GlanceAppWidget() {
             val ctx = LocalContext.current; val size = LocalSize.current
             Shell(alpha) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Title(ctx.getString(R.string.w_today), ACC, alpha, GlanceModifier.clickable(openApp()))
-                    Spacer(GlanceModifier.defaultWeight())
-                    Title((t.pct?.let { "$it% · " } ?: "") + ctx.getString(R.string.w_score, t.full, t.items), DONE, alpha)
+                    // the settings button always keeps its place and the score takes what's left; a narrow (or
+                    // landscape) widget shows the percentage instead of the title (TC-WID-042, TC-WID-043)
+                    val narrow = size.width < 150.dp
+                    if (!narrow) Title(ctx.getString(R.string.w_today), ACC, alpha, GlanceModifier.clickable(openApp()))
+                    val score = if (size.width < 200.dp) t.pct?.let { "$it%" } ?: ctx.getString(R.string.w_score, t.full, t.items)
+                        else (t.pct?.let { "$it% · " } ?: "") + ctx.getString(R.string.w_score, t.full, t.items)
+                    Text(score, modifier = GlanceModifier.defaultWeight().padding(start = if (narrow) 0.dp else 6.dp)
+                        .let { if (narrow) it.clickable(openApp()) else it }, maxLines = 1,
+                        style = TextStyle(color = if (narrow) ACC else DONE, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            textAlign = if (narrow) androidx.glance.text.TextAlign.Start else androidx.glance.text.TextAlign.End))
                     SetupButton(setupOpen)
                 }
                 val showNext = "next" in setup.show && size.height >= 90.dp

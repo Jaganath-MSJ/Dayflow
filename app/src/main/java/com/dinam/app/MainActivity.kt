@@ -61,15 +61,16 @@ class MainActivity : ComponentActivity() {
         i.removeExtra("moment"); i.removeExtra("open")
         if (!id.isNullOrBlank()) { vm.startRoutine(id); return }
         when (open) {
-            Open.WRAP -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.open(Route.WrapUp) }
+            Open.WRAP -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.openFromOutside(Route.WrapUp) }
             Open.RUNNER -> vm.runner = true
             Open.KIND -> { vm.nav.selectTab(Route.Tab.Today); vm.uiSheet = UiSheet.Kind(arg.ifEmpty { com.dinam.app.data.routineDay() }) }
             Open.TASK -> vm.uiSheet = UiSheet.TaskView(arg, canEdit = false)
             Open.TODAY -> vm.nav.selectTab(Route.Tab.Today)
-            Open.NEW_TASK -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.open(Route.TaskEdit(null)) }
+            Open.NEW_TASK -> vm.nav.openFromOutside(Route.TaskEdit(null))   // on top of what's open (TC-SHC-010), under the welcome
             // the shortcut can arrive before Vm has loaded, so read the database directly
             Open.NEXT -> lifecycleScope.launch {
-                Repo.init(applicationContext)
+                // the data can't be opened: the problem screen is already showing (Repo.problem), not a crash (TC-SHC-013)
+                if (runCatching { Repo.init(applicationContext) }.isFailure) return@launch
                 val next = com.dinam.app.widget.nextRoutine()
                 if (next != null) vm.startRoutine(next.id) else vm.nav.selectTab(Route.Tab.Today)
             }

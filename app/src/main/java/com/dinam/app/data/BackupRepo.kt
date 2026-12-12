@@ -38,18 +38,24 @@ object BackupRepo {
     suspend fun export(ctx: Context, uri: Uri) = withContext(Dispatchers.IO) {
         // a consistent, compacted snapshot (keeps user_version, so import knows the schema); works for any database, even in memory
         val file = File(importDir(ctx), "export-snapshot.db").apply { delete() }
-        Repo.db.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf<Any>(file.path))
-        val manifest = JSONObject().put("format", FORMAT).put("version", VERSION).put("db", DB_VERSION)
-            .put("app", BuildConfig.VERSION_NAME).put("exportedAt", nowMs())
-        val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("can't write to $uri")
-        stream.use { out ->
-            ZipOutputStream(out).use { z ->
-                z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.toString(2).toByteArray()); z.closeEntry()
-                z.putNextEntry(ZipEntry(DB_FILE)); file.inputStream().use { it.copyTo(z) }; z.closeEntry()
-                z.putNextEntry(ZipEntry("settings.json")); z.write(SettingsRepo.store.toJson().toString(2).toByteArray()); z.closeEntry()
+        try {
+            Repo.db.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf<Any>(file.path))
+            val manifest = JSONObject().put("format", FORMAT).put("version", VERSION).put("db", DB_VERSION)
+                .put("app", BuildConfig.VERSION_NAME).put("exportedAt", nowMs())
+            val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("can't write to $uri")
+            stream.use { out ->
+                ZipOutputStream(out).use { z ->
+                    z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.toString(2).toByteArray()); z.closeEntry()
+                    z.putNextEntry(ZipEntry(DB_FILE)); file.inputStream().use { it.copyTo(z) }; z.closeEntry()
+                    z.putNextEntry(ZipEntry("settings.json")); z.write(SettingsRepo.store.toJson().toString(2).toByteArray()); z.closeEntry()
+                }
             }
-        }
-        file.delete()
+        } catch (e: Exception) {
+            // no half-written or empty backup left behind for someone to restore later (TC-BKP-023); the caller says
+            // "Couldn't export"
+            runCatching { android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, uri) }
+            throw e
+        } finally { file.delete() }
         SettingsRepo.store.lastExport(nowMs())
     }
 
@@ -77,7 +83,7 @@ object BackupRepo {
         // open the copy with the app's own migrations: an older backup is upgraded here, a damaged one fails here
         val path = File(dir, "backup.db").path
         try {
-            val room = Room.databaseBuilder(ctx, Db::class.java, path).addMigrations(*ALL_MIGRATIONS).build()
+            val room = Room.databaseBuilder(ctx, Db::class.java, path).addMigrations(*ALL_MIGRATIONS).openHelperFactory(KeepDamagedFactory()).build()
             try {
                 val d = room.dao()
                 val info = Info(m.optLong("exportedAt"), m.optString("app"), d.routinesOnce().size, d.habitsOnce().count { it.id != WATER_ID },
@@ -174,6 +180,7 @@ object BackupRepo {
         val knownRoutines = routines + dao.versionsOnce().filter { it.kind == H_ROUTINE }.map { it.itemId }
         dao.skipsOnce().filter { it.momentId !in knownRoutines }.forEach { dao.delSkip(it.momentId, it.date); fixed++ }
         dao.activeOnce()?.let { if (it.momentId !in routines) { dao.clearActive(); fixed++ } }
+        dao.pausedOnce().filter { it.momentId !in routines }.forEach { dao.delActiveRow(it.id); fixed++ }
         Repo.touch(); return fixed
     }
 

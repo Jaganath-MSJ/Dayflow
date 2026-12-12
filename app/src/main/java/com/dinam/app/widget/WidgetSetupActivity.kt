@@ -47,7 +47,10 @@ class WidgetSetupActivity : ComponentActivity() {
             else -> Kind.Today
         }
         lifecycleScope.launch {
-            Repo.init(applicationContext)
+            if (runCatching { Repo.init(applicationContext) }.isFailure) {   // the app shows what's wrong, not a crash
+                startActivity(android.content.Intent(this@WidgetSetupActivity, com.dinam.app.MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); finish(); return@launch
+            }
             val start = SettingsRepo.store.widgetSetup(id)
             val prefs = SettingsRepo.current()
             val routines = Repo.dao.routinesOnce().filter { it.type == RoutineType.Routine }.sortedBy { it.usualTime ?: NO_TIME }

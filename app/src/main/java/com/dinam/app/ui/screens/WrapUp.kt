@@ -1,5 +1,9 @@
 package com.dinam.app.ui.screens
 
+import com.dinam.app.ui.nav.Route
+
+import kotlinx.coroutines.launch
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -83,9 +87,17 @@ fun WrapUpScreen(vm: Vm) {
                 }
             }
         }
+        // once: a quick second tap saved tomorrow's top 3 twice and closed a second page (TC-WRP-013)
+        var finished by remember { mutableStateOf(false) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         DfButton(stringResource(R.string.wrap_done_today), {
+            if (finished) return@DfButton
+            finished = true
             val lines = plan
-            vm.act { TaskRepo.saveTomorrowPlan(lines); DayRepo.wrapUp(today.toString()) }; vm.say(wrapped); vm.nav.back()
+            vm.act { TaskRepo.saveTomorrowPlan(lines); DayRepo.wrapUp(today.toString()) }; vm.say(wrapped)
+            // the page stays a moment, so a quick second tap lands on this button (ignored), not on what's under it
+            // (the runner's Good night, the tab bar)
+            scope.launch { kotlinx.coroutines.delay(350); vm.nav.close(Route.WrapUp) }
         }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Df.colors.bg).padding(Space.l))
     }
 }

@@ -37,7 +37,9 @@ import java.time.temporal.TemporalAdjusters
 /** A habit's page (RELEASE_1.1.0 §5): streak tiles, a per-week chart for 8 weeks, and the last 14 days (view only). */
 @Composable
 fun HabitPage(vm: Vm, id: String) {
-    val h = vm.habits.value.find { it.id == id } ?: run { LaunchedEffect(id) { vm.nav.back() }; return }
+    // closes only once the habits have loaded and this one is gone (deleted). Right after Android restarts the app the
+    // list is still empty for a moment, and the page used to close itself (TC-HAB-032)
+    val h = vm.habits.value.find { it.id == id } ?: run { if (vm.habitsLoaded) LaunchedEffect(id) { vm.nav.back() }; return }
     val water = h.id == WATER_ID
     val today = vm.appDate(); val stats = vm.habitStats(h); val ks = vm.kindSetup()
     val planned = { d: LocalDate -> vm.habitPlannedOn(h, d, ks) }

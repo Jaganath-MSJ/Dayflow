@@ -16,6 +16,7 @@ import com.dinam.app.ui.nav.sheetOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
@@ -51,7 +52,9 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
     /** The settings (theme, welcome) have loaded: the launch screen can go (P7). */
     var ready by mutableStateOf(false); private set
     init { viewModelScope.launch { runCatching { SettingsRepo.store.flow.first() }; ready = true } }
-    val habits = HabitRepo.habits.asState(emptyList())
+    /** The habits have been read once (until then [habits] is empty, not "no habits"). */
+    var habitsLoaded by mutableStateOf(false); private set
+    val habits = HabitRepo.habits.onEach { habitsLoaded = true }.asState(emptyList())
     val logs = windowed { Repo.dao.logsSince(it) }.asState(emptyList())
     val tasks = kotlinx.coroutines.flow.combine(windowFrom, allTasks) { f, all -> f to all }
         .flatMapLatest { (f, all) -> if (all) Repo.dao.tasks() else Repo.dao.liveTasks(startMs(f)) }.asState(emptyList())
@@ -135,7 +138,8 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
     init { viewModelScope.launch {
         // a failure is in Repo.problem (the database problem screen), not a crash (A6)
         if (runCatching { Repo.init(getApplication()) }.isFailure) return@launch
-        if (!SettingsRepo.current().welcomeDone) nav.open(Route.Welcome)
+        // not again when Android brought the welcome back itself, with its Add medicine page on top (TC-WEL-023)
+        if (!SettingsRepo.current().welcomeDone && Route.Welcome !in nav.backStack) nav.open(Route.Welcome)
     } }
     // a write that failed: say so instead of crashing or doing nothing (A6)
     init { viewModelScope.launch { Repo.writeErrors.collect { say(getApplication<Application>().getString(com.dinam.app.R.string.err_save)) } } }

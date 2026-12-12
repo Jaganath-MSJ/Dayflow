@@ -18,13 +18,14 @@ fun onDays(days: String, dow: Int) = uncsv(days).contains(dow.toString())
  * Until this hour the routine day is still yesterday.
  */
 const val ROUTINE_DAY_ENDS_AT_HOUR = 4
-private const val ROUTINE_SHIFT_MS = ROUTINE_DAY_ENDS_AT_HOUR * 3_600_000L
 /** The day a routine run at [ms] counts for (yyyy-MM-dd). The app day: Today, habits, water and tasks all use it. */
-fun routineDay(ms: Long = nowMs()): String = localOf(ms - ROUTINE_SHIFT_MS).toLocalDate().toString()
+// 4 am on the wall clock, not 4 hours of real time: on a daylight-saving day they differ by an hour, and the app
+// day has to agree with rules.appDay (Progress's Edit) and with what the clock shows (TC-FIX-017)
+fun routineDay(ms: Long = nowMs()): String = localOf(ms).minusHours(ROUTINE_DAY_ENDS_AT_HOUR.toLong()).toLocalDate().toString()
 /** The app day after [routineDay] ("Tomorrow" in the wrap-up and task moves). */
 fun routineTomorrow(): String = java.time.LocalDate.parse(routineDay()).plusDays(1).toString()
 /** Weekday (0 = Sunday) of [routineDay]. */
-fun routineDow(ms: Long = nowMs()): Int = dowOf(localOf(ms - ROUTINE_SHIFT_MS).toLocalDate())
+fun routineDow(ms: Long = nowMs()): Int = dowOf(localOf(ms).minusHours(ROUTINE_DAY_ENDS_AT_HOUR.toLong()).toLocalDate())
 
 /** Progress for one day: [credit] earned out of [items]; [full] items fully done ("x of y done"). Every item is worth 1. */
 data class DayScore(val credit: Double, val items: Int, val full: Int = 0) {
@@ -48,7 +49,8 @@ fun doneBy(x: Task, day: String): Boolean = doneBy(x, appDayEndMs(day))
 /** [doneBy] with the end of the app day already worked out (dayScore asks for every task). */
 fun doneBy(x: Task, dayEndMs: Long): Boolean = x.done && x.repeat == Repeat.None && (x.doneAt == null || x.doneAt < dayEndMs)
 /** The first moment after the app day [day] ("yyyy-MM-dd"): 4 am the next calendar day. routineDay(ms) <= day exactly when ms < this. */
-fun appDayEndMs(day: String): Long = com.dinam.app.startOfDayMs(java.time.LocalDate.parse(day).plusDays(1).toString()) + ROUTINE_SHIFT_MS
+fun appDayEndMs(day: String): Long = java.time.LocalDate.parse(day).plusDays(1).atTime(ROUTINE_DAY_ENDS_AT_HOUR, 0)
+    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 /**
  * The day score (RELEASE_1.1.0 §3) — one rule for Today, the widget and Progress. Each item is worth 1:
