@@ -1,5 +1,7 @@
 package com.dinam.app.ui.screens
 
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -97,6 +99,18 @@ fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier
             else androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
         decorator = { inner -> Box(Modifier.padding(horizontal = padH)) { if (state.text.isEmpty()) Text(hint, style = Df.type.body,
             color = c.mut); inner() } })
+}
+
+/**
+ * Gives this field the focus (and the keyboard) when it has just been added with "+ Add item", so typing goes into the
+ * new item, not the one typed in before (Dec 2026). [done] clears the "new" mark once it has the focus.
+ */
+@Composable
+fun Modifier.focusWhenNew(isNew: Boolean, done: () -> Unit): Modifier {
+    if (!isNew) return this
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(50); runCatching { fr.requestFocus() }; done() }
+    return this.focusRequester(fr)
 }
 
 /** The prototype's floating "+ New …" button. */
@@ -281,6 +295,7 @@ private fun ColourPicker(current: String, pick: (String) -> Unit) {
 /** A routine's checklist: drag to reorder (or the accessibility actions), text, minutes, remove, add. */
 @Composable
 private fun StepsEditor(steps: List<StepDraft>, total: Int?, set: (List<StepDraft>) -> Unit) {
+    var newStep by remember { mutableStateOf<String?>(null) }   // the step just added: it gets the focus
     // a narrow phone or large text: the drag hint goes under the heading and each step's minutes under its name, so
     // nothing wraps a letter at a time ("Checklis / t", "mi / n") or cuts the step name (TC-RUN-047)
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -318,7 +333,7 @@ private fun StepsEditor(steps: List<StepDraft>, total: Int?, set: (List<StepDraf
                         }
                         Column(Modifier.weight(1f)) {
                             PlainField(s.text, { t -> set(steps.map { if (it.id == s.id) it.copy(text = t.replace('\n', ' ')) else it }) },
-                                stringResource(R.string.routine_item_n, i + 1), wrap = narrow)
+                                stringResource(R.string.routine_item_n, i + 1), Modifier.focusWhenNew(s.id == newStep) { newStep = null }, wrap = narrow)
                             if (narrow) Box(Modifier.padding(bottom = Space.xs)) { minutes() }
                         }
                         if (!narrow) minutes()
@@ -329,7 +344,7 @@ private fun StepsEditor(steps: List<StepDraft>, total: Int?, set: (List<StepDraf
             }
         }
     }
-    DfTextButton("+ " + stringResource(R.string.routine_add_item), { set(steps + StepDraft(uid(), "", "")) })
+    DfTextButton("+ " + stringResource(R.string.routine_add_item), { val n = StepDraft(uid(), "", ""); newStep = n.id; set(steps + n) })
     Text(stringResource(R.string.routine_minutes_hint), style = Df.type.caption, color = Df.colors.mut)
 }
 

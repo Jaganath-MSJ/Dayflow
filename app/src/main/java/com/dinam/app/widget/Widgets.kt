@@ -243,7 +243,7 @@ abstract class SetupReceiver : GlanceAppWidgetReceiver() {
 
 /** Opens the app at a page (see notify.Open), or starts a routine. */
 private fun openApp(open: String = Open.TODAY, routine: String = "", arg: String = "") =
-    actionStartActivity<MainActivity>(actionParametersOf(OPEN to open, MOMENT to routine, ARG to arg))
+    actionStartActivity<OpenShortcutActivity>(actionParametersOf(OPEN to open, MOMENT to routine, ARG to arg))   // vouches for it (TC-SEC-004)
 
 
 // ───────────────────────────── Today ─────────────────────────────

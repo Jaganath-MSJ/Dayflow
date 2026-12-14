@@ -441,7 +441,9 @@ fun EmojiGrid(selected: String, onPick: (String) -> Unit) {
 /** A task, read-only (RELEASE_1.1.0 §6): a checklist ticks here; a note has Mark done. Edit only from Plan. */
 @Composable
 private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Unit) {
-    val t = vm.tasks.value.find { it.id == id } ?: return SheetGone(vm)
+    // closes only once the tasks have loaded and this one isn't there: opened from a widget with Dinam swiped away, the
+    // list is still empty for a moment and the sheet used to close before the steps showed (TC-WID-033)
+    val t = vm.tasks.value.find { it.id == id } ?: return if (vm.tasksLoaded) SheetGone(vm) else Unit
     val its = vm.itemsOf(t.id); val list = t.kind == TaskKind.Checklist && its.isNotEmpty()
     val place = vm.routines.value.find { it.id == t.placeId }
     val listDone = stringResource(R.string.checklist_done_toast)

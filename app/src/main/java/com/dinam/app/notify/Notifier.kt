@@ -63,8 +63,9 @@ object Notifier {
 
     /** Opens the app: [open] is one of [Open]; [routine] starts that routine; [arg] e.g. the date for the kind sheet. */
     fun open(ctx: Context, open: String = Open.TODAY, routine: String = "", arg: String = ""): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java).putExtra("open", open).putExtra("moment", routine).putExtra("arg", arg)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // through the pass-through activity, which vouches for the intent (TC-SEC-004)
+        val i = Intent(ctx, com.dinam.app.widget.OpenShortcutActivity::class.java).putExtra("open", open).putExtra("moment", routine).putExtra("arg", arg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(ctx, (open + routine + arg).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -85,7 +86,7 @@ object Notifier {
             Kind.Med -> {
                 val snoozeMin = Repo.dao.medsOnce().find { n.ref.startsWith(it.id + "@") }?.snoozeMin ?: 10
                 b.addAction(0, ctx.getString(R.string.n_taken), action(ctx, A.MED, n.key, n.date, n.ref)); snooze(snoozeMin)
-                b.setCategory(NotificationCompat.CATEGORY_ALARM)
+                // no alarm category: Do Not Disturb silences a dose like any reminder (decided 12 Dec 2026, TC-NOT-008)
             }
             Kind.Task -> {
                 val t = Repo.dao.task(n.ref)

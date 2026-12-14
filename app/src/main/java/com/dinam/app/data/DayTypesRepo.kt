@@ -19,6 +19,7 @@ object DayTypesRepo {
      */
     suspend fun applyPreset(key: String) = Repo.tx {
         val p = KIND_PRESETS[key] ?: return@tx
+        val oldIds = dao.kindsOnce().map { it.id }.toSet()
         dao.kindsOnce().forEach { dao.delKind(it.id) }
         dao.kindChangesOnce().forEach { dao.delKindChange(it.date) }
         p.kinds.forEachIndexed { i, k -> dao.putKind(DayKind(k.id, k.name, k.icon, i, k.newPaused)) }
@@ -26,8 +27,17 @@ object DayTypesRepo {
             val on = p.kinds.filter { it.isOn(itemKey) }.map { it.id }.toSet()
             return if (on.size == p.kinds.size || on.isEmpty()) null else storeKinds(on)
         }
-        dao.routinesOnce().filter { it.type == RoutineType.Routine }.forEach { dao.putRoutine(it.copy(kinds = kindsFor(keyOf(it)))) }
-        dao.habitsOnce().filter { it.id != WATER_ID }.forEach { dao.putHabit(it.copy(kinds = kindsFor(keyOf(it)))) }
+        // your own items (not from a suggestion) keep what you chose for the kinds both lists have; kinds new to you
+        // follow the list's default (decided 12 Dec 2026, TC-DTY-012: they used to be reset to the list's default)
+        fun ownKinds(stored: String?): String? {
+            val chosen = parseKinds(stored)   // null = on for every kind
+            val on = p.kinds.filter { k -> if (k.id in oldIds) chosen == null || k.id in chosen else k.isOn(null) }.map { it.id }.toSet()
+            return if (on.size == p.kinds.size || on.isEmpty()) null else storeKinds(on)
+        }
+        dao.routinesOnce().filter { it.type == RoutineType.Routine }.forEach {
+            val k = keyOf(it); dao.putRoutine(it.copy(kinds = if (k != null) kindsFor(k) else ownKinds(it.kinds))) }
+        dao.habitsOnce().filter { it.id != WATER_ID }.forEach {
+            val k = keyOf(it); dao.putHabit(it.copy(kinds = if (k != null) kindsFor(k) else ownKinds(it.kinds))) }
         SettingsRepo.store.usualWeek(p.usual); SettingsRepo.store.dayTypesOn(true); Repo.touch()
     }
 

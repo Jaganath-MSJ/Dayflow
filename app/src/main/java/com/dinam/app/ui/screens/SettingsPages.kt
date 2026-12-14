@@ -1,5 +1,7 @@
 package com.dinam.app.ui.screens
 
+import kotlinx.coroutines.flow.first
+
 import androidx.core.net.toUri
 import android.app.AlarmManager
 import android.content.Intent
@@ -390,8 +392,16 @@ fun BackupSettings(vm: Vm) {
             dismiss = stringResource(R.string.cancel) to { pending = null }, destructive = true)
     }
     if (confirmErase) DfDialog(stringResource(R.string.bk_erase_q), confirm = stringResource(R.string.bk_erase) to {
-        confirmErase = false; vm.act { Repo.resetAll(); SettingsRepo.store.welcome(false, emptyList()) }; vm.say(msgErased)
-        vm.nav.selectTab(Route.Tab.Today); vm.nav.open(Route.Welcome) },
+        confirmErase = false
+        // the welcome opens once the erase is done and the app sees the empty settings: opened at once, it took the old
+        // name into "Your name" and saved it again (TC-WEL-028)
+        vm.act {
+            Repo.resetAll(); SettingsRepo.store.welcome(false, emptyList())
+            kotlinx.coroutines.withTimeoutOrNull(3_000) {
+                androidx.compose.runtime.snapshotFlow { vm.prefs.value }.first { !it.welcomeDone && it.name.isEmpty() } }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                vm.say(msgErased); vm.nav.selectTab(Route.Tab.Today); vm.nav.open(Route.Welcome) }
+        } },
         onDismissRequest = { confirmErase = false }, text = stringResource(R.string.bk_erase_body),
         dismiss = stringResource(R.string.cancel) to { confirmErase = false }, destructive = true)
 }

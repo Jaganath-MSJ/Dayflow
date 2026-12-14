@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.dinam.app.data.*
 import com.dinam.app.notify.*
@@ -337,5 +338,76 @@ class TestCasesDeviceTest {
             .put("name", JSONObject().put("t", "s").put("v", "Asha")))
         val p = SettingsRepo.current()
         assertEquals(250, p.glassMl); assertEquals("Asha", p.name)
+    }
+
+    // ── Decided 12 Dec 2026 (observed cases) ──
+
+    /** Your own habit keeps its choice for the kinds both lists have when another suggested list is applied (TC-DTY-012). */
+    @Test fun dty012_aSuggestedListKeepsYourOwnHabitsChoices() = runBlocking {
+        DayTypesRepo.applyPreset("student")
+        dao.putHabit(Habit("g", "Guitar practice", "🎸", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 9,
+            com.dinam.app.rules.storeKinds(setOf("college", "exam"))))   // off on Holiday and Sick
+        DayTypesRepo.applyPreset("office")
+        assertEquals(setOf("office", "home", "travel"), com.dinam.app.rules.parseKinds(dao.habit("g")!!.kinds))
+    }
+
+    /** Medicine reminders respect Do Not Disturb: no alarm category (decided, TC-NOT-008). */
+    @Test fun not008_aMedicineReminderIsNotAnAlarm() = runBlocking {
+        TestData.putMed("m1", "Vit", "10:00"); val key = MedicineRepo.medNotifKey("m1", today(), "10:00")
+        runReminders(ctx, at(10, 5))
+        waitFor("the dose is posted") { nm.activeNotifications.any { it.id == nid(key) } }
+        assertNotEquals(android.app.Notification.CATEGORY_ALARM, nm.activeNotifications.first { it.id == nid(key) }.notification.category)
+    }
+
+    /** Another app opening Dinam with a routine id doesn't start it; Dinam's own way does (TC-SEC-004). */
+    @Test fun sec004_onlyDinamItselfCanStartARoutine() {
+        val outside = androidx.test.core.app.ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).putExtra("moment", "m-wake"))
+        Thread.sleep(1_500)
+        assertNull("not started from outside", runBlocking { dao.activeOnce() })
+        outside.close()
+        ctx.startActivity(Intent(ctx, com.dinam.app.widget.OpenShortcutActivity::class.java).putExtra("moment", "m-wake")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try { waitFor("started through Dinam's own way") { runBlocking { dao.activeOnce()?.momentId } == "m-wake" } }
+        finally {
+            // close the screen it opened, so it doesn't sit on top of the next tests' screens
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                androidx.test.runner.lifecycle.Stage.entries.forEach { st ->
+                    androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(st).forEach { it.finish() } }
+            }
+            Thread.sleep(800)
+        }
+    }
+
+    // ── The background refresh misbehaving (TC-DB-035, TC-DB-036) ──
+
+    /** A refresh that hangs: settle() gives up after SETTLE_TIMEOUT_MS, so a receiver still finishes in time. */
+    @Test fun db035_aRefreshThatHangsDoesNotHoldACallerForever() = runBlocking {
+        Repo.settle()
+        val old = Repo.effects
+        Repo.effects = object : SideEffects by old { override suspend fun afterWrite() { kotlinx.coroutines.delay(SETTLE_TIMEOUT_MS + 3_000) } }
+        try {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            Repo.touch(); Repo.settle()
+            val ms = android.os.SystemClock.elapsedRealtime() - t0
+            assertTrue("settle waited $ms ms", ms in SETTLE_TIMEOUT_MS until SETTLE_TIMEOUT_MS + 2_000)
+        } finally {
+            Repo.effects = old
+            Thread.sleep(4_000)   // let the hanging refresh end before the next test
+            Repo.settle()
+        }
+    }
+
+    /** A refresh that fails: the write is kept, nothing crashes, and the next write is refreshed again. */
+    @Test fun db036_aRefreshThatFailsKeepsTheWriteAndTheNextRefreshRuns() = runBlocking {
+        Repo.settle()
+        val old = Repo.effects; var calls = 0
+        Repo.effects = object : SideEffects by old { override suspend fun afterWrite() { calls++; error("refresh failed on purpose") } }
+        try {
+            WaterRepo.addMl(250); Repo.settle()
+            assertEquals(250, WaterRepo.ml()); assertTrue("the refresh ran", calls >= 1)
+            val before = Repo.refreshCount
+            WaterRepo.addMl(250); Repo.settle()
+            assertEquals(500, WaterRepo.ml()); assertTrue("the next write was refreshed too", Repo.refreshCount > before)
+        } finally { Repo.effects = old; Repo.settle() }
     }
 }

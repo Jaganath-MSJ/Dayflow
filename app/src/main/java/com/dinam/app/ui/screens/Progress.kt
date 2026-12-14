@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -107,7 +108,10 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
         // done" was squeezed to a letter per line and Edit cut to "E d" (TC-A11Y-007)
         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(sc.pct?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink)
+            // a day with nothing planned shows "—"; TalkBack says what it means (TC-A11Y-012)
+            val noScore = stringResource(R.string.pr_no_score)
+            Text(sc.pct?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink,
+                modifier = if (sc.pct == null) Modifier.semantics { contentDescription = noScore } else Modifier)
             Spacer(Modifier.width(Space.s))
             Text(stringResource(R.string.pr_x_of_y_done, sc.full, sc.items), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.weight(1f))
             if (!big) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) { extras() }

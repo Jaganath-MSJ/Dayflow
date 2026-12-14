@@ -6,15 +6,26 @@ import androidx.activity.ComponentActivity
 import com.dinam.app.MainActivity
 
 /**
- * The "Start the next routine" and "Add a task" app-icon shortcuts. Android starts static shortcuts with "clear task",
- * which closed whatever Dinam had open, an unsaved task editor included (TC-SHC-010). This passes the shortcut on to
- * the Dinam already open, so its pages stay and the new one opens on top (Back returns to the draft). No UI.
+ * Every way Dinam opens itself: notifications, widgets and the "Start the next routine" / "Add a task" app-icon
+ * shortcuts (no UI).
+ * - Shortcuts: Android starts static shortcuts with "clear task", which closed whatever Dinam had open, an unsaved
+ *   task editor included (TC-SHC-010). This passes them on to the Dinam already open; the new page opens on top.
+ * - Starting a routine: MainActivity has to be exported (it's the launcher icon), so any app could open it asking to
+ *   start a routine (TC-SEC-004). This activity isn't exported, so only Dinam's own notifications, widgets and
+ *   shortcuts reach it, and it adds [LaunchToken]; MainActivity starts a routine only with that token.
  */
 class OpenShortcutActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startActivity(Intent(this, MainActivity::class.java).replaceExtras(intent.extras)
+        startActivity(Intent(this, MainActivity::class.java).replaceExtras(intent.extras).putExtra(LaunchToken.EXTRA, LaunchToken.value)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()
     }
+}
+
+/** A secret that exists only in this app's memory: proof that an intent came through [OpenShortcutActivity]. */
+object LaunchToken {
+    const val EXTRA = "dinam_launch"
+    val value: String = java.util.UUID.randomUUID().toString()
+    fun trusted(i: Intent) = i.getStringExtra(EXTRA) == value
 }

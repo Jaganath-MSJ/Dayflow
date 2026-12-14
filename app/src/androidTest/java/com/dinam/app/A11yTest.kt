@@ -86,6 +86,11 @@ class A11yTest {
         compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("done today", substring = true).fetchSemanticsNodes().isNotEmpty() }
 
         Route.Tab.entries.forEach { t -> ui { nav.selectTab(t) }; check("tab ${t.name}") }
+        // Progress has three views; the tab above shows Day. Week and Month too (TC-A11Y-002)
+        ui { nav.selectTab(Route.Tab.Progress) }; idle()
+        compose.onNodeWithText("Week", useUnmergedTree = true).performClick(); check("Progress › Week")
+        compose.onNodeWithText("Month", useUnmergedTree = true).performClick(); check("Progress › Month")
+        compose.onNodeWithText("Day", useUnmergedTree = true).performClick(); idle()
         ui { nav.selectTab(Route.Tab.Today) }
 
         page(Route.Settings, "Settings")

@@ -58,8 +58,11 @@ class MainActivity : ComponentActivity() {
     /** A notification, widget or shortcut opened the app: start a routine, or open a page (see notify.Open). */
     private fun handleIntent(i: Intent) {
         val id = i.getStringExtra("moment"); val open = i.getStringExtra("open"); val arg = i.getStringExtra("arg").orEmpty()
-        i.removeExtra("moment"); i.removeExtra("open")
-        if (!id.isNullOrBlank()) { vm.startRoutine(id); return }
+        // only Dinam's own notifications, widgets and shortcuts may start a routine; another app opening Dinam with a
+        // routine id just opens it (TC-SEC-004, see OpenShortcutActivity)
+        val trusted = com.dinam.app.widget.LaunchToken.trusted(i)
+        i.removeExtra("moment"); i.removeExtra("open"); i.removeExtra(com.dinam.app.widget.LaunchToken.EXTRA)
+        if (!id.isNullOrBlank()) { if (trusted) vm.startRoutine(id); return }
         when (open) {
             Open.WRAP -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.openFromOutside(Route.WrapUp) }
             Open.RUNNER -> vm.runner = true
@@ -68,7 +71,7 @@ class MainActivity : ComponentActivity() {
             Open.TODAY -> vm.nav.selectTab(Route.Tab.Today)
             Open.NEW_TASK -> vm.nav.openFromOutside(Route.TaskEdit(null))   // on top of what's open (TC-SHC-010), under the welcome
             // the shortcut can arrive before Vm has loaded, so read the database directly
-            Open.NEXT -> lifecycleScope.launch {
+            Open.NEXT -> if (trusted) lifecycleScope.launch {
                 // the data can't be opened: the problem screen is already showing (Repo.problem), not a crash (TC-SHC-013)
                 if (runCatching { Repo.init(applicationContext) }.isFailure) return@launch
                 val next = com.dinam.app.widget.nextRoutine()

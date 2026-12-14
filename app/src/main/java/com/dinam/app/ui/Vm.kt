@@ -56,8 +56,13 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
     var habitsLoaded by mutableStateOf(false); private set
     val habits = HabitRepo.habits.onEach { habitsLoaded = true }.asState(emptyList())
     val logs = windowed { Repo.dao.logsSince(it) }.asState(emptyList())
+    /**
+     * The tasks have been read once (until then [tasks] is empty, not "no tasks"). Declared before [tasks]: its loader
+     * sets this, and with the data already cached it runs before later properties exist (a crash in testing).
+     */
+    var tasksLoaded by mutableStateOf(false); private set
     val tasks = kotlinx.coroutines.flow.combine(windowFrom, allTasks) { f, all -> f to all }
-        .flatMapLatest { (f, all) -> if (all) Repo.dao.tasks() else Repo.dao.liveTasks(startMs(f)) }.asState(emptyList())
+        .flatMapLatest { (f, all) -> if (all) Repo.dao.tasks() else Repo.dao.liveTasks(startMs(f)) }.onEach { tasksLoaded = true }.asState(emptyList())
     val items = kotlinx.coroutines.flow.combine(windowFrom, allTasks) { f, all -> f to all }
         .flatMapLatest { (f, all) -> if (all) Repo.dao.items() else Repo.dao.liveItems(startMs(f)) }.asState(emptyList())
     /** The first day with any history (Progress can go back to it), from the database rather than the window. */
@@ -134,6 +139,19 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
         set(v) { if (v) nav.open(Route.Runner) else nav.close(Route.Runner) }
     /** Minutes since midnight, refreshed every 30 s: time-based UI (Up next, greeting, the arc, the app day) recomposes on it. */
     var minute by mutableIntStateOf(nowMin()); private set
+    /** The clock or time zone changed: the screens move to the new time at once, not at the next 30 s tick (TC-RUN-044). */
+    private val timeChanged = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            java.util.TimeZone.setDefault(null)   // read the new zone, not a cached one
+            minute = nowMin(); viewModelScope.launch { Repo.touch() }   // widgets and reminders too
+        }
+    }
+    init {
+        androidx.core.content.ContextCompat.registerReceiver(getApplication(), timeChanged, android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED); addAction(android.content.Intent.ACTION_TIME_CHANGED)
+        }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    override fun onCleared() { runCatching { getApplication<Application>().unregisterReceiver(timeChanged) } }
     // first run: the welcome screens (RELEASE_1.1.0 §2)
     init { viewModelScope.launch {
         // a failure is in Repo.problem (the database problem screen), not a crash (A6)

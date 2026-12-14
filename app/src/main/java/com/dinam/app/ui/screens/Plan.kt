@@ -36,6 +36,7 @@ import com.dinam.app.rules.dowOf
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
 import com.dinam.app.ui.icons.ChevronLeft
+import com.dinam.app.ui.icons.DragHandle
 import com.dinam.app.ui.icons.ChevronRight
 import com.dinam.app.ui.nav.Route
 import java.time.DayOfWeek
@@ -274,6 +275,50 @@ private fun RowScope.DayCell(vm: Vm, d: LocalDate, today: LocalDate, selected: B
     }
 }
 
+/**
+ * The task editor's checklist, laid out like a routine's (Routines.kt StepsEditor): drag a handle to reorder (or
+ * TalkBack's Move up / Move down), type, remove; no tick boxes here, items are ticked in the task's view (Dec 2026).
+ * A new item gets the focus.
+ */
+@Composable
+private fun ChecklistEditor(items: List<ItemDraft>, set: (List<ItemDraft>) -> Unit) {
+    var newItem by remember { mutableStateOf<String?>(null) }   // the item just added: it gets the focus
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val widthDp = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() }
+    val narrow = widthDp.value / density.fontScale < 300
+    if (narrow) Column(Modifier.padding(top = Space.l, bottom = Space.s)) {
+        Text(stringResource(R.string.routine_checklist), style = Df.type.titleSmall, color = Df.colors.ink)
+        Text(stringResource(R.string.routine_drag_hint), style = Df.type.caption, color = Df.colors.mut)
+    } else Row(Modifier.padding(top = Space.l, bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.routine_checklist), style = Df.type.titleSmall, color = Df.colors.ink, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.routine_drag_hint), style = Df.type.caption, color = Df.colors.mut)
+    }
+    DfCard(padding = PaddingValues(horizontal = Space.xs, vertical = 2.dp)) {
+        sh.calvin.reorderable.ReorderableColumn(items, onSettle = { from, to -> set(items.toMutableList().apply { add(to, removeAt(from)) }) }) { i, d, dragging ->
+            androidx.compose.runtime.key(d.id) {
+                ReorderableItem {
+                    val moveUp = stringResource(R.string.routine_move_up); val moveDown = stringResource(R.string.routine_move_down)
+                    Row(Modifier.fillMaxWidth().background(if (dragging) Df.colors.surf2 else Df.colors.surf).semantics {
+                        customActions = listOfNotNull(
+                            if (i > 0) CustomAccessibilityAction(moveUp) { set(items.toMutableList().apply { add(i - 1, removeAt(i)) }); true } else null,
+                            if (i < items.lastIndex) CustomAccessibilityAction(moveDown) { set(items.toMutableList().apply { add(i + 1, removeAt(i)) }); true } else null)
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Icon(Icons.Filled.DragHandle, stringResource(R.string.routine_drag_desc, d.text),
+                            tint = Df.colors.mut, modifier = Modifier.draggableHandle().size(Size.touch).padding(12.dp))
+                        Box(Modifier.weight(1f)) {
+                            PlainField(d.text, { v -> set(items.map { if (it.id == d.id) it.copy(text = v.replace('\n', ' ')) else it }) },
+                                stringResource(R.string.routine_item_n, i + 1), Modifier.focusWhenNew(d.id == newItem) { newItem = null }, wrap = narrow)
+                        }
+                        DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, d.text),
+                            { set(items.filter { it.id != d.id }) }, tint = Df.colors.mut)
+                    }
+                }
+            }
+        }
+    }
+    DfTextButton("+ " + stringResource(R.string.routine_add_item), { val n = ItemDraft(uid(), "", false); newItem = n.id; set(items + n) })
+}
+
 /** An editable checklist item. */
 private data class ItemDraft(val id: String, val text: String, val done: Boolean)
 private val ItemDraftsSaver = rowsSaver<ItemDraft>({ listOf(it.id, it.text, it.done.toString()) }, { ItemDraft(it[0], it[1], it[2].toBoolean()) })
@@ -319,21 +364,7 @@ fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
             Spacer(Modifier.height(Space.m))
             DfSegmented(listOf(TaskKind.Note to stringResource(R.string.task_note), TaskKind.Checklist to stringResource(R.string.task_checklist)), t.kind, {
                 t = t.copy(kind = it); if (it == TaskKind.Checklist && items.isEmpty()) items = listOf(ItemDraft(uid(), "", false)) })
-            if (t.kind == TaskKind.Checklist) {
-                DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.xs, vertical = 2.dp)) {
-                    items.forEachIndexed { i, d ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DfCheck(d.done, { v -> items = items.map { if (it.id == d.id) it.copy(done = v) else it } },
-                                d.text.ifBlank { stringResource(R.string.routine_item_n, i + 1) })
-                            Box(Modifier.weight(1f)) { PlainField(d.text,
-                                { v -> items = items.map { if (it.id == d.id) it.copy(text = v) else it } }, stringResource(R.string.routine_item_n, i + 1)) }
-                            DfIconButton(Icons.Filled.Close, stringResource(R.string.routine_remove_item, d.text),
-                                { items = items.filter { it.id != d.id } }, tint = Df.colors.mut)
-                        }
-                    }
-                    DfTextButton("+ " + stringResource(R.string.routine_add_item), { items = items + ItemDraft(uid(), "", false) })
-                }
-            }
+            if (t.kind == TaskKind.Checklist) ChecklistEditor(items) { items = it }
             Label(stringResource(R.string.task_date))
             FlowRowCompat {
                 val tm = today.plusDays(1).toString()
