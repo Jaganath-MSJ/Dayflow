@@ -410,4 +410,86 @@ class TestCasesDeviceTest {
             assertEquals(500, WaterRepo.ml()); assertTrue("the next write was refreshed too", Repo.refreshCount > before)
         } finally { Repo.effects = old; Repo.settle() }
     }
+
+    // ── 14 Dec 2026: running notification and finished routines ──
+
+    /** Swiped away, the running notification isn't posted again by the next pass; continuing the routine brings it back. */
+    @Test fun run050_aSwipedAwayRunningNotificationStaysAway() = runBlocking {
+        RoutineRepo.startRoutine("m-office"); Notifier.updateRunning(ctx)
+        waitFor("running notification posted") { nm.activeNotifications.any { it.id == RUNNING_NOTIF_ID } }
+        val a = dao.activeOnce()!!
+        handleAction(ctx, A.RUN_DISMISSED, "run:${a.startedAt}", today(), "")   // what swiping it away sends
+        nm.cancel(RUNNING_NOTIF_ID)
+        Notifier.updateRunning(ctx); runReminders(ctx, at(10, 0)); Thread.sleep(500)
+        assertTrue("not posted again", nm.activeNotifications.none { it.id == RUNNING_NOTIF_ID })
+        RoutineRepo.startRoutine("m-office"); Repo.settle(); Notifier.updateRunning(ctx)
+        waitFor("back once the routine is opened again") { nm.activeNotifications.any { it.id == RUNNING_NOTIF_ID } }
+    }
+
+    /** Finishing a routine removes its posted "time for …" reminder (it stayed before). */
+    @Test fun not023_finishingARoutineRemovesItsReminder() = runBlocking {
+        val key = "r:m-office:${today()}:09:00"
+        runReminders(ctx, at(9, 5))
+        waitFor("routine reminder posted") { nm.activeNotifications.any { it.id == nid(key) } }
+        RoutineRepo.startRoutine("m-office"); RoutineRepo.finishRoutine(); Repo.settle()
+        waitFor("removed once the routine is finished") { nm.activeNotifications.none { it.id == nid(key) } }
+    }
+
+    // ── F-DAT-05: an import changes the data and the settings together, or neither ──
+
+    /** A backup whose settings file is broken: the import fails before anything changes. */
+    @Test fun dat05a_aBrokenSettingsFileChangesNothing() = runBlocking {
+        dao.putTask(task("backup-task")); SettingsRepo.store.name("Backup name")
+        val src = exported()
+        val bad = rewrite(src, "tc-badsettings.zip") { n, b -> if (n == "settings.json") n to "{ broken".toByteArray() else n to b }
+        dao.delTask("backup-task"); dao.putTask(task("phone-task")); SettingsRepo.store.name("Phone name")
+        assertTrue(BackupRepo.inspect(ctx, Uri.fromFile(bad)) is BackupRepo.Check.Ok)
+        assertTrue("the import fails", runCatching { BackupRepo.import(ctx) }.let { it.isFailure || it.getOrNull() == false })
+        assertNotNull("the phone's data is kept", dao.task("phone-task")); assertNull(dao.task("backup-task"))
+        assertEquals("the phone's settings are kept", "Phone name", SettingsRepo.current().name)
+    }
+
+    /** A good backup: data and settings both arrive. */
+    @Test fun dat05b_aGoodImportBringsDataAndSettingsTogether() = runBlocking {
+        dao.putTask(task("backup-task")); SettingsRepo.store.name("Backup name")
+        val src = exported()
+        dao.delTask("backup-task"); dao.putTask(task("phone-task")); SettingsRepo.store.name("Phone name")
+        assertTrue(BackupRepo.inspect(ctx, Uri.fromFile(src)) is BackupRepo.Check.Ok)
+        assertTrue(BackupRepo.import(ctx))
+        assertNotNull(dao.task("backup-task")); assertNull(dao.task("phone-task"))
+        assertEquals("Backup name", SettingsRepo.current().name)
+        assertTrue("nothing left pending", dao.notified().none { it.key.startsWith("import:") })
+    }
+
+    /** Stopped right after the data was copied: the next start applies the settings that came with it. */
+    @Test fun dat05c_anImportStoppedAfterTheCopyIsFinishedAtTheNextStart() = runBlocking {
+        SettingsRepo.store.name("Backup name"); val json = SettingsRepo.store.toJson().toString()
+        SettingsRepo.store.name("Phone name")
+        File(ctx.filesDir, "import-settings.json").writeText(json)
+        dao.putNotified(Notified("import:settings-pending", nowMs()))   // what the copy leaves when it commits
+        BackupRepo.finishImport(ctx)
+        assertEquals("Backup name", SettingsRepo.current().name)
+        assertFalse(File(ctx.filesDir, "import-settings.json").exists())
+        assertTrue(dao.notified().none { it.key.startsWith("import:") })
+    }
+
+    /** Stopped before the copy committed: the settings file is thrown away, the phone's settings stay. */
+    @Test fun dat05d_anImportStoppedBeforeTheCopyChangesNoSettings() = runBlocking {
+        SettingsRepo.store.name("Backup name"); val json = SettingsRepo.store.toJson().toString()
+        SettingsRepo.store.name("Phone name")
+        File(ctx.filesDir, "import-settings.json").writeText(json)   // no "pending" row: the copy never committed
+        BackupRepo.finishImport(ctx)
+        assertEquals("Phone name", SettingsRepo.current().name)
+        assertFalse(File(ctx.filesDir, "import-settings.json").exists())
+    }
+
+    // ── F-DAT-02: another app can open Dinam but can't make it act ──
+
+    @Test fun dat02_aBadDateFromAnotherAppDoesNotCrash() {
+        val outside = androidx.test.core.app.ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java)
+            .putExtra("open", "kind").putExtra("arg", "not-a-date"))
+        Thread.sleep(1_500)
+        assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, outside.state)
+        outside.close()
+    }
 }

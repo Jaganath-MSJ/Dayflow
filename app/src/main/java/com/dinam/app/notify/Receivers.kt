@@ -59,6 +59,10 @@ suspend fun handleAction(ctx: Context, action: String?, key: String, date: Strin
             if (dao.notified().none { it.key == once }) { dao.putNotified(Notified(once, nowMs())); MedicineRepo.snooze(key, minutes) }
         }
         A.DISMISS -> {}
+        A.RUN_DISMISSED -> {   // swiped away: don't post it again for this run (until the routine is opened)
+            key.removePrefix("run:").toLongOrNull()?.let { dao.putNotified(Notified(runDismissedKey(it), nowMs())) }
+            return
+        }
         A.RUN_DONE, A.RUN_SKIP, A.RUN_FINISH -> {
             val a = dao.activeOnce()
             if (a != null && key == "run:${a.startedAt}") when (action) {

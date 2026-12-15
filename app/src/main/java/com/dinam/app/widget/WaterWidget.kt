@@ -47,16 +47,23 @@ object WaterWidget {
      * tall; medium (amount and goal on one line) from 110 dp; the full layout from 160 dp, which it needs (TC-WID-010).
      * The wide entries let a wide, short-ish widget get the layout that fits its height, not the one-line one (TC-WID-009).
      */
-    internal fun views(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int): RemoteViews = RemoteViews(mapOf(
+    internal fun views(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int): RemoteViews {
+        val roomForTitle = ctx.resources.configuration.fontScale <= 1.1f   // the title fits at 110 dp only at normal text sizes
+        return RemoteViews(mapOf(
         SizeF(40f, 40f) to small(ctx, ml, glass, alpha),
         SizeF(150f, 40f) to short(ctx, ml, glass, alpha, "+$glass"),
         SizeF(220f, 40f) to short(ctx, ml, glass, alpha, ctx.getString(R.string.w_add, fmtMl(glass))),
-        SizeF(40f, 110f) to medium(ctx, ml, goal, glass, alpha),
-        SizeF(140f, 110f) to medium(ctx, ml, goal, glass, alpha),
-        SizeF(300f, 110f) to medium(ctx, ml, goal, glass, alpha),
+        // 110–129 dp: the title only at normal text sizes, so the + button always fits; from 130 dp always (14 Dec 2026)
+        SizeF(40f, 110f) to medium(ctx, ml, goal, glass, alpha, title = roomForTitle),
+        SizeF(140f, 110f) to medium(ctx, ml, goal, glass, alpha, title = roomForTitle),
+        SizeF(300f, 110f) to medium(ctx, ml, goal, glass, alpha, title = roomForTitle),
+        SizeF(40f, 130f) to medium(ctx, ml, goal, glass, alpha, title = true),
+        SizeF(140f, 130f) to medium(ctx, ml, goal, glass, alpha, title = true),
+        SizeF(300f, 130f) to medium(ctx, ml, goal, glass, alpha, title = true),
         SizeF(40f, 160f) to tall(ctx, ml, goal, glass, alpha, mlSp = 22f),
         SizeF(140f, 160f) to tall(ctx, ml, goal, glass, alpha, mlSp = 28f),
         SizeF(300f, 160f) to tall(ctx, ml, goal, glass, alpha, mlSp = 28f)))
+    }
 
     /**
      * Text sizes follow the phone's font size up to 1.3×: a widget's size doesn't grow with it, and at 200 % the goal,
@@ -78,14 +85,15 @@ object WaterWidget {
             add(ctx, glass, ctx.getString(R.string.w_add, fmtMl(glass)), 14f)
         }
 
-    private fun medium(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int) =
+    private fun medium(ctx: Context, ml: Int, goal: Int, glass: Int, alpha: Int, title: Boolean) =
         RemoteViews(ctx.packageName, R.layout.w_water_medium).apply {
             card(alpha)
             // no drop here: "1.25 L of 2 L" must fit one line at large font sizes (TC-WID-010)
             setTextViewText(R.id.w_ml, fmtMl(ml)); text(ctx, R.id.w_ml, 20f)
             setTextViewText(R.id.w_goal, ctx.getString(R.string.w_of, fmtMl(goal))); text(ctx, R.id.w_goal, 12f)
             setProgressBar(R.id.w_bar, 1000, (ml * 1000L / maxOf(1, goal)).toInt().coerceIn(0, 1000), false)
-            setOnClickPendingIntent(R.id.w_title, Notifier.open(ctx))
+            text(ctx, R.id.w_name, 13f); setViewVisibility(R.id.w_name, if (title) android.view.View.VISIBLE else android.view.View.GONE)
+            setOnClickPendingIntent(R.id.w_title, Notifier.open(ctx)); setOnClickPendingIntent(R.id.w_name, Notifier.open(ctx))
             add(ctx, glass, ctx.getString(R.string.w_add, fmtMl(glass)), 13f)
         }
 

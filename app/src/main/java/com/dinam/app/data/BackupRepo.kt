@@ -96,6 +96,13 @@ object BackupRepo {
     /** Replaces everything on the phone with the backup [inspect] checked. */
     suspend fun import(ctx: Context): Boolean = withContext(Dispatchers.IO) {
         val dir = importDir(ctx); val file = File(dir, "backup.db"); if (!file.exists()) return@withContext false
+        // F-DAT-05: the data and the settings change together or not at all. The settings file is read first (a bad one
+        // stops the import before anything changes) and kept in files/; the database copy marks itself "settings
+        // pending" in the same transaction, and finishImport applies them. Stopped after the copy, the next start
+        // finishes it; stopped before, the old data and settings are both kept
+        val settings = File(dir, "settings.json").takeIf { it.exists() }?.readText()
+        settings?.let { SettingsRepo.store.check(JSONObject(it)) }
+        pendingSettings(ctx).delete(); settings?.let { pendingSettings(ctx).writeText(it) }
         val db = Repo.db.openHelper.writableDatabase
         // The backup is read through its own read-only connection, not ATTACH: on Android 12 and 13 an ATTACH turns off
         // write-ahead logging, which reopens every connection (and empties an in-memory database).
@@ -129,17 +136,34 @@ object BackupRepo {
                         }
                     }
                 }
+                db.insert("notified", android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
+                    android.content.ContentValues().apply { put("nkey", IMPORT_PENDING); put("ts", nowMs()) })
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
         }
-        db.execSQL("VACUUM")   // the replaced rows' space goes back (R8)
         // these writes went round Room's own transactions: tell the screens' queries the tables changed
         Repo.db.invalidationTracker.refreshVersionsAsync()
-        File(dir, "settings.json").takeIf { it.exists() }?.let { SettingsRepo.store.fromJson(JSONObject(it.readText())) }
-        SettingsRepo.store.welcome(true, SettingsRepo.current().welcomeAnswers)   // a restored phone doesn't need the welcome again
+        finishImport(ctx)
+        // the replaced rows' space goes back (R8); only tidying, so a full phone doesn't fail the import (TC-BKP-026)
+        runCatching { db.execSQL("VACUUM") }.onFailure { com.dinam.app.logError("vacuum after import", it) }
         dir.listFiles()?.forEach { it.delete() }
         Repo.touch(); true
     }
+
+    /**
+     * The second half of an import: the settings that came with the data, once the data is in. Runs right after the
+     * copy, and at every start in case Android stopped Dinam in between (F-DAT-05). Does nothing when no import is
+     * pending; a settings file left from an import that never finished its copy is thrown away.
+     */
+    suspend fun finishImport(ctx: Context) = withContext(Dispatchers.IO) {
+        val pending = pendingSettings(ctx)
+        if (Repo.dao.notified().none { it.key == IMPORT_PENDING }) { pending.delete(); return@withContext }
+        pending.takeIf { it.exists() }?.let { SettingsRepo.store.fromJson(JSONObject(it.readText())) }
+        SettingsRepo.store.welcome(true, SettingsRepo.current().welcomeAnswers)   // a restored phone doesn't need the welcome again
+        Repo.dao.delNotified(IMPORT_PENDING); pending.delete()
+    }
+    private const val IMPORT_PENDING = "import:settings-pending"
+    private fun pendingSettings(ctx: Context) = File(ctx.filesDir, "import-settings.json")
 
     /**
      * The raw database files (main file and write-ahead log), zipped to [uri]. Used when the database can't be opened

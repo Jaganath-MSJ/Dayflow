@@ -22,11 +22,16 @@ const val CH_REMINDERS = "reminders"; const val CH_MEDICINE = "medicine"
 const val CH_RUNNING = "routine_running"; const val CH_SUMMARIES = "summaries"
 
 /** Button actions; each carries the reminder's key, its date and what it refers to. */
+/** Marks a run's notification as swiped away (a row in "notified", pruned after two days like the others). */
+fun runDismissedKey(startedAt: Long) = "rundismissed:$startedAt"
+
 object A {
     const val WATER = "df.WATER"; const val HABIT = "df.HABIT"; const val TASK = "df.TASK"; const val TASK_TOMORROW = "df.TASK_TOMORROW"
     const val MED = "df.MED"; const val SNOOZE = "df.SNOOZE"; const val NOT_TODAY = "df.NOT_TODAY"
     const val BED_LATER = "df.BED_LATER"; const val DISMISS = "df.DISMISS"
     const val RUN_DONE = "df.RUN_DONE"; const val RUN_SKIP = "df.RUN_SKIP"; const val RUN_FINISH = "df.RUN_FINISH"
+    /** The running routine's notification was swiped away (Android 14+ lets ongoing notifications be dismissed). */
+    const val RUN_DISMISSED = "df.RUN_DISMISSED"
 }
 
 /** What a tap on a notification opens in the app (MainActivity reads the "open" extra). */
@@ -133,6 +138,9 @@ object Notifier {
         val a = Repo.dao.activeOnce(); val p = SettingsRepo.current()
         val m = a?.let { Repo.dao.routine(it.momentId) }
         if (a == null || m == null || !p.liveLock || !p.notifications) { NotificationManagerCompat.from(ctx).cancel(RUNNING_NOTIF_ID); return }
+        // swiped away: it stays away until the routine is opened again; every reminder pass used to post it back,
+        // so after Finish later it came back every 10–15 minutes (decided 14 Dec 2026)
+        if (Repo.dao.notified().any { it.key == runDismissedKey(a.startedAt) }) { NotificationManagerCompat.from(ctx).cancel(RUNNING_NOTIF_ID); return }
         val ck = uncsv(a.checked).toSet(); val sk = uncsv(a.skipped).toSet()
         val its = Repo.dao.stepsOnce().filter { it.momentId == m.id }.sortedBy { it.sortOrder }
         val steps = its.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
@@ -152,6 +160,7 @@ object Notifier {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setProgress(maxOf(1, its.size), ck.size, false)
         val key = "run:${a.startedAt}"; val d = today()
+        b.setDeleteIntent(action(ctx, A.RUN_DISMISSED, key, d))
         if (curItem != null) {
             b.addAction(0, ctx.getString(R.string.n_done), action(ctx, A.RUN_DONE, key, d, curItem.id))
             b.addAction(0, ctx.getString(R.string.n_skip), action(ctx, A.RUN_SKIP, key, d, curItem.id))

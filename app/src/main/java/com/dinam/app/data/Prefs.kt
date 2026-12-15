@@ -171,16 +171,28 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         }
         return o
     }
-    /** Replaces every setting with the ones in [o] (from [toJson]). */
-    suspend fun fromJson(o: org.json.JSONObject) = set { p ->
-        p.clear()
-        o.keys().forEach { k -> val e = o.getJSONObject(k)
+    /** Replaces every setting with the ones in [o] (from [toJson]). All or nothing: a bad file changes nothing. */
+    suspend fun fromJson(o: org.json.JSONObject) { val apply = decode(o); set { p -> p.clear(); apply(p) } }
+    /**
+     * Reads a settings file without changing anything; throws when it can't be read. An import checks it before it
+     * touches the database (F-DAT-05: a bad file used to fail after the data had already been replaced).
+     */
+    fun check(o: org.json.JSONObject) { decode(o) }
+    private fun decode(o: org.json.JSONObject): (MutablePreferences) -> Unit {
+        // every value read now (a bad one throws here), written later in one edit
+        val sets = mutableListOf<(MutablePreferences) -> Unit>()
+        for (k in o.keys()) {
+            val e = o.getJSONObject(k)
             when (e.getString("t")) {
-                "b" -> p[booleanPreferencesKey(k)] = e.getBoolean("v"); "i" -> p[intPreferencesKey(k)] = e.getInt("v")
-                "l" -> p[longPreferencesKey(k)] = e.getLong("v"); "s" -> p[stringPreferencesKey(k)] = e.getString("v")
-                "f" -> p[floatPreferencesKey(k)] = e.getDouble("v").toFloat(); "d" -> p[doublePreferencesKey(k)] = e.getDouble("v")
+                "b" -> { val v = e.getBoolean("v"); sets += { p -> p[booleanPreferencesKey(k)] = v } }
+                "i" -> { val v = e.getInt("v"); sets += { p -> p[intPreferencesKey(k)] = v } }
+                "l" -> { val v = e.getLong("v"); sets += { p -> p[longPreferencesKey(k)] = v } }
+                "s" -> { val v = e.getString("v"); sets += { p -> p[stringPreferencesKey(k)] = v } }
+                "f" -> { val v = e.getDouble("v").toFloat(); sets += { p -> p[floatPreferencesKey(k)] = v } }
+                "d" -> { val v = e.getDouble("v"); sets += { p -> p[doublePreferencesKey(k)] = v } }
             }
         }
+        return { p -> sets.forEach { it(p) } }
     }
     suspend fun lastGlass(day: String, minute: Int) = set { it[K.lastGlass] = "$day|$minute" }
     suspend fun name(v: String) = set { it[K.name] = v }

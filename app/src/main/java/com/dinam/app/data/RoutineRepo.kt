@@ -30,15 +30,20 @@ object RoutineRepo {
      */
     suspend fun startRoutine(id: String) {
         if (closeOvernightRun()) Repo.touch()   // yesterday's open run is saved on its day, not replaced
-        if (dao.routine(id) == null || dao.activeOnce()?.momentId == id) return
+        if (dao.routine(id) == null) return
+        dao.activeOnce()?.takeIf { it.momentId == id }?.let { a ->
+            // opened again (Continue): a running notification swiped away earlier comes back
+            dao.delNotified(com.dinam.app.notify.runDismissedKey(a.startedAt)); Repo.touch(); return
+        }
         // each routine keeps its own ticks (decided Dec 2026, TC-RTN-008): the running one is set aside with its
         // ticks, skips and note, and a routine set aside earlier today continues where it was
         Repo.tx {
             dao.activeOnce()?.let { cur -> dao.putActive(cur.copy(id = pausedId(cur.momentId))) }
             val saved = dao.activeRow(pausedId(id))
-            if (saved != null) { dao.delActiveRow(saved.id); dao.putActive(saved.copy(id = "active")) }
+            if (saved != null) { dao.delActiveRow(saved.id); dao.putActive(saved.copy(id = "active")); dao.delNotified(com.dinam.app.notify.runDismissedKey(saved.startedAt)) }
             else dao.putActive(Active(momentId = id, startedAt = nowMs(), checked = "", note = ""))
         }
+        Repo.clearReminders("r:$id:")   // started: its "time for …" reminder is done with
         Repo.touch()
     }
     /** The row that keeps a routine's progress while another one runs. */
@@ -102,8 +107,12 @@ object RoutineRepo {
             val mins = ((now - pp.sleepStart) / 60000L).toInt().coerceAtLeast(1)
             dao.putSleep(SleepEntry(uid(), today(), pp.sleepStart, now, mins)); SettingsRepo.store.sleeping(false, 0L)
         }
-        dao.clearActive(); Repo.touch()
+        dao.clearActive()
+        clearRemindersOf(m.id)   // its "time for …" and "running late" notifications go with it (Dec 2026)
+        Repo.touch()
     }
+    /** Removes the reminders already posted for routine [id]: its usual-time reminder and the "running late" one. */
+    private suspend fun clearRemindersOf(id: String) { Repo.clearReminders("r:$id:"); Repo.clearReminders("late:$id:") }
     /**
      * A routine still running at midnight (Finish later, or never finished) is saved on the day it was started,
      * with the steps ticked so far, and the new day starts with nothing running (decided 6 Dec 2026, for every
