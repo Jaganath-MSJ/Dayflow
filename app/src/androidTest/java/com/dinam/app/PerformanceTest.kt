@@ -154,10 +154,16 @@ class PerformanceTest {
     @Test fun aBurstOfWritesRefreshesOnce() = runBlocking {
         Repo.settle()
         val changes = Repo.changes.value; val refreshes = Repo.refreshCount; val ml = WaterRepo.ml()
-        repeat(10) { WaterRepo.addMl(100) }   // well within the 300 ms wait
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        repeat(10) { WaterRepo.addMl(100) }
+        val took = android.os.SystemClock.elapsedRealtime() - t0
         Repo.settle()
         assertEquals("the screens saw every write", changes + 10, Repo.changes.value)
-        assertEquals("widgets and reminders refreshed once", refreshes + 1, Repo.refreshCount)
+        // one refresh for the burst; a second only if the writes themselves outlasted the refresh wait (a slow CI
+        // emulator took longer than REFRESH_DELAY_MS for 10 writes). Never one per write
+        val most = if (took < REFRESH_DELAY_MS) 1 else 2
+        val n = Repo.refreshCount - refreshes
+        assertTrue("widgets and reminders refreshed $n times for 10 writes in $took ms", n in 1..most)
         assertEquals(ml + 1000, WaterRepo.ml())
     }
 }

@@ -492,4 +492,64 @@ class TestCasesDeviceTest {
         assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, outside.state)
         outside.close()
     }
+
+    // ── 15 Dec 2026: sleep quiet hours, Before bed, Going to sleep, one pass at a time ──
+
+    /** Asleep: quiet until the wake-up time even if "I woke up" isn't finished (F-PLN-02 / F-REM-02). */
+    @Test fun rem083_sleepingQuietEndsAtTheWakeUpTime() = runBlocking {
+        val day = LocalDate.parse(routineDay())
+        val start = day.atTime(23, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        SettingsRepo.store.sleeping(true, start)
+        val p = SettingsRepo.current()
+        fun ms(h: Int, m: Int) = day.plusDays(1).atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertTrue("02:00 is quiet", isQuiet(p, 120, false, ms(2, 0)))
+        assertFalse("06:31 isn't, though I woke up wasn't finished", isQuiet(p, 391, false, ms(6, 31)))
+        atDay(day.plusDays(1), 10, 0); DayRepo.rollDay()
+        assertFalse("three hours after waking time the night is over", SettingsRepo.current().sleeping)
+    }
+
+    /** Without "I woke up", Going to sleep starts no sleep (no sleep hours, decided 15 Dec 2026). */
+    @Test fun rem084_withoutIWokeUpGoingToSleepStartsNoSleep() = runBlocking {
+        RoutineRepo.delete("m-wake")
+        RoutineRepo.startRoutine("m-sleep"); RoutineRepo.finishRoutine(); Repo.settle()
+        assertFalse(SettingsRepo.current().sleeping)
+    }
+
+    /** Deleting "I woke up" while asleep ends the sleep, so reminders aren't held. */
+    @Test fun rem084b_deletingIWokeUpWhileAsleepEndsIt() = runBlocking {
+        SettingsRepo.store.sleeping(true, nowMs())
+        RoutineRepo.delete("m-wake")
+        assertFalse(SettingsRepo.current().sleeping)
+    }
+
+    /** "In 15 min" on Before bed comes back even when it lands in quiet hours (F-REM-04). */
+    @Test fun rem073_beforeBedPutOffComesBackInQuietHours() = runBlocking {
+        dao.putHabit(habit("h1")); SettingsRepo.store.beforeBed(true, 15)   // sleep 23:00, Before bed 22:45
+        val d = routineDay(); val key = "bed:$d"
+        runReminders(ctx, at(22, 46)); assertTrue("posted at 22:46", key in keys())
+        handleAction(ctx, A.BED_LATER, key, d, "", 15)     // In 15 min: back at about 23:01, after the sleep time
+        atDay(LocalDate.parse(d), 23, 2); runReminders(ctx, nowLocal())
+        assertTrue("back at 23:02 although quiet hours began at 23:00", key in keys())
+    }
+
+    /** The "Going to sleep" reminder rings at the sleep time, the first quiet minute (F-REM-05). */
+    @Test fun rem059_theGoingToSleepReminderRings() = runBlocking {
+        val key = "r:m-sleep:${routineDay()}:23:00"
+        runReminders(ctx, at(23, 2))
+        assertTrue("posted at 23:02: ${keys()}", key in keys())
+        dao.wipeNotified(); runReminders(ctx, at(23, 40))
+        assertFalse("not 40 minutes late", key in keys())
+    }
+
+    /** Two passes at once post a reminder once (F-REM-07). */
+    @Test fun rem006_twoPassesAtOncePostOnce() = runBlocking {
+        TestData.putMed("m1", "Vit", "10:00"); val key = MedicineRepo.medNotifKey("m1", today(), "10:00")
+        kotlinx.coroutines.coroutineScope {
+            val a = async(kotlinx.coroutines.Dispatchers.IO) { runReminders(ctx, at(10, 1)) }
+            val b = async(kotlinx.coroutines.Dispatchers.IO) { runReminders(ctx, at(10, 1)) }
+            a.await(); b.await()
+        }
+        assertEquals(1, dao.notified().count { it.key == key })
+        assertEquals("a second claim is refused", -1L, dao.claimNotified(Notified(key, nowMs())))
+    }
 }

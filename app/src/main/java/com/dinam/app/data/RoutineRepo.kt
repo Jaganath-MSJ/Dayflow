@@ -102,7 +102,8 @@ object RoutineRepo {
         its.filter { !ck.contains(it.id) }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
         dao.putRoutine(m.copy(runs = m.runs + 1, lastRun = now))
         val pp = SettingsRepo.current()
-        if (m.mkey == "sleep") SettingsRepo.store.sleeping(true, now)
+        // asleep only when there is an "I woke up" to end it (decided 15 Dec 2026: without one, no sleep hours)
+        if (m.mkey == "sleep" && dao.routinesOnce().any { it.mkey == "wake" }) SettingsRepo.store.sleeping(true, now)
         if (m.mkey == "wake" && pp.sleeping) {
             val mins = ((now - pp.sleepStart) / 60000L).toInt().coerceAtLeast(1)
             dao.putSleep(SleepEntry(uid(), today(), pp.sleepStart, now, mins)); SettingsRepo.store.sleeping(false, 0L)
@@ -176,6 +177,8 @@ object RoutineRepo {
     /** Deletes a routine and its checklist; returns what Undo needs. Its past runs stay, so past days don't change. */
     suspend fun delete(id: String): (suspend () -> Unit)? {
         val m = dao.routine(id) ?: return null; val its = dao.stepsOnce().filter { it.momentId == id }
+        // "I woke up" or "Going to sleep" deleted: no sleep hours any more, so no "asleep" state left behind
+        if ((m.mkey == "wake" || m.mkey == "sleep") && SettingsRepo.current().sleeping) SettingsRepo.store.sleeping(false, 0L)
         if (dao.activeOnce()?.momentId == id) dao.clearActive()
         dao.delActiveRow(pausedId(id))
         dao.delRoutine(id); dao.delStepsOf(id); Repo.touch()

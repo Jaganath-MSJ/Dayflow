@@ -23,8 +23,14 @@ class QuietTest {
         assertTrue("but not the evening before bed", isQuiet(p, at(23, 30), wokeToday = true))
     }
 
-    @Test fun sleepingIsAlwaysQuietAndTheSwitchTurnsItOff() {
-        assertTrue("Going to sleep is running", isQuiet(p.copy(sleeping = true), at(15), wokeToday = true))
+    @Test fun sleepingIsQuietUntilTheWakeUpTimeAndTheSwitchTurnsItOff() {
+        // Going to sleep finished at 15:00 (a nap): quiet until the next wake-up time (06:30), not for ever (F-PLN-02)
+        val day = java.time.LocalDate.of(2026, 12, 10); val zone = java.time.ZoneId.systemDefault()
+        fun ms(d: java.time.LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val asleep = p.copy(sleeping = true, sleepStart = ms(day, 15))
+        assertTrue("asleep at 15:30", isQuiet(asleep, at(15) + 30, wokeToday = true, nowMs = ms(day, 15, 30)))
+        assertTrue("still asleep at 02:00", isQuiet(asleep, at(2), wokeToday = false, nowMs = ms(day.plusDays(1), 2)))
+        assertFalse("the wake-up time ends it, though I woke up wasn't finished", isQuiet(asleep, at(7), wokeToday = false, nowMs = ms(day.plusDays(1), 7)))
         assertFalse(isQuiet(p.copy(quietSleep = false), at(2), wokeToday = false))
         assertFalse(isQuiet(p.copy(quietSleep = false, sleeping = true), at(2), wokeToday = false))
     }

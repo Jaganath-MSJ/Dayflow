@@ -31,7 +31,7 @@ class AppLookTest {
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(ctx.packageName), 0).map { it.activityInfo.name }
     private fun night() = ctx.applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private fun waitFor(what: String, ok: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5_000
+        val end = System.currentTimeMillis() + 10_000
         while (!ok()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(100) }
     }
 
@@ -39,14 +39,16 @@ class AppLookTest {
         assertEquals(listOf("com.dinam.app.MainActivity"), launchers())
     }
 
-    @Test fun darkThemeUsesTheDarkLaunchScreen() {
-        AppLook.apply(ctx, Theme.Dark)
+    // The theme is set the way Settings › Look sets it: the stored setting, which the app applies (DinamApp). Calling
+    // AppLook.apply directly raced the app's own first apply of the stored theme at start-up (Dec 2026)
+    @Test fun darkThemeUsesTheDarkLaunchScreen() = runBlocking {
+        SettingsRepo.store.theme(Theme.Dark)
         waitFor("the app's resources are in night mode") { night() }
     }
 
-    @Test fun lightThemeUsesTheLightLaunchScreen() {
-        AppLook.apply(ctx, Theme.Dark); waitFor("dark first") { night() }
-        AppLook.apply(ctx, Theme.Light)
+    @Test fun lightThemeUsesTheLightLaunchScreen() = runBlocking {
+        SettingsRepo.store.theme(Theme.Dark); waitFor("dark first") { night() }
+        SettingsRepo.store.theme(Theme.Light)
         waitFor("the app's resources are in day mode") { !night() }
     }
 

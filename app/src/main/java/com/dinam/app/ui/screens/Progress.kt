@@ -163,13 +163,14 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
 @Composable
 private fun SleepWorkDay(vm: Vm, d: LocalDate) {
     if (!vm.prefs.value.trackSleepWork) return
+    val sleep = vm.sleepTracked(); val work = vm.workTracked(); if (!sleep && !work) return
     val n = vm.nightEnding(d); val w = vm.workOn(d)
     SecHead(stringResource(R.string.pr_sleep_work), trailing = stringResource(R.string.pr_from_routines))
     ListCard {
-        DfListRow(stringResource(R.string.pr_sleep),
+        if (sleep) DfListRow(stringResource(R.string.pr_sleep),
             subtitle = n?.let { "${fmtMinute(it.bed)} – ${fmtMinute(it.wake)}" } ?: stringResource(R.string.pr_not_tracked),
-            leading = { Emoji("😴") }, trailing = { Text(fmtHm(n?.minutes), style = Df.type.bodyStrong, color = Df.colors.night) })
-        DfListRow(stringResource(R.string.pr_work),
+            leading = { Emoji("😴") }, divider = work, trailing = { Text(fmtHm(n?.minutes), style = Df.type.bodyStrong, color = Df.colors.night) })
+        if (work) DfListRow(stringResource(R.string.pr_work),
             subtitle = w?.let { "${fmtMinute(it.start)} – ${fmtMinute(it.end)}" } ?: stringResource(R.string.pr_no_work),
             leading = { Emoji("💼") }, divider = false, trailing = { Text(fmtHm(w?.minutes), style = Df.type.bodyStrong, color = Df.colors.accText) })
     }
@@ -246,22 +247,26 @@ private fun MonthView(vm: Vm, today: LocalDate, moBack: Int, earlier: () -> Unit
     LaunchedEffect(first) { vm.needHistoryFrom(first) }
     val days = (0 until first.lengthOfMonth()).map { first.plusDays(it.toLong()) }
     val past = days.filter { !it.isAfter(today) }
-    val pct = past.map { vm.scoreOn(it).pct ?: 0 }
-    val avg = if (pct.isEmpty()) null else pct.average().toInt()
+    // a day with nothing planned ("—", e.g. before you started) has no score: it's left out of the average, as in Week
+    // (F-DAT-04, 15 Dec 2026)
+    val scores = past.map { vm.scoreOn(it).pct }
+    val pct = scores.map { it ?: 0 }
+    val scored = scores.filterNotNull()
+    val avg = if (scored.isEmpty()) null else scored.average().toInt()
     NavRow(first.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale())), true, moBack > 0, earlier, later)
     DfCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(avg?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink); Spacer(Modifier.width(Space.s))
-            Text(pluralStringResource(R.plurals.pr_month_avg, past.size, past.size), style = Df.type.caption, color = Df.colors.mut)
+            Text(pluralStringResource(R.plurals.pr_month_avg, scored.size, scored.size), style = Df.type.caption, color = Df.colors.mut)
         }
         BarChart(days.mapIndexed { i, d -> Bar(pct.getOrNull(i)?.toFloat() ?: 0f, if (d.dayOfMonth in setOf(1, 8, 15, 22, 29)) "${d.dayOfMonth}" else "",
-            desc = stringResource(R.string.pr_open_day, fmtLongDate(d), pct.getOrNull(i)?.let { "$it%" } ?: "—")) },
+            desc = stringResource(R.string.pr_open_day, fmtLongDate(d), scores.getOrNull(i)?.let { "$it%" } ?: "—")) },
             100f, Df.colors.acc, Modifier.padding(top = Space.m), height = 120, line = avg?.toFloat(),
             lineLabel = avg?.let { stringResource(R.string.pr_avg_line, it) }, onTap = { i -> if (!days[i].isAfter(today)) openDay(days[i]) })
         Text(stringResource(R.string.pr_tap_chart), style = Df.type.caption, color = Df.colors.mut)
     }
-    if (past.isNotEmpty()) {
-        val best = past.indices.maxBy { pct[it] }
+    if (scored.isNotEmpty()) {
+        val best = past.indices.filter { scores[it] != null }.maxBy { pct[it] }
         DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
             DfListRow(stringResource(R.string.pr_best_day), subtitle = fmtLongDate(past[best]), divider = false, onClick = { openDay(past[best]) },
                 trailing = { Text("${pct[best]}%", style = Df.type.title, color = Df.colors.ink) })
@@ -273,9 +278,10 @@ private fun MonthView(vm: Vm, today: LocalDate, moBack: Int, earlier: () -> Unit
 @Composable
 private fun SleepWorkSummary(vm: Vm, nights: List<Night?>, work: List<WorkDay?>, scope: String) {
     if (!vm.prefs.value.trackSleepWork) return
+    val sleepOn = vm.sleepTracked(); val workOn = vm.workTracked(); if (!sleepOn && !workOn) return
     val st = sleepWorkStats(nights.filterIndexed { i, _ -> i < nights.size }, work)
     SecHead(stringResource(R.string.pr_sleep_work), trailing = stringResource(R.string.pr_from_routines))
-    DfCard {
+    if (sleepOn) DfCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji("😴"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {
@@ -287,7 +293,7 @@ private fun SleepWorkSummary(vm: Vm, nights: List<Night?>, work: List<WorkDay?>,
         if (st.sleepAvg != null) Text(stringResource(R.string.pr_bed_up, fmtMinute(st.bedAvg), fmtMinute(st.wakeAvg), fmtHm(st.shortest), fmtHm(st.longest)),
             style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.xs))
     }
-    DfCard(Modifier.padding(top = Space.s)) {
+    if (workOn) DfCard(Modifier.padding(top = if (sleepOn) Space.s else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji("💼"); Spacer(Modifier.width(Space.s))
             Column(Modifier.weight(1f)) {

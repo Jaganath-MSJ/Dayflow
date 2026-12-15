@@ -39,6 +39,14 @@ class UiTest {
         compose.onAllNodesWithContentDescription(d, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
     private fun tab(name: String) = compose.onAllNodesWithText(name).onLast().performClick()
+    // Back and hiding the keyboard through the activity, not Espresso: Espresso first waits for the window to have
+    // focus, and on CI's slow emulator a system dialog ("… isn't responding") can hold it (Dec 2026)
+    private fun back() { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; compose.waitForIdle() }
+    private fun hideKeyboard() {
+        compose.runOnUiThread { val w = compose.activity.window
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime()) }
+        compose.waitForIdle()
+    }
 
     /** DB writes must be reflected on screen without any other UI interaction. */
     @Test fun addGlassUpdatesWaterAmount() {
@@ -60,16 +68,16 @@ class UiTest {
         waitText("Profile")
         compose.onNodeWithText("Water").performClick()
         waitText("Your glass or bottle")   // the real Water settings page (Phase 5)
-        androidx.test.espresso.Espresso.pressBack()
+        back()
         waitText("Profile")
-        androidx.test.espresso.Espresso.pressBack()
+        back()
         waitText("Up next")
     }
 
     /** Back from another tab goes to Today (not out of the app). */
     @Test fun backFromATabReturnsToToday() {
         tab("Progress"); waitText("Sleep and work")
-        androidx.test.espresso.Espresso.pressBack()
+        back()
         waitText("done today")
     }
 
@@ -81,7 +89,7 @@ class UiTest {
         compose.onNodeWithText("Count").performClick()
         val goal = compose.onNodeWithContentDescription("Goal")
         goal.performTextClearance(); goal.performTextInput("5")
-        androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
+        hideKeyboard()
         compose.onAllNodesWithText("Add habit").onLast().performScrollTo().performClick()
         compose.waitUntil(UI_WAIT_MS) { runBlocking { com.dinam.app.data.Repo.dao.habitsOnce().any { it.name == "Pages" } } }
         assertEquals(5, runBlocking { com.dinam.app.data.Repo.dao.habitsOnce().first { it.name == "Pages" }.goal })
@@ -92,7 +100,7 @@ class UiTest {
         tab("Plan"); waitText("Add task")
         compose.onNodeWithText("Add task").performClick(); waitText("New task")
         compose.onNodeWithContentDescription("Title").performTextInput("Dentist")
-        androidx.test.espresso.Espresso.closeSoftKeyboard(); compose.waitForIdle()
+        hideKeyboard()
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("Save").performClick()
         compose.waitUntil(UI_WAIT_MS) { runBlocking { com.dinam.app.data.Repo.dao.tasksOnce().any { it.title == "Dentist" } } }

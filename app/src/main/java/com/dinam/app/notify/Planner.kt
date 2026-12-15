@@ -4,6 +4,7 @@ import android.content.Context
 import com.dinam.app.*
 import com.dinam.app.R
 import com.dinam.app.data.*
+import kotlinx.coroutines.sync.withLock
 import com.dinam.app.rules.*
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -39,13 +40,25 @@ fun nid(key: String) = when {
 
 
 /** Is it quiet now? From finishing Going to sleep until I woke up; otherwise between the Profile sleep and wake-up times. */
-fun isQuiet(p: Prefs, minute: Int, wokeToday: Boolean): Boolean {
+fun isQuiet(p: Prefs, minute: Int, wokeToday: Boolean, nowMs: Long = com.dinam.app.nowMs()): Boolean {
     if (!p.quietSleep) return false
-    if (p.sleeping) return true
+    // asleep: quiet until the Profile wake-up time, even if "I woke up" isn't finished; forgetting it (or deleting it)
+    // used to keep every reminder silent for good (F-PLN-02 / F-REM-02, 15 Dec 2026)
+    if (p.sleeping && nowMs < sleepQuietUntil(p)) return true
     val sleep = tmin(p.sleep) ?: return false; val wake = tmin(p.wake) ?: return false
     val inNight = if (sleep < wake) minute in sleep until wake else minute >= sleep || minute < wake
     // finished I woke up before the wake-up time: the morning is no longer quiet
     return inNight && !(wokeToday && minute < wake)
+}
+
+/** When the quiet hours of a night that began with "Going to sleep" end: the first Profile wake-up time after it. */
+fun sleepQuietUntil(p: Prefs): Long {
+    val zone = java.time.ZoneId.systemDefault()
+    val start = java.time.Instant.ofEpochMilli(p.sleepStart).atZone(zone)
+    val wake = tmin(p.wake) ?: (6 * 60 + 30)
+    var at = start.toLocalDate().atStartOfDay(zone).plusMinutes(wake.toLong())
+    if (!at.isAfter(start)) at = at.plusDays(1)
+    return at.toInstant().toEpochMilli()
 }
 
 /** What a day's reminders are planned from, read once (C4: [planDay] is split by kind of reminder). */
@@ -146,7 +159,10 @@ private fun routineNotices(x: Day): List<Notice> = with(x) {
         val body = ctx.resources.getQuantityString(R.plurals.n_routine_things, its.size, its.size) +
             (mins?.let { ctx.getString(R.string.n_routine_min, it) } ?: "") +
             (m.readyBy?.let { ctx.getString(R.string.n_routine_ready, fmtT(hhmm(it))) } ?: "")
-        Notice("r:${m.id}:$d:${hhmm(at)}", Kind.Routine, at, d, "${m.icon} ${m.name}", body, m.id, lateBy = 120, color = m.color)
+        // "Going to sleep" is at the sleep time, the first quiet minute: it may ring then, for 30 minutes (F-REM-05)
+        val bedtime = m.mkey == "sleep"
+        Notice("r:${m.id}:$d:${hhmm(at)}", Kind.Routine, at, d, "${m.icon} ${m.name}", body, m.id, lateBy = if (bedtime) 30 else 120,
+            color = m.color, ringsInQuiet = bedtime)
     }
 }
 
@@ -237,16 +253,23 @@ internal suspend fun dueNow(ctx: Context, p: Prefs, now: LocalDateTime, plan: Li
     val shown = Repo.dao.notified().map { it.key }.toSet()
     val wakeId = Repo.dao.routinesOnce().find { it.mkey == "wake" }?.id
     val woke = Repo.dao.runsOn(now.toLocalDate().toString()).any { it.momentId == wakeId }
-    val quiet = isQuiet(p, minute, woke)
+    val quiet = isQuiet(p, minute, woke, nowMs)
+    // a Before bed you put off with "In 15 min" comes back even if quiet hours have begun: you asked for it (F-REM-04)
+    fun rings(n: Notice) = !quiet || n.ringsInQuiet || (n.kind == Kind.BeforeBed && n.key in snoozes)
     val due = plan.filter { n -> n.at <= minute && (n.lateBy == null || minute - n.at <= n.lateBy) && n.key !in shown &&
-        (snoozes[n.key]?.let { nowMs >= it } ?: true) && (!quiet || n.ringsInQuiet) }
+        (snoozes[n.key]?.let { nowMs >= it } ?: true) && rings(n) }
     val water = due.filter { it.kind == Kind.Water }.maxByOrNull { it.at }
     val bed = due.find { it.kind == Kind.BeforeBed }
     val skipped = due.filter { bed != null && it.kind == Kind.WrapUp }
     return due.filter { it.kind != Kind.Water && it !in skipped }.plus(listOfNotNull(water)) to skipped
 }
 
-suspend fun runReminders(ctx: Context, now: LocalDateTime = nowLocal()) {
+/** One reminder pass at a time: the exact alarm, the next-reminder job and the 15-minute pass could overlap (F-REM-07). */
+private val passLock = kotlinx.coroutines.sync.Mutex()
+
+suspend fun runReminders(ctx: Context, now: LocalDateTime = nowLocal()) = passLock.withLock { runRemindersLocked(ctx, now) }
+
+private suspend fun runRemindersLocked(ctx: Context, now: LocalDateTime) {
     val rolled = DayRepo.rollDay()   // refreshes by itself when it changed tasks
     val p = SettingsRepo.current(); val minute = now.hour * 60 + now.minute; val nowMs = nowMs()
     var posted = 0
@@ -254,7 +277,8 @@ suspend fun runReminders(ctx: Context, now: LocalDateTime = nowLocal()) {
         val (post, skip) = dueNow(ctx, p, now, planDay(ctx, now))
         // a wrap-up skipped for Before bed is done for the day: it must not come back at the next pass (TC-REM-074)
         skip.forEach { Repo.dao.putNotified(Notified(it.key, nowMs)) }
-        post.forEach { n -> Repo.dao.putNotified(Notified(n.key, nowMs)); Notifier.post(ctx, n); posted++ }
+        // posted only by the pass that records it first (insert if not there): never twice (F-REM-07)
+        post.forEach { n -> if (Repo.dao.claimNotified(Notified(n.key, nowMs)) != -1L) { Notifier.post(ctx, n); posted++ } }
     }
     // Widgets change with time only when the app day or up next moves on; otherwise a quiet pass doesn't redraw them,
     // it only plans the next pass and updates the running routine (P6: 96 passes a day used to redraw everything)

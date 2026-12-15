@@ -131,4 +131,14 @@ class HistoryTest {
         WaterRepo.setGoal(3000)
         assertTrue(dao.versionsOnce().isEmpty())
     }
+
+    /** Days before you started (install, Erase everything) have nothing planned: "—", not 0 % (F-TOD-04 / F-DAT-03). */
+    @Test fun daysBeforeYouStartedHaveNoScore() {
+        runBlocking { SettingsRepo.store.historyFrom(today.toString()) }
+        assertTrue("yesterday, before you started: no score", read { scoreOn(yesterday).pct == null })
+        assertTrue("nothing planned then", read { habitsAt(yesterday).isEmpty() && allRoutinesAt(yesterday).isEmpty() })
+        assertFalse("the habit page doesn't count it", read { habitPlannedOn(habits.value.first { it.id == "read" }, yesterday) })
+        runBlocking { SettingsRepo.store.historyFrom("2000-01-01") }
+        assertTrue("with an earlier start day it counts again", read { scoreOn(yesterday).pct != null })
+    }
 }

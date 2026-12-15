@@ -82,6 +82,11 @@ object DayRepo {
     /** Returns whether anything changed (the screens and widgets are then refreshed, P6). */
     suspend fun rollDay(): Boolean {
         val closed = RoutineRepo.closeOvernightRun()   // a routine left running past midnight is saved on its day
+        // "I woke up" never finished: 3 hours after the wake-up time the night is over (no sleep entry is made, the
+        // wake time isn't known). Otherwise the wrap-up and Before bed stayed off the next evening too (F-PLN-02)
+        val pp = SettingsRepo.current()
+        if (pp.sleeping && (com.dinam.app.nowMs() >= com.dinam.app.notify.sleepQuietUntil(pp) + 3 * 3_600_000L ||
+                dao.routinesOnce().none { it.mkey == "wake" })) SettingsRepo.store.sleeping(false, 0L)
         val (newDay, tasksChanged) = Repo.tx { rollTasks() }; val changed = tasksChanged || closed
         // keep SQLite's query plans good as tables grow (milliseconds, once a day; R8). Outside the transaction:
         // a raw query on another thread inside it would wait for the transaction to end

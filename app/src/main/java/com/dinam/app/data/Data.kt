@@ -162,6 +162,8 @@ import kotlinx.coroutines.flow.Flow
     @Query("DELETE FROM active WHERE id = :id") suspend fun delActiveRow(id: String)
 
     @Query("SELECT * FROM notified") suspend fun notified(): List<Notified>
+    /** Records [n] unless its key is already there; -1 when it was (a reminder already posted). */
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE) suspend fun claimNotified(n: Notified): Long
     @Upsert suspend fun putNotified(n: Notified)
     @Query("DELETE FROM notified WHERE nkey = :k") suspend fun delNotified(k: String)
     @Query("DELETE FROM notified") suspend fun wipeNotified()

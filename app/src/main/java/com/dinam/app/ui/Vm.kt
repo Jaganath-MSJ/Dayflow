@@ -106,10 +106,11 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
     /** Every habit's streak now, by id. */
     internal val streaks by derivedStateOf { habits.value.associate { it.id to computeStreak(it) } }
     /** Habit page numbers, by habit id; filled as pages are opened. */
-    internal val statsMemo by derivedStateOf { appDay; kindSetupNow; habits.value; history; logIndex; HashMap<String, HabitStats>() }
+    internal val statsMemo by derivedStateOf { appDay; kindSetupNow; habits.value; history; logIndex; prefs.value.historyFrom; HashMap<String, HabitStats>() }
     /** Day scores, by day; filled as days are shown, emptied when anything a score uses changes. */
     internal val scoreMemo by derivedStateOf {
         appDay; kindSetupNow; habits.value; logIndex; tasks.value; doneByDay; routines.value; runsByDay; skipsByDay; history
+        prefs.value.historyFrom   // days before you started have no plan
         HashMap<java.time.LocalDate, DayScore>()
     }
 

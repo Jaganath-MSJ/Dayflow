@@ -34,6 +34,9 @@ class FlowsTest {
         Repo.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         Repo.resetAll()
         dao.putHabit(Habit("stretch", "Stretch", "✨", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
+        // a phone in use for a while, with Stretch set up long ago: yesterday is after the start day, so it has a plan
+        // to fix (days before you started have none, F-TOD-04). Set after the habit, so it gets no "new today" history
+        SettingsRepo.store.historyFrom("2000-01-01")
         Repo.touch()
     }
 

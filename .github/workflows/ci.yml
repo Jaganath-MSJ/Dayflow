@@ -76,7 +76,10 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew connectedDebugAndroidTest --stacktrace
+          # hide crash and "isn't responding" dialogs: on this slow emulator one could take window focus mid-run
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            ./gradlew connectedDebugAndroidTest --stacktrace
 
       - name: Upload reports
         if: always()

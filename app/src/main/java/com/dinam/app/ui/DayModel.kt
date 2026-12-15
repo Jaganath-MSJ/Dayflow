@@ -28,11 +28,21 @@ private fun Vm.skippedOn(date: LocalDate) = skipsByDay[date.toString()].orEmpty(
  * that day (plan history, data/History.kt), so changing a goal or a schedule today doesn't rewrite the days before.
  */
 private fun Vm.past(date: LocalDate) = date.isBefore(appDate())
-fun Vm.habitsAt(date: LocalDate): List<Habit> = if (past(date)) history.habitsOn(date.toString(), habits.value) else habits.value
-fun Vm.allRoutinesAt(date: LocalDate): List<Routine> = if (past(date)) history.routinesOn(date.toString(), routines.value) else routines.value
-fun Vm.tasksAt(date: LocalDate): List<Task> = if (past(date)) history.tasksOn(date.toString(), tasks.value) else tasks.value
+/**
+ * Before the day you started (install, or Erase everything: Prefs.historyFrom) nothing was planned: those days score
+ * "—" and are left out, instead of counting today's plan as missed (F-TOD-04 / F-DAT-03, 15 Dec 2026). A restored
+ * backup brings its own start day.
+ */
+fun Vm.beforeStart(date: LocalDate): Boolean = prefs.value.historyFrom?.let { date.toString() < it } ?: false
+fun Vm.habitsAt(date: LocalDate): List<Habit> = when { beforeStart(date) -> emptyList()
+    past(date) -> history.habitsOn(date.toString(), habits.value); else -> habits.value }
+fun Vm.allRoutinesAt(date: LocalDate): List<Routine> = when { beforeStart(date) -> emptyList()
+    past(date) -> history.routinesOn(date.toString(), routines.value); else -> routines.value }
+fun Vm.tasksAt(date: LocalDate): List<Task> = when { beforeStart(date) -> emptyList()
+    past(date) -> history.tasksOn(date.toString(), tasks.value); else -> tasks.value }
 /** [h] as it was on [date]; null when it didn't exist yet. */
-fun Vm.habitAt(h: Habit, date: LocalDate): Habit? = if (past(date)) history.habitOn(date.toString(), h, h.id) else h
+fun Vm.habitAt(h: Habit, date: LocalDate): Habit? = when { beforeStart(date) -> null
+    past(date) -> history.habitOn(date.toString(), h, h.id); else -> h }
 
 /** Routines on [date]'s plan, in time order (rules.routinePlanned). */
 fun Vm.routinesOn(date: LocalDate): List<Routine> {
@@ -113,6 +123,11 @@ private fun Vm.finishOf(mkey: String, date: LocalDate): Int? {
     val id = routines.value.find { it.mkey == mkey }?.id ?: return null
     return runsByDay[date.toString()].orEmpty().filter { it.momentId == id }.maxByOrNull { it.ts }?.let { minuteOfDay(it.ts) }
 }
+/** Sleep hours are tracked only with both "I woke up" and "Going to sleep"; work only with "Before office" and "Back home"
+ *  (decided 15 Dec 2026: with one of them deleted, those hours aren't shown). */
+fun Vm.sleepTracked(): Boolean = routines.value.let { r -> r.any { it.mkey == "wake" } && r.any { it.mkey == "sleep" } }
+fun Vm.workTracked(): Boolean = routines.value.let { r -> r.any { it.mkey == "office" } && r.any { it.mkey == "home" } }
+
 /** The night that ended on the morning of [date]: Going to sleep finished the evening before → I woke up finished. */
 fun Vm.nightEnding(date: LocalDate): Night? = nightOf(finishOf("sleep", date.minusDays(1)), finishOf("wake", date))
 /** Work on [date]: Before office finished → Back home finished. */
