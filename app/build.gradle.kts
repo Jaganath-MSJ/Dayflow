@@ -28,8 +28,8 @@ android {
         minSdk = 31
         //noinspection OldTargetApi: 36 on purpose (see compileSdk above); raise it as its own tested change
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.1.1"
+        versionCode = 8
+        versionName = "1.0.0"
         // in-memory database + test settings file, so instrumented tests never touch real data (ISS-33)
         testInstrumentationRunner = "com.dinam.app.DinamTestRunner"
     }
