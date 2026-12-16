@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.Dinam" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1126</item>
+    </style>
+    <style name="Theme.Dinam.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0F1126</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Dinam</item>
+    </style>
+</resources>

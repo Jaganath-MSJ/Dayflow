@@ -1,6 +1,59 @@
-<resources><string name="app_name">Dayflow</string>
-    <string name="w_desc_water">Track glasses of water and add one with a tap</string>
-    <string name="w_desc_moments">Start a daily routine in one tap</string>
-    <string name="w_desc_habits">Tick off today\'s habits</string>
-    <string name="w_desc_today">Today\'s progress, next reminder and open tasks</string>
+<resources>
+    <string name="app_name">Dinam</string>
+
+    <!-- Widgets -->
+    <string name="w_label_water">Dinam water</string>
+    <string name="w_label_routines">Dinam routines</string>
+    <string name="w_label_today">Dinam today</string>
+    <string name="w_desc_water">How much you\'ve drunk, and + to add more</string>
+    <string name="w_desc_moments">Today\'s routines, started in one tap</string>
+    <string name="w_desc_today">Your score, what\'s next, tasks, habits and water</string>
+
+    <!-- Tabs -->
+    <string name="tab_today">Today</string>
+    <string name="tab_plan">Plan</string>
+    <string name="tab_routines">Routines</string>
+    <string name="tab_progress">Progress</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="settings_open">Open settings</string>
+    <string name="settings_profile">Profile</string>
+    <string name="settings_profile_sub">Name, wake-up and sleep times, quiet hours</string>
+    <string name="settings_reminders">Reminders</string>
+    <string name="settings_reminders_sub">On or off, quiet while you sleep, battery settings</string>
+    <string name="settings_day_types">Day types</string>
+    <string name="settings_day_types_sub">Your kinds of day and your usual week</string>
+    <string name="settings_morning_evening">Morning and evening</string>
+    <string name="settings_morning_evening_sub">Morning briefing and evening wrap-up</string>
+    <string name="settings_water">Water</string>
+    <string name="settings_water_sub">Goal, glass size and reminders</string>
+    <string name="settings_medicine">Medicine</string>
+    <string name="settings_medicine_sub">Your medicines and dose times</string>
+    <string name="settings_look">Look and widgets</string>
+    <string name="settings_look_sub">Theme and widget background</string>
+    <string name="settings_backup">Backup and data</string>
+    <string name="settings_backup_sub">Export, import, check and erase</string>
+    <string name="settings_about">About Dinam</string>
+    <string name="settings_about_sub">Version, privacy and licences</string>
+
+    <!-- Routine runner -->
+
+    <!-- Design system: shared component text -->
+    <string name="ds_back">Back</string>
+    <string name="ds_ok">OK</string>
+    <string name="ds_cancel">Cancel</string>
+    <string name="ds_undo">Undo</string>
+    <string name="ds_set_time">Set time</string>
+    <string name="ds_change_time">Change time</string>
+    <string name="ds_step_of">Step %1$d of %2$d</string>
+
+    <!-- errors (A6) -->
+    <string name="err_save">Couldn\'t save. Please try again.</string>
+    <string name="db_problem_title">Dinam can\'t open your data</string>
+    <string name="db_problem_body">Something went wrong while opening your data, so Dinam stopped before changing anything. Save a copy of your data now, then update or reinstall the app. Your copy can be sent with a bug report.</string>
+    <string name="db_problem_save">Save a copy of my data</string>
+    <string name="db_problem_saved">Copy saved</string>
+    <string name="db_problem_failed">Couldn\'t save the copy</string>
+    <string name="db_problem_close">Close Dinam</string>
 </resources>

@@ -6,6 +6,9 @@
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/w_loading"
     android:previewLayout="@layout/wp_today"
+    android:previewImage="@drawable/wpi_today"
     android:description="@string/w_desc_today"
     android:resizeMode="horizontal|vertical"
+    android:configure="com.dinam.app.widget.WidgetSetupActivity"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

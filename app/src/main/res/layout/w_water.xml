@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Water widget, 160 dp tall or more (WaterWidget.kt; 110 to 159 dp: w_water_medium.xml). A plain RemoteViews layout, not Glance: it redraws
+     straight from the tap, without a WorkManager job that OnePlus-style battery savers can hold back. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_card">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="12dp">
+        <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/w_water" android:textColor="#4FD6DE" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_vertical" android:paddingTop="4dp">
+            <TextView android:id="@+id/w_ml" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#F3EFE4" android:textSize="28sp" android:textStyle="bold" android:maxLines="1" />
+            <TextView android:id="@+id/w_goal" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#AEB3D6" android:textSize="12sp" android:maxLines="1" />
+            <ProgressBar android:id="@+id/w_bar" style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="4dp"
+                android:max="1000" android:progressTint="#4FD6DE" android:progressBackgroundTint="#2A2F5C" android:progressBackgroundTintMode="src_over" />
+        </LinearLayout>
+        <TextView android:id="@+id/w_add" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:background="@drawable/w_pill_water" android:gravity="center"
+            android:paddingTop="8dp" android:paddingBottom="8dp" android:textColor="#2A1600" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
+    </LinearLayout>
+</FrameLayout>

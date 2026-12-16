@@ -1,0 +1,5 @@
+<!-- A widget's card. White, tinted in code to the widget background colour and opacity (Settings › Look and widgets). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FFFFFFFF" />
+    <corners android:radius="22dp" />
+</shape>

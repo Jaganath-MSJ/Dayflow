@@ -1,0 +1,4 @@
+<resources>
+    <!-- Dark mode: the logo on the app's dark card colour (DarkColors.surf) -->
+    <color name="ic_launcher_background">#181B36</color>
+</resources>

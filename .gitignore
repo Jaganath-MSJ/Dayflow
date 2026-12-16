@@ -26,6 +26,7 @@ make_dayflow_zip.py
 # Signing keys must never be committed
 *.jks
 *.keystore
+keystore.properties
 
 # Local planning notes (issues / feature ideas) — kept out of the repo
 docs/
